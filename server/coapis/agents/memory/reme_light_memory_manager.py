@@ -23,6 +23,7 @@ requiring reme-ai or any vector database.
 import asyncio
 import json
 import logging
+import os
 import re
 import shutil
 import uuid
@@ -34,6 +35,7 @@ from agentscope.message import Msg, TextBlock, ToolResultBlock, ToolUseBlock
 from agentscope.tool import ToolResponse
 
 from .base_memory_manager import BaseMemoryManager, memory_registry
+from .memory_search_index import MemorySearchIndex
 from .dream_outcome import (
     RESULT_ERROR,
     RESULT_OK,
@@ -107,6 +109,18 @@ _NOTE_INPUT_CHARS = 12000
 
 # Maximum number of tokens from query splitting
 MAX_QUERY_TOKENS = 50
+
+
+def _rerank_enabled() -> bool:
+    """LLM rerank is OFF by default (opt-in env switch, D2).
+
+    Measured 2026-11-29 (dev, 24h): the rerank call timed out on
+    6 of 8 queries and roughly 70% of memory hits were dropped on
+    the first-token path.  Set ``COAPIS_MEMORY_LLM_RERANK=1`` to
+    re-enable it.
+    """
+    flag = (os.environ.get("COAPIS_MEMORY_LLM_RERANK") or "")
+    return flag.strip().lower() in ("1", "true", "yes", "on")
 
 
 @memory_registry.register("remelight")
@@ -269,6 +283,41 @@ class ReMeLightMemoryManager(BaseMemoryManager):
             )
 
         # Phase 1: keyword matching to collect candidates
+        # Fast path: incremental FTS5 index + rule ranking.  The
+        # legacy path re-chunked every memory file per query and
+        # handed the pool to an LLM rerank (6/8 timeouts measured
+        # 2026-11-29).  Any index error falls back to the scan.
+        try:
+            _index = MemorySearchIndex(self.working_dir)
+            _idx_status = _index.ensure(files)
+            if _idx_status.get("updated"):
+                logger.info(
+                    "[MemorySearch] index refreshed: %s", _idx_status,
+                )
+            _hits = _index.search(query, max_results=max_results)
+            _hits = [h for h in _hits if h["keyword"] >= min_score]
+            if _hits:
+                return [
+                    {
+                        "text": h["text"],
+                        "path": h["path"].replace(
+                            str(self.working_dir) + "/", "",
+                        ),
+                        "line": h["line"],
+                        "type": "memory",
+                    }
+                    for h in _hits
+                ]
+            if _idx_status.get("skipped", 0) > 0:
+                # Index is warm and nothing matched: trust it.
+                return []
+        except Exception as e:  # noqa: BLE001
+            logger.warning(
+                "[MemorySearch] index unavailable, "
+                "full-scan fallback: %s",
+                e,
+            )
+
         candidates: list[dict] = []
         for f in files:
             try:
@@ -321,6 +370,8 @@ class ReMeLightMemoryManager(BaseMemoryManager):
         candidates: list[dict],
     ) -> list[dict] | None:
         """Use LLM to rerank candidate chunks by relevance to query."""
+        if not _rerank_enabled():
+            return None
         agent_config = load_agent_config(self.agent_id)
         chat_model, formatter = create_model_and_formatter(self.agent_id)
 
