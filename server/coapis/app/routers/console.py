@@ -32,6 +32,7 @@ from fastapi.responses import StreamingResponse
 
 from ..runner.models import ChatUpdate
 from ..permissions import require_perm, require_permission
+from ..utils import extract_input_msgs, session_from_last_msg
 
 logger = logging.getLogger(__name__)
 
@@ -257,7 +258,12 @@ def _extract_native_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         "meta": {"session_id": "...", "user_id": "..."}
     }
     """
-    input_msgs = payload.get("input", [])
+    # 归一 input：形状非法时按「没传 input」处理，交由端点做严格校验并回 400。
+    # 这里不抛异常，是因为本函数还被其他调用方复用，必须保持纯解析、不崩。
+    try:
+        input_msgs: List[Dict[str, Any]] = extract_input_msgs(payload)
+    except ValueError:
+        input_msgs = []
     message_text = payload.get("message", "")
     session_id = payload.get("session_id", "")
     user_id = payload.get("user_id", "default")
@@ -312,13 +318,17 @@ async def console_chat(
         raise HTTPException(status_code=503, detail="Service temporarily unavailable, please retry later")
 
     # ── Extract agent_id (same logic as before) ──
-    input_msgs = payload.get("input", [])
+    # ``input`` 是无 schema 的自由字段，必须先归一再取用：旧实现直接
+    # ``input_msgs[-1].get(...)``，客户端传字符串时会取到单个字符并抛
+    # AttributeError，对外表现为 HTTP 500。现在收敛为 HTTP 400 并说明期望形状。
+    try:
+        input_msgs: List[Dict[str, Any]] = extract_input_msgs(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     biz_params = payload.get("biz_params", {})
     agent_id = biz_params.get("agent_id") or payload.get("agent_id")
     if not agent_id and input_msgs:
-        last_msg = input_msgs[-1]
-        session = last_msg.get("session", {})
-        agent_id = session.get("agent_id")
+        agent_id = session_from_last_msg(input_msgs).get("agent_id")
     # ── Extract user identity (must come before agent_id fallback) ──
     username = getattr(request.state, "username", None)
     user_role = getattr(request.state, "role", "user")
