@@ -287,6 +287,25 @@ class _MeteredStream:
     def __aiter__(self) -> AsyncIterator[Any]:
         return self._iterate()
 
+    async def __aenter__(self) -> AsyncIterator[Any]:
+        """Support ``async with stream as it:``.
+
+        The providers compat layer (``_SanitizedStream``) enters the stream and
+        then drives it with ``__anext__``. This wrapper only exposed
+        ``__aiter__``, so every metered streaming call failed with
+        ``'_MeteredStream' object has no attribute '__aenter__'``. Returning the
+        real async iterator gives the caller something that has ``__anext__``.
+        """
+        return self._iterate()
+
+    async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
+        # 记账由 ``_iterate`` 的 finally 负责；``_finish`` 幂等，重复调用安全。
+        self._finish(interrupted=exc_type is not None)
+        aexit = getattr(self._stream, "__aexit__", None)
+        if aexit is not None:
+            return bool(await aexit(exc_type, exc, tb))
+        return False
+
     async def _iterate(self) -> AsyncIterator[Any]:
         try:
             async for chunk in self._stream:

@@ -256,8 +256,9 @@ def _db_rows(where: str, params: dict) -> list[dict]:
     with engine.connect() as conn:
         rows = conn.execute(
             text(
-                "SELECT user_id, agent_id, model, input_tokens, output_tokens, "
-                "total_tokens, cost_cents, created_at FROM token_usage "
+                "SELECT user_id, username, agent_id, model, provider_id, "
+                "input_tokens, output_tokens, total_tokens, cost_cents, "
+                "created_at FROM token_usage "
                 + (f"WHERE {where} " if where else "")
                 + "ORDER BY created_at DESC LIMIT 10000"
             ),
@@ -348,3 +349,185 @@ def get_token_usage(user_id: str | None = None, agent_id: str | None = None) -> 
 def load_token_usage() -> list[dict]:
     """加载全量 token 用量明细。"""
     return get_usage_history()
+
+
+# ── 按维度聚合汇总 ────────────────────────────────────────────────────
+#
+# 为什么单开一组函数：路由 /api/token-usage/user/{u}、/agent/{a}、/me 传的是
+# username/start_date/end_date，而 get_user_token_usage / get_agent_token_usage
+# 只接 user_id 或 agent_id 且返回明细列表 —— 签名与返回形状两头都对不上，
+# 三个端点从上线起就没通过（响应里恒带 error）。
+# 汇总统一走 db_writer 这条 SQL 路径：企业版下它就是 PostgreSQL。
+# 日期过滤刻意放在 Python 侧：created_at 在 SQLite 里是浮点秒、在 PG 里是
+# TIMESTAMP，写进 SQL 比较会挑方言。
+
+
+def _iso_day(value) -> str:
+    """取 created_at 的日期部分 YYYY-MM-DD；认不出来返回空串。"""
+    if value is None or value == "":
+        return ""
+    if isinstance(value, (int, float)):
+        try:
+            return datetime.fromtimestamp(float(value)).strftime("%Y-%m-%d")
+        except (ValueError, OSError, OverflowError):
+            return ""
+    text = str(value)
+    if len(text) >= 10 and text[4] == "-" and text[7] == "-":
+        return text[:10]
+    try:
+        return datetime.fromtimestamp(float(text)).strftime("%Y-%m-%d")
+    except (ValueError, OSError, OverflowError):
+        return ""
+
+
+def _in_range(created_at, start_date: str | None, end_date: str | None) -> bool:
+    """created_at 是否落在 [start_date, end_date] 内（含端点，按天粒度）。"""
+    if not (start_date or end_date):
+        return True
+    day = _iso_day(created_at)
+    if not day:
+        return False
+    if start_date and day < str(start_date)[:10]:
+        return False
+    if end_date and day > str(end_date)[:10]:
+        return False
+    return True
+
+
+def get_usage_summary(
+    identity: str | None = None,
+    agent_id: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict:
+    """按用户或智能体聚合 token 用量，支持按天区间。
+
+    :param identity: 用户名或用户 id，两列任一匹配即算（写入侧两列常同值）
+    :param agent_id: 限定某个智能体
+    :param start_date: 起始日，YYYY-MM-DD 或带时间的 ISO 串，取前 10 位
+    :param end_date: 结束日，同上；按天含端点
+    """
+    clauses: list[str] = []
+    params: dict = {}
+    if identity:
+        clauses.append("(user_id = :who OR username = :who)")
+        params["who"] = identity
+    if agent_id:
+        clauses.append("agent_id = :aid")
+        params["aid"] = agent_id
+    where = " AND ".join(clauses)
+
+    rows = _db_rows(where, params)
+    if not rows and _engine() is None:
+        rows = [
+            rec for rec in _file_rows()
+            if (not identity or rec.get("user_id") == identity or rec.get("username") == identity)
+            and (not agent_id or rec.get("agent_id") == agent_id)
+        ]
+
+    records = [_norm_record(rec) for rec in rows]
+    records = [
+        rec for rec in records if _in_range(rec.get("created_at"), start_date, end_date)
+    ]
+
+    summary = {
+        "total_input_tokens": 0,
+        "total_output_tokens": 0,
+        "total_tokens": 0,
+        "total_cost": 0.0,
+        "total_calls": len(records),
+        "by_model": {},
+        "by_day": {},
+    }
+    for rec in records:
+        inp = int(rec.get("input_tokens") or 0)
+        out = int(rec.get("output_tokens") or 0)
+        total = int(rec.get("total_tokens") or 0) or inp + out
+        summary["total_input_tokens"] += inp
+        summary["total_output_tokens"] += out
+        summary["total_tokens"] += total
+        summary["total_cost"] += float(rec.get("cost_cents") or 0.0)
+        model = rec.get("model") or "unknown"
+        bucket = summary["by_model"].setdefault(
+            model,
+            {"input": 0, "output": 0, "total": 0, "calls": 0},
+        )
+        bucket["input"] += inp
+        bucket["output"] += out
+        bucket["total"] += total
+        bucket["calls"] += 1
+        day = _iso_day(rec.get("created_at")) or "unknown"
+        daily = summary["by_day"].setdefault(
+            day,
+            {"input": 0, "output": 0, "total": 0, "calls": 0},
+        )
+        daily["input"] += inp
+        daily["output"] += out
+        daily["total"] += total
+        daily["calls"] += 1
+
+    # 前端与旧路由用的是 prompt/completion 叫法，这里给出别名，两边都能读
+    summary["total_prompt_tokens"] = summary["total_input_tokens"]
+    summary["total_completion_tokens"] = summary["total_output_tokens"]
+    return summary
+
+
+def get_usage_overview(
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict:
+    """全局用量概览，形状与 TokenUsageManager.get_summary 一致。
+
+    为什么需要它：用量页读的是 TokenUsageManager，而它只读 token_usage.json
+    缓冲区、不看数据库；企业版写入早已落 PostgreSQL，缓冲区还停在旧日期，
+    于是页面显示 0。这里按 PG 明细聚合出同样的字段，前端无需改。
+
+    :param start_date: 起始日 YYYY-MM-DD，空则不限
+    :param end_date: 结束日 YYYY-MM-DD（含），空则不限
+    """
+    rows = _db_rows("", {})
+    if not rows and _engine() is None:
+        rows = _file_rows()
+
+    overview = {
+        "total_prompt_tokens": 0,
+        "total_completion_tokens": 0,
+        "total_calls": 0,
+        "by_date": {},
+        "by_model": {},
+        "by_provider": {},
+    }
+
+    def _bump(bucket: dict, key: str, inp: int, out: int) -> None:
+        slot = bucket.setdefault(
+            key,
+            {"prompt_tokens": 0, "completion_tokens": 0, "calls": 0},
+        )
+        slot["prompt_tokens"] += inp
+        slot["completion_tokens"] += out
+        slot["calls"] += 1
+
+    for raw in rows:
+        rec = _norm_record(raw)
+        day = _iso_day(rec.get("created_at"))
+        if not day:
+            continue
+        if start_date and day < str(start_date)[:10]:
+            continue
+        if end_date and day > str(end_date)[:10]:
+            continue
+        inp = int(rec.get("input_tokens") or 0)
+        out = int(rec.get("output_tokens") or 0)
+        overview["total_prompt_tokens"] += inp
+        overview["total_completion_tokens"] += out
+        overview["total_calls"] += 1
+        _bump(overview["by_date"], day, inp, out)
+        _bump(overview["by_model"], rec.get("model") or "unknown", inp, out)
+        _bump(
+            overview["by_provider"],
+            rec.get("provider_id") or "unknown",
+            inp,
+            out,
+        )
+
+    return overview

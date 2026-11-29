@@ -1426,6 +1426,8 @@ def init_global_cross_agent_evolution(
 
     if config is None:
         config = CrossAgentEvolutionConfig()
+        from ..constant import SYSTEM_DIR
+
         config_file = SYSTEM_DIR / "config" / "evolution_config.json"
         if config_file.exists():
             try:

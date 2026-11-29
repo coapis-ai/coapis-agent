@@ -39,6 +39,50 @@ async def get_token_usage(
     provider_id: str = Query(None),
 ) -> Dict[str, Any]:
     """Get token usage summary from TokenUsageManager (global aggregation)."""
+    # PG 优先：企业版写入落在 PostgreSQL，JSON 缓冲区只在无库时兜底
+    try:
+        from ...token_usage.db_writer import get_usage_overview
+        import asyncio
+
+        pg = await asyncio.to_thread(get_usage_overview, start_date, end_date)
+        if pg["total_calls"]:
+            return {
+                "start_date": start_date,
+                "end_date": end_date,
+                "total_tokens": pg["total_prompt_tokens"] + pg["total_completion_tokens"],
+                "total_prompt_tokens": pg["total_prompt_tokens"],
+                "total_completion_tokens": pg["total_completion_tokens"],
+                "total_calls": pg["total_calls"],
+                "by_model": {
+                    m: {
+                        "provider_id": "",
+                        "model": m,
+                        "prompt_tokens": v["prompt_tokens"],
+                        "completion_tokens": v["completion_tokens"],
+                        "call_count": v["calls"],
+                    }
+                    for m, v in pg["by_model"].items()
+                },
+                "by_date": {
+                    d: {
+                        "prompt_tokens": v["prompt_tokens"],
+                        "completion_tokens": v["completion_tokens"],
+                        "call_count": v["calls"],
+                    }
+                    for d, v in pg["by_date"].items()
+                },
+                "by_provider": {
+                    p: {
+                        "prompt_tokens": v["prompt_tokens"],
+                        "completion_tokens": v["completion_tokens"],
+                        "call_count": v["calls"],
+                    }
+                    for p, v in pg["by_provider"].items()
+                },
+            }
+    except Exception as exc:
+        logger.warning("PostgreSQL 用量聚合失败，回退 JSON 缓冲区: %s", exc)
+
     try:
         from ...token_usage import get_token_usage_manager
 
@@ -121,10 +165,10 @@ async def get_user_token_usage(
         raise HTTPException(status_code=403, detail="Can only query your own usage")
     
     try:
-        from ...token_usage.db_writer import get_user_token_usage as _get_user_usage
+        from ...token_usage.db_writer import get_usage_summary as _get_user_usage
         
         result = _get_user_usage(
-            username=username,
+            identity=username,
             start_date=start_date,
             end_date=end_date,
         )
@@ -158,7 +202,7 @@ async def get_agent_token_usage(
 ) -> Dict[str, Any]:
     """Get token usage for a specific agent (per-agent tracking)."""
     try:
-        from ...token_usage.db_writer import get_agent_token_usage as _get_agent_usage
+        from ...token_usage.db_writer import get_usage_summary as _get_agent_usage
         
         result = _get_agent_usage(
             agent_id=agent_id,
@@ -198,10 +242,10 @@ async def get_my_token_usage(
         raise HTTPException(status_code=401, detail="Not authenticated")
     
     try:
-        from ...token_usage.db_writer import get_user_token_usage as _get_user_usage
+        from ...token_usage.db_writer import get_usage_summary as _get_user_usage
         
         result = _get_user_usage(
-            username=username,
+            identity=username,
             start_date=start_date,
             end_date=end_date,
         )
