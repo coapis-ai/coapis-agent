@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import re
 import os
 import time
 from typing import Any
@@ -49,6 +50,59 @@ PLAN_META_SAVED_AT = "_qp_saved_at"
 PLAN_CURRENT_MAX_AGE_SECONDS = float(
     os.getenv("COAPIS_PLAN_CURRENT_MAX_AGE", "") or 1800.0,
 )
+
+
+#: v21-C 轮次归属：计划卡片只该出现在「真的动过计划的那一轮」。
+#: 原来靠回放工具流水反推计划，把「模型这一轮干了什么」误当成「这一轮计划是
+#: 什么」，于是换标题、换个话题都可能把上一份旧清单搬过来。现在改由智能体在
+#: 本轮开始时记下当前轮次（``_qp_turn_now``）、在真正改动计划时记下同一次
+#: 轮次（``_qp_turn_touch``）；两者相等才算本轮动过。两个属性都不持久化，
+#: 进程重启后为空 —— 那时退回原有行为，不会误伤。
+PLAN_TURN_NOW_ATTR = "_qp_turn_now"
+PLAN_TURN_TOUCH_ATTR = "_qp_turn_touch"
+# 本轮在办的那份计划（活对象引用）。收口那一轮 ``current_plan`` 已被
+# ``finish_plan`` 清空，快照要靠它把卡留在**本轮**。
+PLAN_TURN_PLAN_ATTR = "_coapis_plan_turn_plan"
+
+
+
+def mark_plan_turn_now(notebook: Any, turn: Any) -> None:
+    """本轮开始时记下轮次；``turn`` 为 None 时清掉，避免拿旧值误判。"""
+    if notebook is None:
+        return
+    try:
+        setattr(notebook, PLAN_TURN_NOW_ATTR, turn)
+    except Exception:  # pragma: no cover - 属性写入一般不会失败
+        logger.debug("plan: mark_plan_turn_now failed", exc_info=True)
+
+
+def mark_plan_turn_touched(notebook: Any) -> None:
+    """本轮真的动过计划（前置规划建计划、或模型调了计划工具）时打点。"""
+    if notebook is None:
+        return
+    try:
+        setattr(
+            notebook,
+            PLAN_TURN_TOUCH_ATTR,
+            getattr(notebook, PLAN_TURN_NOW_ATTR, None),
+        )
+    except Exception:  # pragma: no cover
+        logger.debug("plan: mark_plan_turn_touched failed", exc_info=True)
+    # 顺手存下本轮正在办的那份计划（活对象引用）：``finish_plan`` 会把
+    # ``current_plan`` 清空，快照要靠它在收口那一轮把卡留住。存引用而不是
+    # 存名字，收口时看到的勾选状态才是最新的。
+    live = getattr(notebook, "current_plan", None)
+    if live is not None:
+        setattr(notebook, PLAN_TURN_PLAN_ATTR, live)
+
+
+def plan_touched_this_turn(notebook: Any) -> bool:
+    """本轮是否动过计划。没打过点（属性为空）时返回 False，不猜测。"""
+    if notebook is None:
+        return False
+    now = getattr(notebook, PLAN_TURN_NOW_ATTR, None)
+    touch = getattr(notebook, PLAN_TURN_TOUCH_ATTR, None)
+    return now is not None and touch is not None and now == touch
 
 
 def stamp_plan_metadata(
@@ -428,10 +482,22 @@ def turn_plan_snapshot(
 ) -> dict[str, Any] | None:
     """这一轮的计划快照；这一轮没动计划就返回 None，前端也就不长卡片。
 
-    优先取当前计划；计划办完后 current_plan 可能被清掉，退回复盘用的最后一份，
-    保证"把事办完的那一轮"也有卡可看。
+    「这一轮动没动计划」以前只认一件事：本轮助手消息里有没有计划工具调用。
+    前置规划（v21-C 决策 D1）之后多了一条 —— 计划是进入推理循环**之前**由
+    智能体建好的，模型一次计划工具都没调，卡片也该在。所以命中条件放宽为
+    二者取其一：
+
+    - 智能体打点说本轮动过计划（``plan_touched_this_turn``）；
+    - 本轮助手消息里出现了计划工具调用（打点丢失时的兜底）。
+
+    v21-C 决策 D3：**删掉**「计划办完后回退取 ``storage.plans[-1]``」这条路。
+    它是幽灵计划的来源 —— 本轮既没建也没改，卡片却把上一份清单搬了回来，
+    用户问「今天有哪些热点」，标题栏挂着「排查服务器负载高」。历史计划仍留在
+    ``storage`` 里，用户主动打开计划面板照样能看，只是不该冒充本轮的计划。
     """
-    if notebook is None or not used_plan_tools(agent_messages):
+    if notebook is None:
+        return None
+    if not (plan_touched_this_turn(notebook) or used_plan_tools(agent_messages)):
         return None
     try:
         state = notebook_state_payload(notebook)
@@ -439,10 +505,221 @@ def turn_plan_snapshot(
         logger.warning("plan: snapshot state_dict failed", exc_info=True)
         return None
     current = state.get("current_plan")
-    raw = current if isinstance(current, dict) else None
-    if raw is None:
-        plans = storage_plans(state)
-        raw = plans[-1] if plans else None
-    if not isinstance(raw, dict) or not raw.get("id"):
+    raw = current
+    if not isinstance(raw, dict):
+        # 唯一的例外是**办完的那一轮**必须有卡可看：``finish_plan`` 会把
+        # ``current_plan`` 清成 ``None``（实测 agentscope ``_plan_notebook.py:727``
+        # 只把计划存进 storage，界面上就不再显示）。本轮打点时存下的那份引用
+        # 就是答案：它只可能是本轮办过的计划，其它轮次没存过。仍不允许「取最后
+        # 一份历史计划」—— 那会把上一轮的幽灵计划画进新轮次（2026-11-28 实测
+        # 会话 92a185e7：用户问「今天有哪些热点」，卡片标题却是上一轮的
+        # 「排查服务器负载高」）。
+        saved = getattr(notebook, PLAN_TURN_PLAN_ATTR, None)
+        if saved is None:
+            return None
+        try:
+            raw = dict(saved)
+            if not isinstance(saved, dict):
+                raw = plan_to_response(saved).model_dump()
+        except Exception:  # pragma: no cover - 取不到就不显示，不猜
+            return None
+        raw.pop("current_plan", None)
+    # 统一走 ``plan_to_dict`` 规范化：前端字段（finished / subtasks[].state
+    # / outcome 等）都由它产出，自己拼 dict 会漏字段（实测漏过 finished，
+    # 前端拿不到收口状态）。收口那份可能不带 id，故校验放宽到 id 或 name。
+    if not raw.get("id") and not raw.get("name"):
         return None
     return plan_to_dict(raw)
+
+# ---------------------------------------------------------------------------
+# 本轮归属：一个计划只能被"认领它的那一轮"授权与收口
+# ---------------------------------------------------------------------------
+
+#: 计划对象上记录认领轮次的属性。刻意不进 ``state_dict``：进程重启后自然
+#: 失效，重启后的第一次恢复只能走"显式认领"，不会带着旧授权复活。
+PLAN_TURN_ATTR = "_coapis_claimed_turn"
+
+
+def claim_plan_for_turn(
+    notebook: "PlanNotebook",
+    plan=None,
+    turn: Optional[int] = None,
+) -> Optional[int]:
+    """给计划盖上"本轮"的章，返回章上的轮次（盖不上返回 ``None``）。
+
+    只有盖过章、且章上轮次与本轮一致的计划，才算 ``current_plan_for_turn``
+    的答案——授权域和收口都只认它。这样上一轮遗留的计划无论通过哪条路回到
+    ``current_plan`` 上，都拿不到本轮的工具授权，也不会被本轮的工具证据勾掉
+    步骤。
+    """
+    if plan is None:
+        plan = getattr(notebook, "current_plan", None)
+    if plan is None:
+        return None
+    if turn is None:
+        turn = getattr(notebook, PLAN_TURN_NOW_ATTR, None)
+    if not isinstance(turn, int):
+        return None
+    try:
+        setattr(plan, PLAN_TURN_ATTR, turn)
+    except Exception:  # pragma: no cover - 数据类加了 __slots__ 之类
+        logger.warning("[plan] 计划无法记录认领轮次，授权与收口将跳过")
+        return None
+    return turn
+
+
+def claimed_turn(plan) -> Optional[int]:
+    """计划被哪一轮认领；没盖过章返回 ``None``。"""
+    value = getattr(plan, PLAN_TURN_ATTR, None)
+    return value if isinstance(value, int) else None
+
+
+def current_plan_for_turn(notebook: "PlanNotebook"):
+    """本轮的当前计划；不属于本轮一律当作"没有计划"。
+
+    跨轮恢复只有两条合法出路：新话题时旧计划被丢弃（``plan_resume_allowed``
+    返回 False），确认续跑时旧计划被显式认领到本轮（``adopt_resumed_plan``）。
+    除此之外出现在 ``current_plan`` 上的计划都算来路不明，宁可当没有——
+    漏放一次自动收口，比重复劳动危险得多。
+    """
+    plan = getattr(notebook, "current_plan", None)
+    if plan is None:
+        return None
+    turn = getattr(notebook, PLAN_TURN_NOW_ATTR, None)
+    stamp = claimed_turn(plan)
+    if turn is None or stamp is None or stamp != turn:
+        return None
+    return plan
+
+
+def adopt_resumed_plan(
+    notebook: "PlanNotebook",
+    turn: Optional[int] = None,
+) -> Optional[int]:
+    """把"刚跨轮恢复、还没盖本轮章"的计划认领到本轮。
+
+    只认领没盖章的——那是 runner 判定为合法续跑后恢复进来的上一轮计划；
+    已经盖过章的（本轮新建的计划）一律不碰。
+    """
+    plan = getattr(notebook, "current_plan", None)
+    if plan is None or claimed_turn(plan) is not None:
+        return None
+    return claim_plan_for_turn(notebook, plan, turn)
+
+
+#: 句子长过这个字数、又带着任务动词，就算"另起一件事"。
+NEW_TASK_MIN_CHARS = 10
+
+#: 短过这个字数、又不像在下任务，就当作对上一轮的答复（确认、选方案）。
+SHORT_REPLY_CHARS = 8
+
+#: 明确的"接着做"用词；句子再长也算回应，不是新任务。
+_CONTINUATION_MARKERS = (
+    "继续", "接着", "接下来", "然后呢", "还有呢", "照旧", "按原计划", "原计划",
+    "好的", "行", "嗯", "对", "是的", "确认", "同意", "可以", "没问题", "没错",
+    "执行吧", "跑吧", "做吧", "开始吧", "改吧", "查吧", "去吧", "就这样",
+    "刚才", "上一轮", "上面", "那个计划", "这个计划", "第一步", "第二步",
+    "第三步", "第四步", "步骤", "方案",
+    "go", "ok", "okay", "yes", "sure", "continue", "resume",
+)
+
+#: 下任务的口气。长句里出现这些词，就不该被当成答复。
+_TASK_MARKERS = (
+    "请", "帮我", "麻烦", "分析", "看看", "看下", "查看", "查一下", "查查",
+    "解释", "介绍", "什么", "如何", "怎么", "为什么", "哪些", "哪里", "列出",
+    "对比", "总结", "评估", "设计", "实现", "修复", "优化", "部署", "讲讲",
+    "说说", "读一下", "找找", "有哪些", "是否", "能否", "告诉我", "给我",
+)
+
+#: 光秃秃的选项答复："2"、"b"、"第三个"。
+_OPTION_RE = re.compile(
+    r"^(?:第?[0-9a-h]|[0-9a-h][个条项]?|第[一二三四五六七八九十][个条项]?)"
+    r"[。.！!？?~～]?$",
+)
+
+
+def request_is_new_topic(text: str) -> bool:
+    """这条消息是不是"另起一件事"——只用规则判断，不调决策模型。
+
+    顺序不能反：先认任务口气（长句带「请/帮我/分析」就是新活，哪怕句子里
+    混着"好""可以"这种词），再认明确的续跑用词和光秃秃的选项答复，最后
+    兜底——长得像句话又不像答复的，按新话题处理。判不准时宁可丢旧计划：
+    用户说一句"继续"就能续回来，而旧计划的授权域替新任务放行工具，是
+    绕过审批。
+    """
+    stripped = (text or "").strip().lower()
+    if not stripped:
+        return False
+    if len(stripped) >= NEW_TASK_MIN_CHARS and any(
+        word in stripped for word in _TASK_MARKERS
+    ):
+        return True
+    if any(word in stripped for word in _CONTINUATION_MARKERS):
+        return False
+    if _OPTION_RE.match(stripped):
+        return False
+    return len(stripped) > SHORT_REPLY_CHARS
+
+def plan_resume_allowed(
+    saved: Optional[dict],
+    user_text: str,
+    awaiting_confirmation: bool = False,
+) -> tuple[bool, str]:
+    """上一轮的计划能不能续到这一轮（跨轮恢复前问这个）。
+
+    返回 ``(能续, 原因)``。新话题不续：那份计划描述的是另一件事，继承过来
+    会拿走本轮的授权域，收口还会把不相干的步骤勾成"已完成"。上一轮正在等
+    用户确认时（``awaiting_confirmation``）无条件续跑——那时用户说长说短
+    都是在答复这次确认。
+    """
+    if not isinstance(saved, dict) or not saved:
+        return False, "empty"
+    # 存下来的是 ``state_dict()``：顶层只有 storage 和 current_plan，
+    # 计划本本（含 state/name）在 current_plan 底下。
+    current = saved.get("current_plan")
+    if not isinstance(current, dict) or not current:
+        return False, "empty"
+    state = str(current.get("state") or "").lower()
+    if state not in ("todo", "in_progress"):
+        return False, "state=%s" % (state or "?")
+    if awaiting_confirmation:
+        return True, "awaiting_confirmation"
+    if request_is_new_topic(user_text):
+        return False, "new_topic"
+    return True, "continuation"
+
+def _make_claiming_wrapper(notebook: "PlanNotebook", original):
+    """把建计划的调用包一层：计划一落地就盖上本轮的章。"""
+
+    import functools
+
+    @functools.wraps(original)
+    async def wrapper(*args, **kwargs):
+        result = await original(*args, **kwargs)
+        claim_plan_for_turn(
+            notebook,
+            getattr(notebook, "current_plan", None),
+        )
+        return result
+
+    return wrapper
+
+
+def wrap_plan_creation(notebook: "PlanNotebook") -> bool:
+    """让模型自己创建的计划也算「本轮建的」（只包一次）。
+
+    ``list_tools()`` 交出的是绑定方法，一旦注册进工具箱就再也换不掉，
+    所以必须在注册之前包。包晚了不会报错，只会让本轮新建的计划拿不到
+    授权域、也等不到自动收口——那是安静地坏掉。
+    """
+    if getattr(notebook, "_coapis_wrapped", False):
+        return False
+    wrapped = 0
+    for name in ("create_plan", "revise_current_plan"):
+        original = getattr(notebook, name, None)
+        if original is None:
+            continue
+        setattr(notebook, name, _make_claiming_wrapper(notebook, original))
+        wrapped += 1
+    notebook._coapis_wrapped = True
+    return wrapped > 0

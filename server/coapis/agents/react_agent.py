@@ -726,6 +726,18 @@ _PLAN_SETTLED_HINT = (
 
 _IDEMPOTENT_BOOKKEEPING_TOOLS = frozenset({"finish_subtask", "update_subtask_state"})
 
+# v21-C（决策 D2）：判断「这一轮到底有没有在做计划」只认这几个工具名。
+# 计划生命周期层的轮次归属用它打点，取代旧的「消息里有 tool_use 就算」。
+_PLAN_TOUCH_TOOLS: frozenset[str] = frozenset(
+    {
+        "create_plan",
+        "revise_current_plan",
+        "finish_plan",
+        "finish_subtask",
+        "update_subtask_state",
+    },
+)
+
 
 def _make_bookkeeping_idempotent(fn: Any, notebook: Any) -> Any:
     """无活动计划时不执行簿记工具，直接回幂等提示。"""
@@ -799,6 +811,24 @@ async def _run_scene_evolution(
         )
     except Exception as exc:
         logger.warning("Scene evolution failed for %s: %s", scene_id, exc)
+
+
+def _memory_retrieval_timeout_seconds() -> float:
+    """记忆检索的硬预算（秒）。
+
+    检索挂在提示词组装路径上：不卡预算，它就是首字延迟的一部分——
+    实测有一次检索吃掉 164 秒才吐出第一个字。宁可这一轮不带记忆，
+    也不能让用户干等。
+    """
+    try:
+        raw = float(
+            os.environ.get(
+                "COAPIS_MEMORY_RETRIEVAL_TIMEOUT_SECONDS", "8",
+            ),
+        )
+    except (TypeError, ValueError):
+        return 8.0
+    return raw if 0.0 < raw <= 60.0 else 8.0
 
 
 class CoApisAgent(ToolGuardMixin, ReActAgent):
@@ -3011,10 +3041,13 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         try:
             from .memory.reme_parser import parse_reme_response
 
-            result = await self.memory_manager.memory_search(
-                query=query,
-                max_results=5,
-                min_score=0.1,
+            result = await asyncio.wait_for(
+                self.memory_manager.memory_search(
+                    query=query,
+                    max_results=5,
+                    min_score=0.1,
+                ),
+                timeout=_memory_retrieval_timeout_seconds(),
             )
             snippets = parse_reme_response(result)
             if snippets:
@@ -3023,6 +3056,13 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
                     len(snippets), query[:50],
                 )
             return snippets[:5]
+        except asyncio.TimeoutError:
+            logger.warning(
+                "[MemorySearch] 记忆检索超时 %.1fs，本轮跳过记忆注入"
+                "（记忆是增益，不能拖慢首字）",
+                _memory_retrieval_timeout_seconds(),
+            )
+            return []
         except Exception as e:
             logger.debug("[MemorySearch] Search failed: %s", e)
             return []
@@ -4303,7 +4343,11 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         try:
             from coapis.plan.scope import sync_session_scope
 
-            plan = getattr(notebook, "current_plan", None)
+            from ..plan.lifecycle import current_plan_for_turn
+
+            # 只给本轮的计划发授权：上一轮遗留的计划描述的是另一件事，
+            # 拿它的动作清单放行本轮工具，等于绕过审批。
+            plan = current_plan_for_turn(notebook)
             # 授权域同时登记运行时主键与聊天 UUID：前端按聊天 UUID 寻址，
             # 只登记主键时面板查不到挂起的方案，"待确认"卡片永远不出现。
             chat_id = str(self._request_context.get("chat_id") or "")
@@ -5292,6 +5336,92 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
             calls = self._turn_tool_calls = []
         if len(calls) < 8:
             calls.append(tool_name or "unknown")
+        # v21-C 决策 D2：「这一轮到底有没有在做计划的事」只有这里知道。
+        # 生命周期层用它定归属，不再拿「消息里有没有 tool_use」当尺子 ——
+        # 那把尺子会把上一轮的计划卡片复制进新轮次。
+        if tool_name in _PLAN_TOUCH_TOOLS:
+            from ..plan.lifecycle import claim_plan_for_turn, mark_plan_turn_touched
+
+            claim_plan_for_turn(
+                getattr(self, "plan_notebook", None),
+                getattr(getattr(self, "plan_notebook", None), "current_plan", None),
+                getattr(self, "_qp_plan_turn", None),
+            )
+            mark_plan_turn_touched(getattr(self, "plan_notebook", None))
+
+    async def _compose_front_plan(self, goal: str) -> bool:
+        """动手前先立计划（v21-C 决策 D1）。True = 计划已建好，不必再催模型。
+
+        旧路径是「工具回放」：卡片由本轮调过哪些计划工具反推出来，所以会迟到、
+        会串台（实测会话 92a185e7：用户问「今天有哪些热点」，卡片标题却是上一轮
+        的「排查服务器负载高」）。这里改成进入推理循环**之前**先让模型给出阶段
+        清单，直接建进 notebook，卡片当场出现，模型照常打勾收口。
+
+        规划岗位关闭、超时、解析不出步骤时返回 False，调用方退回原来的骨架提示
+        路径 —— 前置规划是增强项，绝不允许挡住回答。
+        """
+        notebook = getattr(self, "plan_notebook", None)
+        if notebook is None or not (goal or "").strip():
+            return False
+        try:
+            from datetime import datetime
+
+            from agentscope.plan import SubTask
+
+            from ..plan.compose import (
+                compose_plan_steps,
+                plan_expected_outcome,
+                steps_to_plan_inputs,
+            )
+
+            # chat_model: 决策模型槽位没配时，用当前会话的主模型写计划。
+            # 计划是功能，判官是增强项——增强项缺席不能把功能关掉。
+            steps = await compose_plan_steps(
+                goal,
+                scope=self._decision_scope(),
+                chat_model=getattr(self, "model", None),
+            )
+            if not steps:
+                return False
+            name, subtasks = steps_to_plan_inputs(steps, goal)
+            now = datetime.now().isoformat(timespec="seconds")
+            await notebook.create_plan(
+                name=name[:40],
+                description=goal[:300],
+                expected_outcome=plan_expected_outcome(steps) or goal[:300],
+                subtasks=[
+                    SubTask(
+                        name=item["name"],
+                        description=item["description"],
+                        expected_outcome=item["expected_outcome"],
+                        # A（2026-11-28 用户拍板）：第一步立即 in_progress。
+                        # 否则计划建好到第一次 finish_subtask 之间全是灰点，
+                        # 用户误读为"只有清单、不会推进"。hint 层对
+                        # in_progress 的文案是"继续执行/别等确认"，无副作用。
+                        state=("in_progress" if idx == 0 else "todo"),
+                        created_at=now,
+                    )
+                    for idx, item in enumerate(subtasks)
+                ],
+            )
+        except Exception:  # noqa: BLE001 - 前置规划失败绝不能挡住回答
+            logger.warning("[PlanCompose] 前置规划未建成，退回骨架提示", exc_info=True)
+            return False
+
+        from ..plan.lifecycle import claim_plan_for_turn, mark_plan_turn_touched
+
+        claim_plan_for_turn(
+            notebook,
+            getattr(notebook, "current_plan", None),
+            getattr(self, "_qp_plan_turn", None),
+        )
+        mark_plan_turn_touched(notebook)
+        logger.info(
+            "[PlanCompose] 前置计划已建好 %d 步：%s",
+            len(subtasks),
+            "、".join(item["name"] for item in subtasks[:6]),
+        )
+        return True
 
     async def _maybe_backfill_plan(self) -> None:
         """边跑边补：已动手两步以上却还没立计划，就把干过的活回填成计划。
@@ -5364,6 +5494,68 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
             "auto plan backfilled: %d done steps + 1 收尾", len(calls),
         )
 
+
+    async def _closeout_plan_progress(self) -> None:
+        """轮末兜底（2026-11-28 用户拍板 B 方案）。
+
+        前置计划会把第一步自动置 in_progress，但模型只有一半几率真去
+        调 finish_subtask；没有这个兜底，轮次结束时卡片永远停在"进行
+        中"，用户看到的是"活儿干了、勾没打上"的幽灵卡。
+
+        保守规则（宁可少勾不可错勾）：
+        - 没有当前计划、或本轮没有**真实执行**类工具（纯问答）→ 不动；
+        - 每轮最多勾一步：把最前面那条 todo/in_progress 标为 done，并在
+          outcome 写明系统收口——用户鼠标悬停在卡片上时，"结果"一行能
+          看清这勾是模型自己打的还是系统兜的。模型随后若真调了
+          finish_subtask，模型自己写的结果文本会覆盖这条占位。
+        - finish_plan 仍归模型，所有步骤齐了也不替它收尾。
+
+        时序：在 reply() 返回前调用；runner 其后才算 turn_plan_snapshot，
+        卡片内快照与实时面板因此都能看到补勾。
+        """
+        try:
+            from datetime import datetime
+
+            if getattr(self, "_plan_closeout_done", False):
+                return
+            self._plan_closeout_done = True
+            # 记账/只读类计划工具不算"真干了活"：补勾只认真实执行。
+            _non_exec = _IDEMPOTENT_BOOKKEEPING_TOOLS | {
+                "finish_plan", "view_subtasks", "revise_current_plan",
+            }
+            calls = [
+                c for c in (getattr(self, "_turn_tool_calls", None) or [])
+                if c and c not in _non_exec
+            ]
+            if not calls:
+                return
+            notebook = getattr(self, "plan_notebook", None)
+            from ..plan.lifecycle import current_plan_for_turn
+
+            plan = current_plan_for_turn(notebook) if notebook else None
+            if plan is None or not getattr(plan, "subtasks", None):
+                return
+            target = next(
+                (
+                    st for st in plan.subtasks
+                    if getattr(st, "state", "") in ("todo", "in_progress")
+                ),
+                None,
+            )
+            if target is None:
+                return
+            target.state = "done"
+            target.outcome = (
+                f"已完成（系统收口自动核对：本轮执行了 {len(calls)} 次真实工具动作）"
+            )
+            target.finished_at = datetime.now().isoformat(timespec="seconds")
+            logger.info(
+                "plan closeout: step '%s' auto-marked done (turn calls=%d)",
+                str(getattr(target, "name", ""))[:60],
+                len(calls),
+            )
+        except Exception:  # pragma: no cover
+            logger.warning("plan closeout backfill failed", exc_info=True)
 
     def _prepare_plan_gate(self, msg: Msg | list[Msg] | None) -> str | None:
         """判档前置：算出要判的文本 + 本轮工具闸记账清零。
@@ -5438,6 +5630,23 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         """
         self._turn_tool_calls: list[str] = []
         self._plan_backfilled = False
+        self._plan_closeout_done = False
+        # v21-C 决策 D2：给本轮发一个递增的轮次号，交给计划生命周期层判
+        # 「本轮动没动过计划」。不用台账里的 turn —— 实测它可能恒为 0，
+        # 那样上一轮的打点会永远等于当前轮，卡片又会串台。
+        self._qp_plan_turn = int(getattr(self, "_qp_plan_turn", 0)) + 1
+        from ..plan.lifecycle import (
+            adopt_resumed_plan,
+            mark_plan_turn_now,
+        )
+
+        mark_plan_turn_now(getattr(self, "plan_notebook", None), self._qp_plan_turn)
+        # 上一轮合法续跑（确认 / 继续）的计划在这里认领到本轮；新话题的计划
+        # runner 已拦在门外。没盖章的计划碰不到授权域，也碰不到自动收口。
+        adopt_resumed_plan(
+            getattr(self, "plan_notebook", None),
+            getattr(self, "_qp_plan_turn", None),
+        )
         text = self._prepare_plan_gate(msg)
         if text is None:
             return
@@ -5475,6 +5684,19 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         notebook = getattr(self, "plan_notebook", None)
         if notebook is not None:
             notebook._plan_auto_hint = True
+
+        # v21-C 决策 D1：动手前先立计划。判档认定为多步任务后、进入推理循环
+        # **之前**，先让模型给出「这题分几步做完」并直接建进 notebook —— 卡片
+        # 当场出现，模型照着推进打勾。规划失败（岗位关/超时/解析不出）才退回
+        # 下面那条老路，由模型自己 create_plan，行为与改动前一致。
+        # 取不到这个方法（桩对象、子类）时也必须退回老路 —— 增强项不许挡住回答。
+        compose = getattr(self, "_compose_front_plan", None)
+        if compose is not None and await compose(text):
+            logger.info(
+                "Front plan composed before reasoning (%d chars); skeleton hint skipped.",
+                len(text),
+            )
+            return
 
         await self.memory.add(
             Msg("user", self._PLAN_SKELETON_HINT, "user"),
@@ -5858,6 +6080,10 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
                 )
         except Exception as _sc_err:  # pragma: no cover
             logger.info("[SelfCheck] 自评发射跳过: %s", _sc_err)
+
+        # 轮末收口兜底（B 方案）：本轮真干了活、计划却没打勾时补一步。
+        # 必须在 return 前——runner 在这之后才计算 turn_plan_snapshot。
+        await self._closeout_plan_progress()
 
         return response
 

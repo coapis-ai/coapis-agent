@@ -126,7 +126,11 @@ def test_runner_wires_persist_and_restore() -> None:
     assert "_persist_finished_plans(_finished_plan_snapshots(nb))" in src
     assert "_persist_notebook(nb)" in src
     assert "def _persist_notebook(" in src
-    assert "restore_notebook_state(plan_notebook, _saved_nb)" in src
+    # 恢复前必须先过闸：另起一件事时不继承上一轮的计划。
+    # 无条件继承曾被实测证明有害——旧计划的授权域会替新任务放行工具，
+    # 收口还会把不相干的步骤勾成已完成。
+    assert "plan_resume_allowed(" in src
+    assert "_resume_ok and restore_notebook_state(" in src
     # 簿记工具必须在恢复后补配，否则这一轮调 update_subtask_state 会
     # FunctionNotFoundError，卡片步骤永远 0/3。
     assert '_equip("restored plan")' in src

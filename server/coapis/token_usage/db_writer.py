@@ -17,7 +17,7 @@ Provides:
 import json
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from ..constant import SYSTEM_DIR
@@ -25,6 +25,11 @@ from ..constant import SYSTEM_DIR
 logger = logging.getLogger(__name__)
 
 SYSTEM_DIR = Path(SYSTEM_DIR)
+
+
+def _utc_from_epoch(epoch: float) -> datetime:
+    """把 Unix 秒转成带时区的 UTC 时间，供 timestamp with time zone 列使用。"""
+    return datetime.fromtimestamp(epoch, tz=timezone.utc)
 
 
 def _details_file() -> Path:
@@ -66,7 +71,9 @@ def _db_insert(
     engine = _engine()
     if engine is None:
         return
-    ts = float(created_at) if created_at else time.time()
+    # created_at 列在 PostgreSQL 是 timestamp with time zone：必须绑成带时区的
+    # datetime，绑裸秒数（float）会被驱动按数值处理，整条明细静默写不进去。
+    ts_dt = _utc_from_epoch(float(created_at) if created_at else time.time())
     total = int(total_tokens) if total_tokens is not None else int(input_tokens or 0) + int(output_tokens or 0)
     with engine.begin() as conn:
         conn.execute(
@@ -87,7 +94,7 @@ def _db_insert(
                 "out_t": int(output_tokens or 0),
                 "total": total,
                 "cost": float(cost_cents or 0),
-                "ts": ts,
+                "ts": ts_dt,
                 "pid": provider_id,
                 "sid": session_id,
                 "cid": chat_id,

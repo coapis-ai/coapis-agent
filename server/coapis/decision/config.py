@@ -41,6 +41,9 @@ POSTS = (
     "acceptance",
     "advisor",
     "loop_gate",  # B4a：循环闸岗（闸触发按门分桶入账，payload.purpose 存闸码）
+    # v21-C：前置规划岗 —— 判档为复杂任务后、进入推理循环前，先让模型只回答
+    # 「这题要分几步做完」。关掉它 = 回退到「计划由模型自己 create_plan」。
+    "plan_compose",
 )
 
 DEFAULTS = {

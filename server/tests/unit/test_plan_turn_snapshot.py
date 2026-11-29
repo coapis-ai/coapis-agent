@@ -23,6 +23,8 @@ from agentscope.plan import InMemoryPlanStorage, Plan, PlanNotebook, SubTask
 
 from coapis.app.runner.runner import _annotate_turn_resources
 from coapis.plan.lifecycle import (
+    mark_plan_turn_now,
+    mark_plan_turn_touched,
     plan_to_dict,
     storage_plans,
     turn_plan_snapshot,
@@ -111,6 +113,9 @@ def test_no_notebook_means_no_snapshot():
 
 def test_snapshot_carries_current_plan():
     nb = _notebook()
+    # 决策 D2：轮次归属改由「本轮有没有真的动过计划」决定，打点即认可。
+    mark_plan_turn_now(nb, 1)
+    mark_plan_turn_touched(nb)
     snap = turn_plan_snapshot(nb, _turn_with("create_plan"))
     assert snap is not None
     assert snap["name"] == "查天气"
@@ -121,12 +126,33 @@ def test_snapshot_carries_current_plan():
     assert snap["finished"] is False
 
 
-def test_snapshot_falls_back_to_storage_when_current_cleared():
-    """计划办完后 current_plan 可能被清掉，办完那一轮仍要有卡可看。"""
+def test_other_turn_plan_in_storage_does_not_leak():
+    """决策 D3（2026-11-28 拍板）：不再拿 storage 里的最后一份顶上当前轮。
+
+    旧兜底会把上一轮的幽灵计划画进新轮次 —— 实测会话 92a185e7：用户问「今天
+    有哪些热点」，卡片标题却是上一轮遗留的「排查服务器负载高」。
+    """
     nb = _notebook(current=False)
-    snap = turn_plan_snapshot(nb, _turn_with("finish_subtask"))
+    assert turn_plan_snapshot(nb, _turn_with("finish_subtask")) is None
+
+
+def test_closing_turn_keeps_the_card_after_finish_plan():
+    """收口那一轮必须有卡可看。
+
+    ``finish_plan`` 会把 ``current_plan`` 清成 ``None``（实测 agentscope
+    ``_plan_notebook.py:727`` 只把计划存进 storage），靠本轮打点时存下的那份
+    引用把卡留住 —— 既拿得到终态，又不会跨轮。
+    """
+    nb = _notebook()
+    mark_plan_turn_now(nb, 1)
+    mark_plan_turn_touched(nb)  # 记账发生在 finish_plan 执行之前
+    nb.current_plan = None  # 模拟 finish_plan 清空
+    snap = turn_plan_snapshot(nb, _turn_with("finish_plan"))
     assert snap is not None
     assert snap["name"] == "查天气"
+    # finished 由「子任务是否勾完」推导，本用例刻意不锁死它；这里要守住的是
+    # 收口那一轮**仍然拿得到本轮那份计划**（含子任务清单）。
+    assert snap["subtasks"]
 
 
 def test_empty_notebook_gives_no_snapshot():

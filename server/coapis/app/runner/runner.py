@@ -2223,6 +2223,11 @@ class AgentRunner(Runner):
                         plan_to_hint=hint_gen,
                         storage=InMemoryPlanStorage(),
                     )
+                    # 建计划的调用要在这里包一层：工具箱注册后换不掉，晚了就
+                    # 只有代码建的计划有章、模型自己建计划的那条路没有。
+                    from coapis.plan.lifecycle import wrap_plan_creation
+                    
+                    wrap_plan_creation(plan_notebook)
                     hint_gen.bind_notebook(plan_notebook)
 
                     # Detect /plan <description> and set gate
@@ -2698,6 +2703,7 @@ class AgentRunner(Runner):
                 if plan_notebook is not None:
                     try:
                         from coapis.plan.lifecycle import (
+                            plan_resume_allowed,
                             restore_notebook_state,
                         )
 
@@ -2710,7 +2716,24 @@ class AgentRunner(Runner):
                         # 早先在这里直接 .get("plan_notebook") 永远拿到 None，
                         # 恢复静默失效——这一步必须有日志，不能再哑掉。
                         _saved_nb = (_st.get("agent") or {}).get("plan_notebook")
-                        if restore_notebook_state(plan_notebook, _saved_nb):
+                        # 上一轮的计划不再无条件继承。实测它会把上一件事的授权域带进
+                        # 本轮替新任务放行工具，收口还会把不相干的步骤勾成"已完成"。
+                        # 只有"确认 / 继续"这类回应才把计划续下来；另起一件事就留在上一轮。
+                        _resume_ok, _resume_why = plan_resume_allowed(
+                            _saved_nb,
+                            _get_last_user_text(msgs) or "",
+                        )
+                        if not _resume_ok and _saved_nb:
+                            logger.info(
+                                "plan_notebook 不跨轮继承: 原因=%s 旧计划=%s 状态=%s",
+                                _resume_why,
+                                ((_saved_nb.get("current_plan") or {}).get("name") or "")[:40],
+                                (_saved_nb.get("current_plan") or {}).get("state"),
+                            )
+                        if _resume_ok and restore_notebook_state(
+                            plan_notebook,
+                            _saved_nb,
+                        ):
                             _restored = plan_notebook.current_plan
                             logger.info(
                                 "plan_notebook restored across turns: "
