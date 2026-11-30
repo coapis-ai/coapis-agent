@@ -3164,6 +3164,18 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         except Exception:
             pass
 
+        # ── Platform base rules (B: 引用不复制) ──
+        # Injected at runtime from the platform module, never from the workspace
+        # copy, so a rules bump reaches every agent without rebuilding workspaces.
+        # Must never break prompt building: on any failure we inject nothing.
+        try:
+            from .base_rules import build_base_rules_segment
+
+            base_rules_segment = build_base_rules_segment(language=self._language)
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.warning("Base rules unavailable, skipping: %s", exc)
+            base_rules_segment = ""
+
         sys_prompt = build_system_prompt_from_working_dir(
             working_dir=self._workspace_dir,
             agent_id=agent_id,
@@ -3173,6 +3185,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
             enabled_files=structural_files,
             global_workspace_dirs=global_ws_dirs if global_ws_dirs else None,
             user_workspace_dir=user_ws_dir,
+            base_rules=base_rules_segment,
         )
 
         # ── MemoryInjector: two-level memory injection ──

@@ -390,6 +390,21 @@ def _merge_three_layers(
     return merger.merge()
 
 
+def _apply_base_rules(prompt: str, base_rules: str) -> str:
+    """把平台基座纪律置于结构文件（AGENTS.md/SOUL.md）之前。
+
+    基座文本由调用方（react_agent）从 ``base_rules`` 模块取，**不来自工作区
+    文件**，因此改平台纪律即刻对所有智能体生效，无需重建或迁移工作区。
+    空串表示不注入（调用方降级路径）。永不抛异常。
+    """
+    if not base_rules:
+        return prompt
+    try:
+        return f"{base_rules}{prompt}"
+    except Exception:  # pragma: no cover - defensive
+        return prompt
+
+
 def build_system_prompt_from_working_dir(
     working_dir: Path | None = None,
     enabled_files: list[str] | None = None,
@@ -400,6 +415,7 @@ def build_system_prompt_from_working_dir(
     global_workspace_dir: Path | None = None,
     global_workspace_dirs: list[Path] | None = None,
     user_workspace_dir: Path | None = None,
+    base_rules: str = "",
 ) -> str:
     """
     Build system prompt by reading markdown files from working directory.
@@ -517,6 +533,7 @@ def build_system_prompt_from_working_dir(
             prompt = _merge_three_layers(global_prompt, user_prompt, prompt)
             # ── System-level file operation directive ──
             prompt += _get_file_operation_directive(language)
+            prompt = _apply_base_rules(prompt, base_rules)
             if agent_id:
                 identity_header = (
                     f"# Agent Identity\n\n"
@@ -545,6 +562,10 @@ def build_system_prompt_from_working_dir(
     # ── Cache the result for next call ──
     current_mtimes = _get_file_mtimes(working_dir, enabled_files)
     _prompt_cache[cache_k] = (prompt, current_mtimes)
+
+    # Platform base rules go on top of the structural files (not cached, so a
+    # base-rules bump takes effect without invalidating the file mtime cache).
+    prompt = _apply_base_rules(prompt, base_rules)
 
     # Add agent identity information at the beginning of the prompt
     if agent_id:

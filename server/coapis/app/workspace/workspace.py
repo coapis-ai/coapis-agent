@@ -183,62 +183,30 @@ class Workspace:
             )
 
     def _ensure_identity_files(self) -> None:
-        """Copy identity template files to workspace if missing.
+        """Seed missing identity files from templates (delegates to base_rules).
 
-        Sub-agents (non-user, non-global) get a slim set:
-        only SOUL.md, PROFILE.md, AGENTS.md (from agent_level/ if available).
-        User default agents and global agents get the full set.
+        Single implementation lives in ``coapis.agents.base_rules`` so the two
+        workspace classes cannot drift apart. Newly created files carry a
+        template stamp used to detect "platform template has moved on".
         """
-        try:
-            from ...constant import TEMPLATES_DIR
-            import shutil
+        from ...agents.base_rules import BASE_RULES_VERSION, ensure_identity_files
 
-            if not TEMPLATES_DIR.exists():
-                return
-
-            # Determine if this is a sub-agent (not a user default or global agent)
-            aid = self.agent_id
-            is_sub_agent = (
-                not aid.startswith("user:")
-                and not aid.startswith("global_")
-                and not self.is_global
-            )
-
-            if is_sub_agent:
-                identity_files = ["AGENTS.md", "SOUL.md", "PROFILE.md", "MEMORY.md"]
-                layer_dir = TEMPLATES_DIR / "agent_level"
-            else:
-                identity_files = [
-                    "AGENTS.md", "SOUL.md", "PROFILE.md",
-                    "MEMORY.md", "BOOTSTRAP.md", "HEARTBEAT.md",
-                ]
-                layer_dir = TEMPLATES_DIR / "user_level"
-
-            copied = 0
-            for fname in identity_files:
-                dst = self.workspace_dir / fname
-                if dst.exists():
-                    continue
-                # Layer-specific template first, then global fallback
-                src = layer_dir / fname if layer_dir.exists() else TEMPLATES_DIR / fname
-                if not src.exists():
-                    src = TEMPLATES_DIR / fname
-                if src.exists():
-                    shutil.copy2(src, dst)
-                    copied += 1
-            if copied:
-                logger.info(
-                    "Copied %d identity files to %s",
-                    copied, self.workspace_dir,
-                )
-        except Exception as e:
+        result = ensure_identity_files(
+            self.workspace_dir,
+            self.agent_id,
+            is_global=self.is_global,
+        )
+        if result.get("error"):
             logger.warning(
-                "Failed to ensure identity files for %s: %s",
-                self.workspace_dir, e,
-                exc_info=True,
+                "Identity seeding failed for %s: %s",
+                self.workspace_dir, result["error"],
+            )
+        elif result.get("copied"):
+            logger.info(
+                "Seeded %d identity file(s) (stamped v%s) into %s",
+                result["copied"], BASE_RULES_VERSION, self.workspace_dir,
             )
 
-    # Service access via properties (delegates to ServiceManager)
     @property
     def runner(self) -> Optional[AgentRunner]:
         """Get runner instance from ServiceManager."""
