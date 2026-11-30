@@ -86,6 +86,19 @@ _FILE_TYPE_MAP: dict[str, str] = {
     ".yml": "yaml",
     ".json": "json",
     ".toml": "toml",
+    # Assets that are not source code get an explicit type. Anything
+    # unmapped falls back to "other", and "other" used to inherit the
+    # SVG/PDF signatures -> a perfectly good skill template got blocked
+    # as CRITICAL (2026-11-30 incident, expense-reimbursement-assistant).
+    ".html": "html",
+    ".htm": "html",
+    ".xhtml": "html",
+    ".svg": "svg",
+    ".xml": "xml",
+    ".css": "css",
+    ".txt": "text",
+    ".csv": "csv",
+    ".tsv": "csv",
 }
 
 

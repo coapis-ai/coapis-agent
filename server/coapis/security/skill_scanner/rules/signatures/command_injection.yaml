@@ -115,7 +115,7 @@
     - "<script[^>]*>[^<]*</script>"
     - "\\bon\\w+\\s*=\\s*[\"'][^\"']*[\"']"
     - "javascript\\s*:"
-  file_types: [other]
+  file_types: [svg]
   description: "SVG file contains embedded script tags or event handlers that can execute JavaScript"
   remediation: "Remove all <script> tags, event handlers (onclick, onload, etc.), and javascript: URIs from SVG files"
 
@@ -192,3 +192,14 @@
   file_types: [javascript, typescript]
   description: "Dynamic code execution via Function constructor or string-based setTimeout/setInterval"
   remediation: "Avoid new Function() and string arguments to setTimeout/setInterval. Use direct function references instead"
+- id: HTML_EMBEDDED_SCRIPT
+  category: command_injection
+  severity: MEDIUM
+  patterns:
+    - "<script[^>]*>[^<]*</script>"
+    - "\\bon\\w+\\s*=\\s*[\"'][^\"']*[\"']"
+    - "javascript\\s*:"
+  file_types: [html]
+  description: "HTML asset (template, report or email body) that embeds an inline script tag, an inline event handler or a javascript: URI. This is normal in static templates, so it is reported for review but never blocks the skill."
+  remediation: "No action needed for a static template. Review only if the HTML renders untrusted user input at runtime; then escape the data or add a Content-Security-Policy header."
+
