@@ -118,6 +118,25 @@ class RepositoryFactory:
         with get_engine().begin() as engine_conn:
             ensure_runtime_domain_migrated(engine_conn, SYSTEM_DIR)
 
+        # 内置场景剧本升级：把随包发布的六段式剧本应用到「系统内置」场景。
+        # 只动 created_by='system'、只覆盖不合格的旧剧本（幂等，保护管理员手改）；
+        # 任何异常都不允许拖垮启动。
+        try:
+            from coapis.services.scene_playbooks import apply_scene_playbooks
+            from coapis.services.scene_readiness import (
+                default_skill_search_dirs,
+                list_installed_skill_names,
+            )
+
+            playbook_stats = apply_scene_playbooks(
+                db_path,
+                installed_skills=list_installed_skill_names(default_skill_search_dirs()),
+            )
+            if playbook_stats.get("updated") or playbook_stats.get("skill_updated"):
+                logger.info("内置场景剧本升级: %s", playbook_stats)
+        except Exception as exc:  # noqa: BLE001 - 剧本升级失败不阻断启动
+            logger.warning("内置场景剧本升级跳过: %s", exc)
+
         cls._user_repo = SqlaUserRepository()
         # 记忆台账（统一长期记忆）：与用户仓储共用全局 engine。
         from .memory_repository_impl import SqlaMemoryRepository

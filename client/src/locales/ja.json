@@ -2731,5 +2731,26 @@
     "collapseAria": "計画を折りたたむ",
     "expandAria": "計画を展開",
     "paused": "途中で停止"
+  },
+  "sceneHealth": {
+    "title": "シーンの健全性",
+    "readonly": "読み取り専用",
+    "hint": "基準：六項目の台本（役割/使う場面/手順/ツールとスキル/出力規約/例外処理）＋宣言したスキルが実行時に実在する＋本文でスキル名を明記。読み取り専用。",
+    "collapse": "閉じる",
+    "expand": "検査する",
+    "collapsedTip": "開くと、台本が薄いシーンと実行時に存在しない宣言スキルが分かります。",
+    "loadFail": "検査データを取得できませんでした",
+    "statTotal": "稼働中のシーン",
+    "statReady": "台本 合格",
+    "statBroken": "要補強",
+    "statSkills": "実行時に使えるスキル",
+    "ratio": "台本 合格率",
+    "colName": "シーン",
+    "colScore": "スコア",
+    "colSections": "六項目",
+    "colSkills": "スキル",
+    "colIssue": "最優先の課題",
+    "noSkill": "スキル未宣言",
+    "allGood": "すべてのシーン台本が合格しました。補強項はありません。"
   }
 }

@@ -3349,5 +3349,26 @@
     "collapseAria": "Collapse plan",
     "expandAria": "Expand plan",
     "paused": "Stopped partway"
+  },
+  "sceneHealth": {
+    "title": "Scene readiness",
+    "readonly": "Read-only check",
+    "hint": "Ruler: six-section playbook (role/when to use/workflow/skills/output contract/fallback) + declared skills must really exist at runtime + prompt must name them. Read-only.",
+    "collapse": "Collapse",
+    "expand": "Run check",
+    "collapsedTip": "Expand to see which scene playbooks are too thin, and which declared skills do not exist at runtime.",
+    "loadFail": "Failed to load readiness data",
+    "statTotal": "Active scenes",
+    "statReady": "Playbooks pass",
+    "statBroken": "Need work",
+    "statSkills": "Skills available at runtime",
+    "ratio": "Playbook pass rate",
+    "colName": "Scene",
+    "colScore": "Score",
+    "colSections": "Sections",
+    "colSkills": "Skills",
+    "colIssue": "Top issue",
+    "noSkill": "No skill declared",
+    "allGood": "All scene playbooks pass. Nothing to fix."
   }
 }

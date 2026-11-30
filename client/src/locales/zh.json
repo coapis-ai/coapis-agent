@@ -3375,5 +3375,26 @@
     "collapseAria": "收起计划",
     "expandAria": "展开计划",
     "paused": "停在半路"
+  },
+  "sceneHealth": {
+    "title": "场景健康度",
+    "readonly": "只读体检",
+    "hint": "尺子：六段式剧本齐备（角色与目标/何时使用/工作流程/工具与技能/输出规范/边界与兜底）+ 声明的技能在运行时真实存在 + 正文点名技能。只读，不改动场景。",
+    "collapse": "收起",
+    "expand": "展开体检",
+    "collapsedTip": "点开可以看出：哪些场景剧本太薄、哪些技能声明了但运行时不存在。",
+    "loadFail": "体检数据取不到",
+    "statTotal": "在跑场景",
+    "statReady": "剧本合格",
+    "statBroken": "待补全",
+    "statSkills": "运行时可用技能",
+    "ratio": "剧本合格率",
+    "colName": "场景",
+    "colScore": "达标度",
+    "colSections": "六段式",
+    "colSkills": "技能",
+    "colIssue": "最要紧的一条",
+    "noSkill": "未声明技能",
+    "allGood": "全部场景剧本合格，没有待补全项。"
   }
 }

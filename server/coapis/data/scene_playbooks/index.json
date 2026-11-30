@@ -1,0 +1,363 @@
+{
+ "agricultural-quality-certification": {
+  "name": "质量认证",
+  "skills": [],
+  "source": "seed/agricultural-quality-certification.md"
+ },
+ "agricultural-technology-extension": {
+  "name": "技术推广",
+  "skills": [],
+  "source": "seed/agricultural-technology-extension.md"
+ },
+ "bidding-management": {
+  "name": "招投标管理",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/bidding-management.md"
+ },
+ "business-negotiation": {
+  "name": "商务洽谈辅助",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/business-negotiation.md"
+ },
+ "business-plan": {
+  "name": "商业计划撰写",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/business-plan.md"
+ },
+ "case-handling": {
+  "name": "案件办理",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/case-handling.md"
+ },
+ "code-generation": {
+  "name": "代码生成助手",
+  "skills": [],
+  "source": "seed/code-generation.md"
+ },
+ "code-review": {
+  "name": "代码审查优化",
+  "skills": [],
+  "source": "seed/code-review.md"
+ },
+ "complaint-handling": {
+  "name": "投诉处理",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/complaint-handling.md"
+ },
+ "construction-permit": {
+  "name": "施工许可",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/construction-permit.md"
+ },
+ "cultural-relics-protection": {
+  "name": "文物保护",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/cultural-relics-protection.md"
+ },
+ "design-specs": {
+  "name": "设计规范制定",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/design-specs.md"
+ },
+ "document-drafting": {
+  "name": "公文起草",
+  "skills": [
+   "docx"
+  ],
+  "source": "seed/document-drafting.md"
+ },
+ "economic-analysis": {
+  "name": "经济分析",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/economic-analysis.md"
+ },
+ "eia-approval": {
+  "name": "环评审批",
+  "skills": [
+   "pdf",
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/eia-approval.md"
+ },
+ "emergency-drill": {
+  "name": "应急演练组织",
+  "skills": [
+   "docx",
+   "channel_message",
+   "cron"
+  ],
+  "source": "seed/emergency-drill.md"
+ },
+ "emergency-plan": {
+  "name": "应急预案编制",
+  "skills": [
+   "docx"
+  ],
+  "source": "seed/emergency-plan.md"
+ },
+ "emergency-response-disposal": {
+  "name": "突发事件处置",
+  "skills": [
+   "docx"
+  ],
+  "source": "seed/emergency-response-disposal.md"
+ },
+ "environmental-monitoring": {
+  "name": "环境监测",
+  "skills": [
+   "xlsx"
+  ],
+  "source": "seed/environmental-monitoring.md"
+ },
+ "feasibility-study": {
+  "name": "可行性研究报告",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/feasibility-study.md"
+ },
+ "geological-disaster-inspection": {
+  "name": "地灾排查",
+  "skills": [],
+  "source": "seed/geological-disaster-inspection.md"
+ },
+ "housing-security": {
+  "name": "住房保障",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/housing-security.md"
+ },
+ "implementation-plan": {
+  "name": "实施方案设计",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/implementation-plan.md"
+ },
+ "intangible-heritage-protection": {
+  "name": "非遗保护",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/intangible-heritage-protection.md"
+ },
+ "law-enforcement-inspection": {
+  "name": "执法检查",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/law-enforcement-inspection.md"
+ },
+ "logging-permit": {
+  "name": "采伐审批",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/logging-permit.md"
+ },
+ "market-research": {
+  "name": "市场调研分析",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/market-research.md"
+ },
+ "meeting-minutes": {
+  "name": "会议纪要",
+  "skills": [
+   "docx",
+   "file_reader",
+   "cron"
+  ],
+  "source": "seed/meeting-minutes.md"
+ },
+ "mine-supervision": {
+  "name": "矿山监管",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/mine-supervision.md"
+ },
+ "monitoring-analysis": {
+  "name": "监测分析",
+  "skills": [],
+  "source": "seed/monitoring-analysis.md"
+ },
+ "planning-compilation": {
+  "name": "规划编制",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/planning-compilation.md"
+ },
+ "price-monitoring": {
+  "name": "价格监测",
+  "skills": [
+   "channel_message",
+   "xlsx",
+   "cron"
+  ],
+  "source": "seed/price-monitoring.md"
+ },
+ "project-approval": {
+  "name": "项目审批",
+  "skills": [
+   "pdf",
+   "file_reader",
+   "docx"
+  ],
+  "source": "seed/project-approval.md"
+ },
+ "project-scheme": {
+  "name": "项目方案编制",
+  "skills": [
+   "docx",
+   "make_plan"
+  ],
+  "source": "seed/project-scheme.md"
+ },
+ "project-task-mgmt": {
+  "name": "项目任务管理",
+  "skills": [
+   "docx",
+   "xlsx",
+   "cron"
+  ],
+  "source": "seed/project-task-mgmt.md"
+ },
+ "real-estate-registration": {
+  "name": "不动产登记",
+  "skills": [
+   "pdf",
+   "file_reader",
+   "docx"
+  ],
+  "source": "seed/real-estate-registration.md"
+ },
+ "rectification-acceptance": {
+  "name": "整改验收",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/rectification-acceptance.md"
+ },
+ "rural-revitalization-planning": {
+  "name": "振兴规划",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/rural-revitalization-planning.md"
+ },
+ "safety-inspection": {
+  "name": "安全检查",
+  "skills": [
+   "docx",
+   "xlsx"
+  ],
+  "source": "seed/safety-inspection.md"
+ },
+ "team-building": {
+  "name": "团队建设活动",
+  "skills": [
+   "docx"
+  ],
+  "source": "seed/team-building.md"
+ },
+ "team-communication": {
+  "name": "团队沟通协调",
+  "skills": [
+   "docx",
+   "xlsx",
+   "cron"
+  ],
+  "source": "seed/team-communication.md"
+ },
+ "tech-docs": {
+  "name": "技术文档编写",
+  "skills": [
+   "docx"
+  ],
+  "source": "seed/tech-docs.md"
+ },
+ "ui-design": {
+  "name": "UI界面设计",
+  "skills": [
+   "file_reader",
+   "browser_use"
+  ],
+  "source": "seed/ui-design.md"
+ },
+ "visual-design": {
+  "name": "视觉设计创意",
+  "skills": [
+   "file_reader",
+   "browser_use"
+  ],
+  "source": "seed/visual-design.md"
+ },
+ "wetland-protection": {
+  "name": "湿地保护",
+  "skills": [
+   "file_reader",
+   "xlsx"
+  ],
+  "source": "seed/wetland-protection.md"
+ },
+ "wildlife-protection": {
+  "name": "野生动物保护",
+  "skills": [
+   "file_reader",
+   "xlsx"
+  ],
+  "source": "seed/wildlife-protection.md"
+ },
+ "work-report": {
+  "name": "工作报告",
+  "skills": [
+   "docx",
+   "file_reader",
+   "xlsx"
+  ],
+  "source": "seed/work-report.md"
+ }
+}
