@@ -101,8 +101,8 @@
  "eia-approval": {
   "name": "环评审批",
   "skills": [
-   "pdf",
    "docx",
+   "pdf",
    "xlsx"
   ],
   "source": "seed/eia-approval.md"
@@ -111,15 +111,16 @@
   "name": "应急演练组织",
   "skills": [
    "docx",
-   "channel_message",
-   "cron"
+   "cron",
+   "channel_message"
   ],
   "source": "seed/emergency-drill.md"
  },
  "emergency-plan": {
   "name": "应急预案编制",
   "skills": [
-   "docx"
+   "docx",
+   "file_reader"
   ],
   "source": "seed/emergency-plan.md"
  },
@@ -202,8 +203,8 @@
   "name": "会议纪要",
   "skills": [
    "docx",
-   "file_reader",
-   "cron"
+   "cron",
+   "file_reader"
   ],
   "source": "seed/meeting-minutes.md"
  },
@@ -231,18 +232,18 @@
  "price-monitoring": {
   "name": "价格监测",
   "skills": [
-   "channel_message",
+   "cron",
    "xlsx",
-   "cron"
+   "channel_message"
   ],
   "source": "seed/price-monitoring.md"
  },
  "project-approval": {
   "name": "项目审批",
   "skills": [
-   "pdf",
    "file_reader",
-   "docx"
+   "docx",
+   "pdf"
   ],
   "source": "seed/project-approval.md"
  },
@@ -258,17 +259,17 @@
   "name": "项目任务管理",
   "skills": [
    "docx",
-   "xlsx",
-   "cron"
+   "cron",
+   "xlsx"
   ],
   "source": "seed/project-task-mgmt.md"
  },
  "real-estate-registration": {
   "name": "不动产登记",
   "skills": [
-   "pdf",
    "file_reader",
-   "docx"
+   "docx",
+   "pdf"
   ],
   "source": "seed/real-estate-registration.md"
  },
@@ -307,8 +308,8 @@
   "name": "团队沟通协调",
   "skills": [
    "docx",
-   "xlsx",
-   "cron"
+   "cron",
+   "xlsx"
   ],
   "source": "seed/team-communication.md"
  },
