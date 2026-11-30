@@ -104,6 +104,21 @@ class Scene(BaseRow):
     skills: Mapped[str] = mapped_column(
         Text, nullable=False, default="[]", server_default=text("'[]'")
     )
+    # Scene resource bindings (2026-11-30). JSON list / JSON object.
+    # Semantics: bound resources are PREFERRED for the scene session,
+    # but the agent is not limited to them.
+    knowledge_bases: Mapped[str] = mapped_column(
+        Text, nullable=False, default="[]", server_default=text("'[]'")
+    )
+    tools: Mapped[str] = mapped_column(
+        Text, nullable=False, default="[]", server_default=text("'[]'")
+    )
+    mcp_servers: Mapped[str] = mapped_column(
+        Text, nullable=False, default="[]", server_default=text("'[]'")
+    )
+    model: Mapped[str] = mapped_column(
+        Text, nullable=False, default="{}", server_default=text("'{}'")
+    )
     tags: Mapped[str] = mapped_column(
         Text, nullable=False, default="[]", server_default=text("'[]'")
     )

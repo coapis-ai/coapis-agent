@@ -13,6 +13,10 @@ export interface SceneConfig {
   
   // Capabilities
   skills: string[];
+  knowledge_bases?: string[];
+  tools?: string[];
+  mcp_servers?: string[];
+  model?: Record<string, string>;
   system_prompt: string;
   welcome_message: string;
   

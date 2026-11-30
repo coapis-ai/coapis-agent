@@ -966,7 +966,28 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         sys_prompt = self._build_sys_prompt()
 
         # Create model and formatter using factory method
-        model, formatter = create_model_and_formatter(agent_id=agent_config.id)
+        _rc = request_context or getattr(self, "_request_context", None) or {}
+        # 场景绑定模型：场景指定了 provider+model 就用它，复用现成的
+        # "provider:model" 工厂尺子（from_ref），不另起第二套；绑定不可用时
+        # 静默回落默认模型 —— 场景指定的东西只能增益，不能把对话卡死。
+        _sm = _rc.get("scene_model") if isinstance(_rc, dict) else None
+        _sm_provider = str((_sm or {}).get("provider") or (_sm or {}).get("model_provider") or "").strip()
+        _sm_name = str((_sm or {}).get("model_name") or (_sm or {}).get("name") or "").strip()
+        model = formatter = None
+        if _sm_provider and _sm_name:
+            try:
+                model, formatter = create_model_and_formatter_from_ref(
+                    "%s:%s" % (_sm_provider, _sm_name),
+                )
+                logger.info(
+                    "[SceneModel] 场景绑定模型生效: %s:%s (agent=%s)",
+                    _sm_provider, _sm_name, agent_config.id,
+                )
+            except Exception as _sm_exc:
+                logger.warning("[SceneModel] 场景绑定模型不可用，回落默认模型: %s", _sm_exc)
+                model = formatter = None
+        if model is None or formatter is None:
+            model, formatter = create_model_and_formatter(agent_id=agent_config.id)
         # 打印**真正解析出来的**模型，而不是 agent_config.active_model：
         # 用户全局偏好会在 model_factory 内覆盖智能体默认，用 active_model
         # 打日志会显示成与实际调用不一致（排查模型选择问题时误导最大）。

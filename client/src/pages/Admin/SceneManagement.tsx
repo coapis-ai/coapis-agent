@@ -177,6 +177,9 @@ const SceneManagement: React.FC = () => {
       primary_tag_id: scene.primary_tag_id,
       tag_ids: scene.tag_ids,
       skills: scene.skills,
+      knowledge_bases: scene.knowledge_bases ?? [],
+      tools: scene.tools ?? [],
+      mcp_servers: scene.mcp_servers ?? [],
       system_prompt: scene.system_prompt,
       welcome_message: scene.welcome_message,
       status: scene.status,
@@ -219,8 +222,24 @@ const SceneManagement: React.FC = () => {
       const method = editingScene ? 'PATCH' : 'POST';
 
       // Clean up empty values
-      const cleanedValues = { ...values };
-      if (!cleanedValues.skills || cleanedValues.skills.length === 0) {
+      const cleanedValues = { ...values } as Record<string, any>;
+      // 模型绑定在后端是一个对象（provider + name），表单里用两个平铺字段录入，
+      // 这里收敛成后端要的 model；两个平铺字段不入库。
+      const provider = String(cleanedValues.model_provider || '').trim();
+      const name = String(cleanedValues.model_name || '').trim();
+      delete cleanedValues.model_provider;
+      delete cleanedValues.model_name;
+      cleanedValues.model = provider || name
+        ? { provider, model_name: name }
+        : null;
+      for (const key of ['knowledge_bases', 'tools', 'mcp_servers']) {
+        const list = cleanedValues[key] as string[] | undefined;
+        cleanedValues[key] = (list || []).map((v) => String(v).trim()).filter(Boolean);
+      }
+      const skillCount = Array.isArray(cleanedValues.skills)
+        ? cleanedValues.skills.length
+        : 0;
+      if (skillCount === 0) {
         delete cleanedValues.skills;
       }
       if (!cleanedValues.primary_tag_id) {
@@ -636,6 +655,39 @@ const SceneManagement: React.FC = () => {
               optionFilterProp="label"
               showSearch
             />
+          </Form.Item>
+
+          <Form.Item
+            name="knowledge_bases"
+            label="指定知识库"
+            extra="场景内优先检索这些知识库；智能体仍可用其它资源"
+          >
+              <Select
+                mode="tags"
+                placeholder="输入知识库名称后回车，如：财务制度库"
+              />
+          </Form.Item>
+
+          <Form.Item
+            name="tools"
+            label="指定工具"
+            extra="完成任务时优先使用这些工具"
+          >
+              <Select
+                mode="tags"
+                placeholder="输入工具名后回车，如：execute_shell_command"
+              />
+          </Form.Item>
+
+          <Form.Item
+            name="mcp_servers"
+            label="指定 MCP 服务"
+            extra="这些 MCP 的工具优先于同类本地工具"
+          >
+              <Select
+                mode="tags"
+                placeholder="输入 MCP 服务名后回车，如：oa"
+              />
           </Form.Item>
 
           <Form.Item

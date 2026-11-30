@@ -117,6 +117,12 @@ class SceneConfig(BaseModel):
     
     # Capabilities
     skills: List[str] = Field(default_factory=list, description="Associated skill IDs")
+    # Resource bindings (2026-11-30). Bound resources are PREFERRED for the
+    # scene session, but the agent is not limited to them.
+    knowledge_bases: List[str] = Field(default_factory=list, description="Bound knowledge bases (preferred)")
+    tools: List[str] = Field(default_factory=list, description="Bound tool names (preferred)")
+    mcp_servers: List[str] = Field(default_factory=list, description="Bound MCP server keys (preferred)")
+    model: Dict[str, str] = Field(default_factory=dict, description="Bound model {provider_id, model}")
     system_prompt: str = Field(default="", description="System prompt for the scene agent")
     welcome_message: str = Field(default="", description="Welcome message for users")
     
@@ -163,6 +169,12 @@ class SceneConfigCreate(BaseModel):
     
     # Capabilities
     skills: List[str] = Field(default_factory=list, description="Associated skill IDs")
+    # Resource bindings (2026-11-30). Bound resources are PREFERRED for the
+    # scene session, but the agent is not limited to them.
+    knowledge_bases: List[str] = Field(default_factory=list, description="Bound knowledge bases (preferred)")
+    tools: List[str] = Field(default_factory=list, description="Bound tool names (preferred)")
+    mcp_servers: List[str] = Field(default_factory=list, description="Bound MCP server keys (preferred)")
+    model: Dict[str, str] = Field(default_factory=dict, description="Bound model {provider_id, model}")
     system_prompt: str = Field(default="", description="System prompt")
     welcome_message: str = Field(default="", description="Welcome message")
     
@@ -184,6 +196,11 @@ class SceneConfigUpdate(BaseModel):
     icon: Optional[str] = None
     description: Optional[str] = None
     short_description: Optional[str] = None
+    # Resource bindings (2026-11-30)
+    knowledge_bases: Optional[List[str]] = None
+    tools: Optional[List[str]] = None
+    mcp_servers: Optional[List[str]] = None
+    model: Optional[Dict[str, str]] = None
     
     # Tag association
     primary_tag_id: Optional[str] = None

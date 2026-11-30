@@ -272,6 +272,10 @@ class SceneAgentService:
                     "primary_tag_id": getattr(db_scene, 'primary_tag_id', None),
                     "tag_ids": getattr(db_scene, 'tag_ids', []) or [],
                     "skills": getattr(db_scene, 'skills', []) or [],
+                    "knowledge_bases": getattr(db_scene, 'knowledge_bases', []) or [],
+                    "tools": getattr(db_scene, 'tools', []) or [],
+                    "mcp_servers": getattr(db_scene, 'mcp_servers', []) or [],
+                    "model": getattr(db_scene, 'model', {}) or {},
                     "system_prompt": getattr(db_scene, 'system_prompt', None) or '',
                     "welcome_message": getattr(db_scene, 'welcome_message', None) or '',
                     "status": db_scene.status if hasattr(db_scene, 'status') else "active",
@@ -319,6 +323,10 @@ class SceneAgentService:
                 "primary_tag_id": getattr(db_scene, 'primary_tag_id', None),
                 "tag_ids": getattr(db_scene, 'tag_ids', []) or [],
                 "skills": getattr(db_scene, 'skills', []) or [],
+                "knowledge_bases": getattr(db_scene, 'knowledge_bases', []) or [],
+                "tools": getattr(db_scene, 'tools', []) or [],
+                "mcp_servers": getattr(db_scene, 'mcp_servers', []) or [],
+                "model": getattr(db_scene, 'model', {}) or {},
                 "system_prompt": getattr(db_scene, 'system_prompt', None) or '',
                 "welcome_message": getattr(db_scene, 'welcome_message', None) or '',
                 "status": db_scene.status if hasattr(db_scene, 'status') else "active",
@@ -387,6 +395,10 @@ class SceneAgentService:
             primary_tag_id=scene_create.primary_tag_id,
             tag_ids=scene_create.tag_ids,
             skills=scene_create.skills,
+            knowledge_bases=list(scene_create.knowledge_bases or []),
+            tools=list(scene_create.tools or []),
+            mcp_servers=list(scene_create.mcp_servers or []),
+            model=dict(scene_create.model or {}),
             system_prompt=scene_create.system_prompt,
             welcome_message=scene_create.welcome_message,
             status=scene_create.status,
@@ -436,6 +448,10 @@ class SceneAgentService:
             primary_tag_id=scene_create.primary_tag_id,
             tag_ids=scene_create.tag_ids or [],
             skills=scene_create.skills or [],
+            knowledge_bases=list(scene_create.knowledge_bases or []),
+            tools=list(scene_create.tools or []),
+            mcp_servers=list(scene_create.mcp_servers or []),
+            model=dict(scene_create.model or {}),
             system_prompt=scene_create.system_prompt or '',
             welcome_message=scene_create.welcome_message or '',
             status=scene_create.status if scene_create.status else "active",
@@ -457,6 +473,10 @@ class SceneAgentService:
             "primary_tag_id": db_scene.primary_tag_id,
             "tag_ids": db_scene.tag_ids,
             "skills": db_scene.skills,
+            "knowledge_bases": db_scene.knowledge_bases,
+            "tools": db_scene.tools,
+            "mcp_servers": db_scene.mcp_servers,
+            "model": db_scene.model,
             "system_prompt": db_scene.system_prompt,
             "welcome_message": db_scene.welcome_message,
             "status": db_scene.status,
@@ -476,6 +496,10 @@ class SceneAgentService:
             primary_tag_id=getattr(saved_scene, 'primary_tag_id', None),
             tag_ids=getattr(saved_scene, 'tag_ids', []) or [],
             skills=getattr(saved_scene, 'skills', []) or [],
+            knowledge_bases=list(saved_scene.get('knowledge_bases') or []),
+            tools=list(saved_scene.get('tools') or []),
+            mcp_servers=list(saved_scene.get('mcp_servers') or []),
+            model=dict(saved_scene.get('model') or {}),
             system_prompt=getattr(saved_scene, 'system_prompt', '') or '',
             welcome_message=getattr(saved_scene, 'welcome_message', '') or '',
             status=saved_scene.status if hasattr(saved_scene, 'status') else "active",
@@ -595,6 +619,10 @@ class SceneAgentService:
             primary_tag_id=getattr(saved_scene, 'primary_tag_id', None),
             tag_ids=getattr(saved_scene, 'tag_ids', []) or [],
             skills=getattr(saved_scene, 'skills', []) or [],
+            knowledge_bases=list(saved_scene.get('knowledge_bases') or []),
+            tools=list(saved_scene.get('tools') or []),
+            mcp_servers=list(saved_scene.get('mcp_servers') or []),
+            model=dict(saved_scene.get('model') or {}),
             system_prompt=getattr(saved_scene, 'system_prompt', '') or '',
             welcome_message=getattr(saved_scene, 'welcome_message', '') or '',
             status=saved_scene.status if hasattr(saved_scene, 'status') else "active",
@@ -739,16 +767,38 @@ class SceneAgentService:
             system_prompt = agents_file.read_text(encoding="utf-8")
 
         capabilities = scene_agent.capabilities if scene_agent else None
+
+        # Resource bindings (2026-11-30): the scenes table is what the user
+        # edits in the UI, so it wins; agent.json capabilities remain the
+        # legacy source for scenes that predate the binding columns.
+        def _pick(table_value, attr):
+            value = list(table_value or [])
+            if value:
+                return value
+            if capabilities is not None:
+                return list(getattr(capabilities, attr, None) or [])
+            return []
+
+        model_binding = dict(scene_config.model or {})
+        if not model_binding and capabilities is not None:
+            legacy = getattr(capabilities, "model", None)
+            if legacy is not None and hasattr(legacy, "model_dump"):
+                model_binding = {
+                    key: val for key, val in legacy.model_dump().items() if val
+                }
+
         return {
             "id": scene_id,
             "name": scene_config.name,
             "icon": scene_config.icon,
             "system_prompt": system_prompt,
             "skills": (capabilities.skills if capabilities else scene_config.skills) or [],
-            "tools": (capabilities.tools if capabilities else []) or [],
-            "knowledge_bases": (
-                capabilities.knowledge_bases if capabilities else []
-            ) or [],
+            "tools": _pick(scene_config.tools, "tools"),
+            "knowledge_bases": _pick(
+                scene_config.knowledge_bases, "knowledge_bases"
+            ),
+            "mcp_servers": _pick(scene_config.mcp_servers, "mcp_servers"),
+            "model": model_binding,
             "welcome_message": (
                 scene_agent.welcome_message if scene_agent
                 else scene_config.welcome_message

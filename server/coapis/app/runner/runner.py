@@ -1890,6 +1890,10 @@ class AgentRunner(Runner):
             scene_name = None
             scene_prompt = None
             scene_skills = []
+            scene_kb_names = []
+            scene_tool_names = []
+            scene_mcp_names = []
+            scene_model_binding = {}
             
             # ⭐ 优先从 ChatSpec.scene_config 读取场景配置快照
             # 如果 ChatSpec 没有 scene_config，才从 request.input[0].metadata.scene_id 读取（向后兼容）
@@ -1906,6 +1910,17 @@ class AgentRunner(Runner):
                         scene_name = scene_config_snapshot.get("name", "")
                         scene_prompt = scene_config_snapshot.get("system_prompt", "")
                         scene_skills = scene_config_snapshot.get("skills", [])
+                        _bindings = scene_config_snapshot or {}
+                        if isinstance(_bindings, dict):
+                            scene_kb_names = [str(x) for x in (_bindings.get("knowledge_bases") or []) if x]
+                            scene_tool_names = [str(x) for x in (_bindings.get("tools") or []) if x]
+                            scene_mcp_names = [str(x) for x in (_bindings.get("mcp_servers") or []) if x]
+                            _bound_model = _bindings.get("model") or {}
+                            if isinstance(_bound_model, dict):
+                                scene_model_binding = {
+                                    str(mk): str(mv)
+                                    for mk, mv in _bound_model.items() if mv
+                                }
                         logger.info(f"[Scene] Loaded scene config from ChatSpec: scene_id={scene_id}, name={scene_name}, skills={scene_skills}")
             except Exception as e:
                 logger.warning(f"[Scene] Failed to get scene_config from ChatSpec: {e}")
@@ -1918,11 +1933,52 @@ class AgentRunner(Runner):
                     first_msg = request.input[0]
                     if hasattr(first_msg, "metadata") and isinstance(first_msg.metadata, dict):
                         scene_id = first_msg.metadata.get("scene_id")
-                        if scene_id:
-                            logger.info(f"[Scene] Detected scene_id={scene_id} from request.input[0].metadata")
+
+                        # ⭐ 兜底：真实场景链路里 metadata 常在转换中丢失（进场景只拿到 chat_id），
+                        # 所以再从会话号/agent 号反推场景号，并用场景表校验后才采用。
+                        # 没有 scene_id，下面的知识库/工具/MCP/模型绑定装配就整段不执行。
+                        if not scene_id:
+                            _cands: list[str] = []
+                            for _raw in (
+                                getattr(request, "session_id", None),
+                                globals().get("session_id"),
+                                getattr(request, "chat_id", None),
+                                getattr(request, "agent_id", None),
+                            ):
+                                _s = str(_raw or "").strip()
+                                if not _s:
+                                    continue
+                                _t = _s.split("?", 1)[0]
+                                if _t.startswith("scene:"):
+                                    _p = _t.split(":")
+                                    _cands.append(_p[1] if len(_p) > 1 else "")
+                                elif _t.startswith("scene-"):
+                                    _p = _t.split("-")
+                                    # scene-<scene_id>-<user>：场景号可能含 '-'，从最短到最长试
+                                    _cands.extend(
+                                        "-".join(_p[1:k]) for k in range(2, len(_p) + 1))
+                                if _t and _t not in _cands:
+                                    _cands.append(_t)
+                            for _cand in [c for c in _cands if c]:
+                                try:
+                                    from ...services.scene_agent_service import (
+                                        SceneAgentService as _SvcChk,
+                                    )
+
+                                    _chk = _SvcChk(data_dir=Path(WORKING_DIR)).get_scene(_cand)
+                                except Exception:
+                                    _chk = None
+                                if _chk is not None:
+                                    scene_id = _cand
+                                    logger.info(
+                                        "[Scene] scene_id=%s 由会话号/agent号反推并经场景表校验",
+                                        scene_id,
+                                    )
+                                    break
+
+
                 except Exception as e:
                     logger.warning(f"[Scene] Failed to get scene_id from request: {e}", exc_info=True)
-
             # ⭐ D1/B3.1: 场景表为唯一权威源 —— 每轮请求都读表（多轮粘性）。
             # ChatSpec 快照在场景编辑后不会刷新（scene_agent_service 无刷新逻辑），
             # 所以表优先于快照；表读失败才回退快照/文件，绝不阻断聊天。
@@ -1939,6 +1995,17 @@ class AgentRunner(Runner):
                         _table_skills = [s for s in (_db_scene.skills or []) if s]
                         if _table_skills:
                             scene_skills = _table_skills
+                        _bindings = _db_scene.model_dump()
+                        if isinstance(_bindings, dict):
+                            scene_kb_names = [str(x) for x in (_bindings.get("knowledge_bases") or []) if x]
+                            scene_tool_names = [str(x) for x in (_bindings.get("tools") or []) if x]
+                            scene_mcp_names = [str(x) for x in (_bindings.get("mcp_servers") or []) if x]
+                            _bound_model = _bindings.get("model") or {}
+                            if isinstance(_bound_model, dict):
+                                scene_model_binding = {
+                                    str(mk): str(mv)
+                                    for mk, mv in _bound_model.items() if mv
+                                }
                         logger.info(
                             f"[Scene] Authoritative scene config from table: scene_id={scene_id}, "
                             f"name={scene_name}, skills={scene_skills}, "
@@ -1993,6 +2060,17 @@ class AgentRunner(Runner):
                                 scene_data = json.load(f)
                             scene_name = scene_data.get("name", "")
                             scene_skills = scene_data.get("skills", []) or scene_data.get("capabilities", {}).get("skills", []) or []
+                            _bindings = scene_data or {}
+                            if isinstance(_bindings, dict):
+                                scene_kb_names = [str(x) for x in (_bindings.get("knowledge_bases") or []) if x]
+                                scene_tool_names = [str(x) for x in (_bindings.get("tools") or []) if x]
+                                scene_mcp_names = [str(x) for x in (_bindings.get("mcp_servers") or []) if x]
+                                _bound_model = _bindings.get("model") or {}
+                                if isinstance(_bound_model, dict):
+                                    scene_model_binding = {
+                                        str(mk): str(mv)
+                                        for mk, mv in _bound_model.items() if mv
+                                    }
                     
                     if not scene_prompt:
                         logger.warning(f"[Scene] Scene agent has no system prompt: {scene_id}")
@@ -2043,6 +2121,41 @@ class AgentRunner(Runner):
                 # 场景技能现由 react_agent._register_skills 的 S1 必载注册处理。
                 logger.info(f"[Scene] Scene identity merged: name={scene_name}, skills={scene_skills}, prompt_len={len(scene_prompt)}")
 
+                # ⭐ 场景资源绑定（2026-11-30）：绑定 = 优先，不是排他。
+                # 知识库带自动检索注入，工具/MCP 带优先声明；未绑定则整段跳过，
+                # 行为与改造前逐字一致。任何异常静默降级，不阻断会话。
+                _res_stats = {}
+                try:
+                    from ...services.scene_resources import (
+                        assemble_scene_resources,
+                        order_by_binding,
+                    )
+
+                    _res_block, _res_stats = assemble_scene_resources(
+                        query=query,
+                        scene_name=scene_name,
+                        kb_names=scene_kb_names,
+                        tool_names=scene_tool_names,
+                        mcp_names=scene_mcp_names,
+                        model_binding=scene_model_binding,
+                        workspace_id=str(getattr(self, "agent_id", "") or ""),
+                    )
+                    if _res_block:
+                        scene_prompt = (
+                            (scene_prompt + "\n\n" + _res_block).strip()
+                            if scene_prompt
+                            else _res_block
+                        )
+                    if scene_mcp_names and mcp_clients:
+                        mcp_clients = order_by_binding(
+                            list(mcp_clients), scene_mcp_names,
+                        )
+                except Exception as _res_exc:  # pragma: no cover
+                    logger.warning(
+                        "[Scene-Resources] assembly failed (degraded): %s",
+                        _res_exc,
+                    )
+
             # Override agent language with user's language preference
             # This ensures LLM outputs in the user's preferred language
             try:
@@ -2087,6 +2200,13 @@ class AgentRunner(Runner):
                 base_request_context["scene_name"] = scene_name
                 base_request_context["scene_system_prompt"] = scene_prompt
                 base_request_context["scene_skills"] = scene_skills
+                if _res_stats:
+                    base_request_context["scene_resource_stats"] = _res_stats
+                base_request_context["scene_knowledge_bases"] = scene_kb_names
+                base_request_context["scene_tools"] = scene_tool_names
+                base_request_context["scene_mcp_servers"] = scene_mcp_names
+                if scene_model_binding:
+                    base_request_context["scene_model"] = scene_model_binding
                 logger.info(f"[Scene] Scene context added to request_context: {scene_name}")
 
             # ── 从 auth middleware 注入 role（用于记忆配额等多用户场景）──

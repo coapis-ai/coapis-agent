@@ -25,7 +25,16 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
-_JSON_LIST_COLS = ("skills", "tags", "tag_ids")
+_JSON_LIST_COLS = (
+    "skills",
+    "tags",
+    "tag_ids",
+    "knowledge_bases",
+    "tools",
+    "mcp_servers",
+)
+# JSON object columns (bound model: {"provider_id":..,"model":..})
+_JSON_DICT_COLS = ("model",)
 _TEXT_COLS = (
     "name",
     "description",
@@ -40,13 +49,36 @@ _TEXT_COLS = (
     "created_at",
     "updated_at",
 )
-_ALL_COLS = ["scene_id", *_TEXT_COLS, *_JSON_LIST_COLS, "usage_count"]
+_ALL_COLS = [
+    "scene_id",
+    *_TEXT_COLS,
+    *_JSON_LIST_COLS,
+    *_JSON_DICT_COLS,
+    "usage_count",
+]
 
 
 def _dumps_list(value: Any) -> str:
     if value is None:
         value = []
     return json.dumps(value, ensure_ascii=False)
+
+
+def _dumps_dict(value: Any) -> str:
+    if not isinstance(value, dict):
+        value = {}
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _loads_dict(text: Optional[str]) -> dict:
+    if not text:
+        return {}
+    try:
+        v = json.loads(text)
+        return v if isinstance(v, dict) else {}
+    except (TypeError, ValueError):
+        logger.warning("scene dict column parse failed, fallback {}: %r", text[:80])
+        return {}
 
 
 def _loads_list(text: Optional[str]) -> list:
@@ -80,6 +112,8 @@ class SqliteSceneRepository:
         d["id"] = d.pop("scene_id")
         for col in _JSON_LIST_COLS:
             d[col] = _loads_list(d.get(col))
+        for col in _JSON_DICT_COLS:
+            d[col] = _loads_dict(d.get(col))
         d["usage_count"] = int(d.get("usage_count") or 0)
         return d
 
@@ -100,6 +134,8 @@ class SqliteSceneRepository:
             row[col] = v
         for col in _JSON_LIST_COLS:
             row[col] = _dumps_list(scene.get(col))
+        for col in _JSON_DICT_COLS:
+            row[col] = _dumps_dict(scene.get(col))
         row["usage_count"] = int(scene.get("usage_count") or 0)
         return row
 

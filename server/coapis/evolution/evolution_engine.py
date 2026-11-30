@@ -95,6 +95,22 @@ class EvolutionConfig:
 # 数据模型
 # =========================================================================
 
+def _as_dict(obj) -> dict:
+    """把 trigger 事件/结局归一化成可 JSON 序列化的 dict。
+
+    已是 dict → 原样；带 to_dict() → 调用；都不满足 → repr 兜底。
+    绝不让一条脏数据拖垮整条轨迹落盘（2026-11-30 修 Failed to save trajectory）。
+    """
+    if isinstance(obj, dict):
+        return obj
+    to_dict = getattr(obj, "to_dict", None)
+    if callable(to_dict):
+        try:
+            return to_dict()
+        except Exception:
+            return {"repr": repr(obj)}
+    return {"repr": repr(obj)}
+
 @dataclass
 class TrajectoryEntry:
     """单次对话轨迹。"""
@@ -351,14 +367,23 @@ class EvolutionEngine:
             try:
                 from ..agents.utils.trigger_tracker import get_trigger_tracker
                 tracker = get_trigger_tracker()
-                active = tracker.get_active_events()
-                if active:
-                    trigger_events = [e.to_dict() for e in active]
-                outcomes = tracker.get_session_outcomes()
-                if outcomes:
-                    trigger_outcomes = [o.to_dict() for o in outcomes[-len(tool_calls or []):]]
+                # 2026-11-30：统一走轮末结算入口 settle_turn()。原来的
+                # get_session_outcomes() 是**进程累计值**，在这里切片落账会跨轮
+                # 重复计数；settle_turn() 内部先 flush 再按本轮条数切片，与
+                # runner 侧取数口径一致（两处必须同一把尺子）。
+                active, outcomes = tracker.settle_turn()
+                trigger_events = list(active)
+                trigger_outcomes = list(outcomes)
             except Exception:
-                pass
+                logger.debug("evolution: trigger settle unavailable", exc_info=True)
+
+        # ── 2026-11-30 修「Failed to save trajectory」──
+        # runner 传进来的是 TriggerEvent / TriggerOutcome 数据类实例，而
+        # entry.to_dict() 最终交给 json.dumps —— 数据类不可序列化，整条轨迹
+        # 落盘失败（dev 实测每轮都报）。归一化放这里而不是调用方：两个入口
+        # （runner 显式传参 / 引擎自取）都经过这一步，只此一处才不会再漏。
+        trigger_events = [_as_dict(e) for e in (trigger_events or [])]
+        trigger_outcomes = [_as_dict(o) for o in (trigger_outcomes or [])]
         
         if self._current_trajectory:
             entry = self._current_trajectory[-1]
