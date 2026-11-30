@@ -135,6 +135,40 @@ async def create_scene(
         )
 
 
+@router.get("/readiness-board")
+@require_permission("scene:read")
+async def admin_readiness_board(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+    service: SceneAgentService = Depends(get_scene_service),
+) -> dict:
+    """Admin: scene readiness board (read-only, worst first).
+
+    Surfaces what the scene editor cannot: playbook sections a scene is missing,
+    and skills it declares but that no workspace actually has. Purely read-only.
+    """
+    from ...services.scene_readiness import collect_scenes, readiness_board
+
+    return readiness_board(collect_scenes(service))
+
+
+@router.get("/{scene_id}/readiness")
+@require_permission("scene:read")
+async def admin_scene_readiness(
+    request: Request,
+    scene_id: str,
+    current_user: dict = Depends(get_current_user),
+    service: SceneAgentService = Depends(get_scene_service),
+) -> dict:
+    """Admin: readiness detail for one scene (missing playbook sections/skills)."""
+    from ...services.scene_readiness import collect_scenes, scene_readiness
+
+    for config in collect_scenes(service):
+        if str(getattr(config, "id", "")) == scene_id:
+            return scene_readiness(config)
+    raise HTTPException(status_code=404, detail="场景不存在")
+
+
 @router.get("/{scene_id}", response_model=SceneConfig)
 @require_permission("scene:read")
 async def admin_get_scene(

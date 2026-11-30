@@ -63,6 +63,7 @@ from ..models.scene import (
     EnterSceneResponse,
 )
 from ..exceptions import SceneNotFoundError, SceneAgentError
+from ..models.scene_spec import raise_for_scene_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -358,6 +359,16 @@ class SceneAgentService:
         # B0.2: 写入校验 —— 幽灵技能在写入时被拒绝
         self._validate_skill_names(scene_create.skills or [])
 
+        # 场景能力闸门（2026-11-29）：六段式剧本不合格在写入期拒绝，
+        # 不再让"一句人设"进库后全靠模型即兴发挥。
+        # 模式由 COAPIS_SCENE_SPEC_MODE 控制（strict/warn/off）。
+        raise_for_scene_prompt(
+            scene_create.system_prompt,
+            scene_id=scene_create.id,
+            name=scene_create.name,
+            skills=list(scene_create.skills or []),
+        )
+
         if self._enterprise_repo:
             return self._create_scene_in_repository(scene_create, created_by)
         
@@ -501,6 +512,19 @@ class SceneAgentService:
         # B0.2: 写入校验 —— 只在显式提交 skills 时校验（exclude_unset 语义）
         if "skills" in scene_update.model_dump(exclude_unset=True):
             self._validate_skill_names(scene_update.skills or [])
+
+        # 场景能力闸门（2026-11-29）：PATCH 是 partial，必须与存量合并后再判定；
+        # 只有显式改动 system_prompt / skills 时才触发，避免只改图标也被卡。
+        _gate_fields = scene_update.model_dump(exclude_unset=True)
+        if "system_prompt" in _gate_fields or "skills" in _gate_fields:
+            _current = self.get_scene(scene_id)
+            if _current is not None:
+                raise_for_scene_prompt(
+                    _gate_fields.get("system_prompt", _current.system_prompt),
+                    scene_id=scene_id,
+                    name=_gate_fields.get("name", _current.name),
+                    skills=list(_gate_fields.get("skills", _current.skills or [])),
+                )
 
         if self._enterprise_repo:
             return self._update_scene_in_repository(scene_id, scene_update)

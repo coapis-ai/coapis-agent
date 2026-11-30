@@ -218,7 +218,9 @@ class TestCommunityFlow:
         assert svc.list_scenes(tag="tag-x").total == 1
         assert svc.list_scenes(tag="no-such-tag").total == 0
 
-    def test_create_update_delete_write_through_db(self, community):
+    def test_create_update_delete_write_through_db(self, community, monkeypatch):
+        # 本用例只验证 CRUD 是否穿透 DB，不验证剧本质量，故关掉场景闸门。
+        monkeypatch.setenv("COAPIS_SCENE_SPEC_MODE", "off")
         svc = SceneAgentService(data_dir=community.data_dir)
         created = svc.create_scene(
             SceneConfigCreate(id="s-new", name="新场景", primary_tag_id="tag-a",
@@ -251,6 +253,85 @@ class TestCommunityFlow:
 # ---------------------------------------------------------------------------
 # 3. 企业版分支不受影响（零行为变化）
 # ---------------------------------------------------------------------------
+
+class TestSceneSpecGateWiring:
+    """闸门接线反证：不合格剧本必须被拦在写入期，且不得写坏存量。
+
+    锁三件事：
+    1. strict 下 create_scene 抛 ValueError 且**没有留下半条数据**；
+    2. mode=off 时同一份数据可以写入（证明拦截来自闸门本身）；
+    3. PATCH 只改无关字段时不被卡，但改 system_prompt 会校验且失败不落库。
+    """
+
+    LEGACY = (
+        "你是一名专业的行政助理，工作认真负责，具备扎实的基础和丰富经验，"
+        "能够熟练使用各类办公软件，高效完成领导交办的各项任务。"
+    )
+
+    @staticmethod
+    def _create_kwargs(scene_id):
+        return {
+            "id": scene_id,
+            "name": "闸门用例",
+            "icon": "🚫",
+            "primary_tag_id": "oa",
+            "tag_ids": ["oa"],
+        }
+
+    def test_create_rejects_legacy_persona_in_strict(self, community, monkeypatch):
+        monkeypatch.setenv("COAPIS_SCENE_SPEC_MODE", "strict")
+        svc = SceneAgentService(data_dir=community.data_dir)
+        with pytest.raises(ValueError):
+            svc.create_scene(
+                SceneConfigCreate(
+                    system_prompt=self.LEGACY,
+                    **self._create_kwargs("gate-reject"),
+                ),
+            )
+        # 被拦下时不能留下半条数据
+        assert svc.get_scene("gate-reject") is None
+
+    def test_same_payload_passes_when_mode_off(self, community, monkeypatch):
+        monkeypatch.setenv("COAPIS_SCENE_SPEC_MODE", "off")
+        svc = SceneAgentService(data_dir=community.data_dir)
+        created = svc.create_scene(
+            SceneConfigCreate(
+                system_prompt=self.LEGACY,
+                **self._create_kwargs("gate-off"),
+            ),
+        )
+        assert created.id == "gate-off"
+
+    def test_update_rejects_bad_prompt_without_corrupting_existing(
+        self, community, monkeypatch,
+    ):
+        monkeypatch.setenv("COAPIS_SCENE_SPEC_MODE", "off")
+        svc = SceneAgentService(data_dir=community.data_dir)
+        svc.create_scene(
+            SceneConfigCreate(system_prompt=self.LEGACY, **self._create_kwargs("gate-fix")),
+        )
+
+        monkeypatch.setenv("COAPIS_SCENE_SPEC_MODE", "strict")
+        with pytest.raises(ValueError):
+            svc.update_scene("gate-fix", SceneConfigUpdate(system_prompt="更短了"))
+
+        kept = svc.get_scene("gate-fix")
+        assert kept is not None
+        assert kept.system_prompt == self.LEGACY
+
+    def test_unrelated_patch_is_not_blocked(self, community, monkeypatch):
+        """存量不合格场景仍可维护：只改 icon 不应触发闸门。"""
+        monkeypatch.setenv("COAPIS_SCENE_SPEC_MODE", "off")
+        svc = SceneAgentService(data_dir=community.data_dir)
+        svc.create_scene(
+            SceneConfigCreate(system_prompt=self.LEGACY, **self._create_kwargs("gate-icon")),
+        )
+
+        monkeypatch.setenv("COAPIS_SCENE_SPEC_MODE", "strict")
+        updated = svc.update_scene("gate-icon", SceneConfigUpdate(icon="✅"))
+        assert updated is not None
+        assert updated.icon == "✅"
+
 
 class TestEnterpriseFlow:
     def test_get_scene_and_enter_via_pg_repo(self, enterprise):
