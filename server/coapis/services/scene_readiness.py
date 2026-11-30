@@ -233,7 +233,7 @@ def load_scenes_from_sqlite(db_path) -> list:
         try:
             cursor = con.execute(
                 "select scene_id as id, name, category, system_prompt, skills, status"
-                " from scenes"
+                " from scenes where coalesce(status, 'active') <> 'deleted'"
             )
             for row in cursor:
                 skills = []
@@ -276,6 +276,13 @@ def collect_scenes(service=None) -> list:
     return load_scenes_from_sqlite(path) if path else []
 
 
+def _scene_status(scene: Any) -> str:
+    """Best-effort status of a scene coming from either data path."""
+    if isinstance(scene, dict):
+        return str(scene.get("status") or "active").lower()
+    return str(getattr(scene, "status", None) or "active").lower()
+
+
 def readiness_board(scenes: Iterable[Any], installed_skills: Any = None) -> dict:
     """Aggregate readiness across scenes, worst first. Never raises."""
     if installed_skills is None:
@@ -285,6 +292,10 @@ def readiness_board(scenes: Iterable[Any], installed_skills: Any = None) -> dict
     rows = []
     for scene in scenes or []:
         try:
+            # 已软删的场景不进看板：否则看板说「在跑 57」、列表说「启用 51」，两把尺子，
+            # 而且已删场景会被写进「待补全清单」，把治理指向不存在的对象。
+            if _scene_status(scene) == "deleted":
+                continue
             rows.append(scene_readiness(scene, installed_skills=installed_skills))
         except Exception as exc:  # pragma: no cover - defensive
             logger.warning("readiness skipped for one scene: %s", exc)

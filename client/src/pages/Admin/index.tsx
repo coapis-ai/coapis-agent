@@ -11,7 +11,6 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import PermissionMatrix from './components/PermissionMatrix';
 import SceneManagement from './SceneManagement';
-import SceneHealth from './SceneHealth';
 import TagManagement from './TagManagement';
 import { CRUD_OPS } from './components/PermissionMatrix';
 import {
@@ -101,12 +100,7 @@ function AdminDashboard() {
     {
       key: 'scenes',
       label: <><PlayCircleOutlined /> {t('admin.scenes', '场景管理')}</>,
-      children: (
-        <>
-          <SceneHealth />
-          <SceneManagement />
-        </>
-      ),
+      children: <SceneManagement />,
     },
     {
       key: 'tags',

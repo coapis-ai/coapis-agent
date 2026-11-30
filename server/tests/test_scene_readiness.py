@@ -218,8 +218,54 @@ def test_load_scenes_from_sqlite_parses_skills_json(tmp_path):
     assert len(scenes) == 2
     assert scenes[0].name == "场景A"
     assert scenes[0].skills == ["pdf", "ghost-skill"]
-    # Malformed JSON must degrade to "no skills", never raise.
-    assert scenes[1].skills == []
+    assert scenes[1].skills == []   # 坏 JSON 退空列表，不抛
+
+
+def _make_scene_db_with_deleted(tmp_path):
+    """在 _make_scene_db 之上多插一行软删场景（dev 实锤：57=active51+deleted6）。"""
+    import sqlite3
+
+    path = _make_scene_db(tmp_path)
+    con = sqlite3.connect(str(path))
+    con.execute(
+        "insert into scenes values (?,?,?,?,?,?)",
+        ("s9", "已删场景", "coding", "x", "[]", "deleted"),
+    )
+    con.commit()
+    con.close()
+    return path
+
+
+def test_load_scenes_from_sqlite_excludes_soft_deleted(tmp_path):
+    """SQL 尺子：软删场景不该进 readiness 取数，否则看板与列表两把尺子。"""
+    scenes = sr.load_scenes_from_sqlite(_make_scene_db_with_deleted(tmp_path))
+    assert [s.name for s in scenes] == ["场景A", "坏JSON"]
+    assert all(getattr(s, "status", "") != "deleted" for s in scenes)
+
+
+def test_readiness_board_excludes_deleted_scene_dict_and_object():
+    """两条取数路径都要过滤：dict 行与 SimpleNamespace 对象（sqlite 读法）一视同仁。"""
+    from types import SimpleNamespace
+
+    def _row(sid, name, status):
+        return SimpleNamespace(id=sid, name=name, category="coding",
+                               system_prompt="x" * 200, skills=["pdf"],
+                               status=status)
+
+    board = sr.readiness_board(
+        [_row("a", "在用", "active"), _row("b", "已删", "deleted"),
+         _row("c", "大写已删", "DELETED")],
+        installed_skills={"pdf"},
+    )
+    assert board["total"] == 1
+    assert [row["name"] for row in board["scenes"]] == ["在用"]
+
+
+def test_scene_status_helper_defaults_active():
+    """缺 status 字段不能被判成已删（否则存量场景会从看板上凭空消失）。"""
+    assert sr._scene_status({"id": "x"}) == "active"
+    assert sr._scene_status({"status": None}) == "active"
+    assert sr._scene_status({"status": "Deleted"}) == "deleted"
 
 
 def test_load_scenes_from_sqlite_missing_db_returns_empty(tmp_path):

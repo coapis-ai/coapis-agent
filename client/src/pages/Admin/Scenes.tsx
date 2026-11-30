@@ -1,6 +1,7 @@
 import { Typography } from 'antd';
 import { PageHeader } from '@/components/PageHeader';
 import SceneManagement from './SceneManagement';
+import SceneHealth from './SceneHealth';
 import styles from './index.module.css';
 
 const { Text } = Typography;
@@ -15,6 +16,7 @@ export default function AdminScenes() {
           <Text type="secondary">创建、编辑和管理系统场景</Text>
         }
       />
+      <SceneHealth />
       <SceneManagement />
     </div>
   );
