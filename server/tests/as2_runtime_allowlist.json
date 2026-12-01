@@ -1,0 +1,481 @@
+{
+  "_meta": {
+    "purpose": "agentscope_runtime 导入棘轮白名单（as2 迁移 B0 基线）",
+    "rule": "棘轮：只允许变短。新增违规 -> test_as2_import_gate.py 失败；每迁移掉一个文件就删一行。",
+    "measured_by": "AST 与逐行正则两法互证（同为 100 文件，其中 runtime 44 文件）",
+    "measured_at": "2026-12-01"
+  },
+  "count": 44,
+  "files": {
+    "coapis/agents/acp/server.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AgentRequest",
+        "Message"
+      ]
+    },
+    "coapis/agents/prompt.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "ConfigurationException"
+      ]
+    },
+    "coapis/agents/skills_hub.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "ConfigurationException"
+      ]
+    },
+    "coapis/agents/utils/file_handling.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "AgentRuntimeErrorException"
+      ]
+    },
+    "coapis/agents/workspace.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "Event",
+        "Message",
+        "MessageType",
+        "RunStatus",
+        "TextContent"
+      ]
+    },
+    "coapis/app/_app.py": {
+      "modules": [
+        "agentscope_runtime.engine.app",
+        "agentscope_runtime.engine.deployers.adapter.a2a.a2a_protocol_adapter",
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "AgentApp",
+        "AgentCapabilities",
+        "AgentCard",
+        "AgentCardWithRuntimeConfig",
+        "AgentSkill",
+        "AppBaseException"
+      ]
+    },
+    "coapis/app/channels/base.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AudioContent",
+        "ContentType",
+        "FileContent",
+        "ImageContent",
+        "MessageType",
+        "RefusalContent",
+        "RunStatus",
+        "TextContent",
+        "VideoContent"
+      ]
+    },
+    "coapis/app/channels/console/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AudioContent",
+        "ContentType",
+        "FileContent",
+        "ImageContent",
+        "MessageType",
+        "RefusalContent",
+        "RunStatus",
+        "TextContent",
+        "VideoContent"
+      ]
+    },
+    "coapis/app/channels/dingtalk/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "RunStatus"
+      ]
+    },
+    "coapis/app/channels/dingtalk/content_utils.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AudioContent",
+        "FileContent",
+        "ImageContent",
+        "VideoContent"
+      ]
+    },
+    "coapis/app/channels/dingtalk/handler.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "TextContent"
+      ]
+    },
+    "coapis/app/channels/discord_/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AudioContent",
+        "ContentType",
+        "FileContent",
+        "ImageContent",
+        "TextContent",
+        "VideoContent"
+      ]
+    },
+    "coapis/app/channels/feishu/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AudioContent",
+        "FileContent",
+        "ImageContent",
+        "TextContent"
+      ]
+    },
+    "coapis/app/channels/imessage/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "ContentType",
+        "TextContent"
+      ]
+    },
+    "coapis/app/channels/matrix/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AudioContent",
+        "ContentType",
+        "FileContent",
+        "ImageContent",
+        "TextContent",
+        "VideoContent"
+      ]
+    },
+    "coapis/app/channels/mattermost/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "ContentType",
+        "FileContent",
+        "ImageContent",
+        "TextContent"
+      ]
+    },
+    "coapis/app/channels/mqtt/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "ContentType",
+        "TextContent"
+      ]
+    },
+    "coapis/app/channels/onebot/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AudioContent",
+        "ContentType",
+        "FileContent",
+        "ImageContent",
+        "TextContent",
+        "VideoContent"
+      ]
+    },
+    "coapis/app/channels/qq/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AudioContent",
+        "ContentType",
+        "FileContent",
+        "ImageContent",
+        "TextContent",
+        "VideoContent"
+      ]
+    },
+    "coapis/app/channels/renderer.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AudioContent",
+        "ContentType",
+        "FileContent",
+        "ImageContent",
+        "MessageType",
+        "TextContent",
+        "VideoContent"
+      ]
+    },
+    "coapis/app/channels/sip/__init__.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas",
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AgentRequest",
+        "ContentType",
+        "Message",
+        "MessageType",
+        "Role",
+        "TextContent",
+        "agent_schemas"
+      ]
+    },
+    "coapis/app/channels/telegram/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AudioContent",
+        "ContentType",
+        "FileContent",
+        "ImageContent",
+        "TextContent",
+        "VideoContent"
+      ]
+    },
+    "coapis/app/channels/voice/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AgentRequest",
+        "ContentType",
+        "Message",
+        "MessageType",
+        "Role",
+        "TextContent"
+      ]
+    },
+    "coapis/app/channels/voice/conversation_relay.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "ContentType",
+        "MessageType",
+        "RunStatus"
+      ]
+    },
+    "coapis/app/channels/wecom/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AgentRequest",
+        "FileContent",
+        "ImageContent",
+        "TextContent",
+        "VideoContent"
+      ]
+    },
+    "coapis/app/channels/weixin/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "AgentRequest",
+        "FileContent",
+        "ImageContent",
+        "TextContent",
+        "VideoContent"
+      ]
+    },
+    "coapis/app/channels/xiaoyi/channel.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas"
+      ],
+      "symbols": [
+        "ContentType",
+        "FileContent",
+        "ImageContent",
+        "TextContent"
+      ]
+    },
+    "coapis/app/crons/manager.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "ConfigurationException"
+      ]
+    },
+    "coapis/app/crons/models.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "ConfigurationException"
+      ]
+    },
+    "coapis/app/multi_agent_manager.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "ConfigurationException"
+      ]
+    },
+    "coapis/app/routers/messages.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "AppBaseException"
+      ]
+    },
+    "coapis/app/routers/providers.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "AppBaseException"
+      ]
+    },
+    "coapis/app/routers/skills.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "AppBaseException"
+      ]
+    },
+    "coapis/app/routers/skills_stream.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "AppBaseException"
+      ]
+    },
+    "coapis/app/runner/command_dispatch.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "AppBaseException"
+      ]
+    },
+    "coapis/app/runner/runner.py": {
+      "modules": [
+        "agentscope_runtime.engine.runner",
+        "agentscope_runtime.engine.schemas.agent_schemas",
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "AgentException",
+        "AgentRequest",
+        "AppBaseException",
+        "Runner"
+      ]
+    },
+    "coapis/app/runner/session.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "ConfigurationException"
+      ]
+    },
+    "coapis/app/runner/utils.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.agent_schemas",
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "AgentRuntimeErrorException",
+        "AudioContent",
+        "DataContent",
+        "FileContent",
+        "FunctionCall",
+        "FunctionCallOutput",
+        "ImageContent",
+        "Message",
+        "MessageType",
+        "TextContent",
+        "VideoContent"
+      ]
+    },
+    "coapis/cli/channels_cmd.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "AppBaseException"
+      ]
+    },
+    "coapis/cli/providers_cmd.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "AppBaseException"
+      ]
+    },
+    "coapis/config/config.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "ConfigurationException"
+      ]
+    },
+    "coapis/exceptions.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "AgentRuntimeErrorException",
+        "ExternalServiceException",
+        "ModelContextLengthExceededException",
+        "ModelExecutionException",
+        "ModelQuotaExceededException",
+        "ModelTimeoutException",
+        "UnauthorizedModelAccessException",
+        "UnknownAgentException"
+      ]
+    },
+    "coapis/providers/provider_manager.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "ModelNotFoundException"
+      ]
+    },
+    "coapis/providers/retry_chat_model.py": {
+      "modules": [
+        "agentscope_runtime.engine.schemas.exception"
+      ],
+      "symbols": [
+        "RateLimitExceededException"
+      ]
+    }
+  }
+}

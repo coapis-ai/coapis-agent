@@ -24,8 +24,8 @@
 # 对应的注释可选块见文件末尾。
 
 # ── 核心框架 ──
-agentscope>=1.0.0,<2.0.0
-agentscope-runtime>=1.1.0,<2.0.0
+agentscope==1.0.21,<2.0.0
+agentscope-runtime==1.1.6.post2,<2.0.0
 fastapi>=0.100.0,<1.0.0
 pydantic>=2.0.0,<3.0.0
 pydantic-settings>=2.0.0

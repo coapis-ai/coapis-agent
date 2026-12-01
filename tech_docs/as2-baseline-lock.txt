@@ -1,0 +1,24 @@
+# as2 迁移 · 基线依赖锁定清单（B0 产物）
+# 取处：docker exec coapis-server-dev pip freeze（2026-12-01 实测，dev 运行中容器）
+# 用途：B5a 升级后与此对照，逐项核对版本漂移；B6 回归以本清单为 1.x 基线
+
+PyPDF2==3.0.1
+SQLAlchemy==2.1.9
+agentscope-runtime==1.1.6.post2
+agentscope==1.0.21
+anyio==4.16.0
+browser-use==1.0.6
+fastapi==0.163.1
+greenlet==3.5.6
+httpx-sse==0.4.3
+httpx==0.28.1
+json_repair==0.64.9
+mcp==1.29.0
+openai==3.52.0
+playwright==1.65.2
+starlette==1.10.0
+uvicorn==0.54.0
+
+# 容器内无 METADATA / 未安装的登记包（B5 前需确认是否真在用）:
+#   - pypdf
+#   - tree-sitter-language-pack
