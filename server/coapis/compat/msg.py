@@ -28,6 +28,11 @@ from .agentscope_v2 import V2
 
 __all__ = ["Msg", "normalize_content"]
 
+#: v1 `Msg` 的位置参数顺序，用于把位置写法回填成 2.x 的关键字写法。
+_V1_POSITIONAL_FIELDS = (
+    "name", "content", "role", "metadata", "timestamp", "invocation_id",
+)
+
 
 def normalize_content(value: Any) -> Any:
     """把 v1 风格的 content 规范化成块列表。
@@ -51,12 +56,36 @@ if V2:  # pragma: no cover - 由 as2-lab 容器覆盖
     from pydantic import field_validator
 
     class Msg(_BaseMsg):  # type: ignore[no-redef]
-        """原生 ``Msg`` 子类：content 兼容 v1 的裸字符串写法。"""
+        """原生 ``Msg`` 子类：content 兼容 v1 的裸字符串写法，构造兼容 v1 位置写法。"""
 
         @field_validator("content", mode="before")
         @classmethod
         def _accept_v1_content(cls, value: Any) -> Any:
             return normalize_content(value)
+
+        #（常量定义在模块级 _V1_POSITIONAL_FIELDS，避开 pydantic 私有属性机制）
+
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            """v1 位置写法适配：``Msg(name, content, role, metadata, timestamp, invocation_id)``。
+
+            实测 v1 形参序为上述六个（``invocation_id`` 为 v1 专有）。两点必须与
+            v1 对齐，否则 50 处 v1 位置写法会炸：
+            - 2.x 的 ``Msg`` 字段全为关键字参数 → 按 v1 形参序回填关键字；
+            - v1 对重复/多余位置参数是**宽容**的（实测不报错）→ 这里同样不报错，
+              同名时以关键字为准；v2 不存在的字段（如 invocation_id）静默丢弃。
+            ``timestamp`` 在 2.x 的语义等价物是 ``created_at``（str），故做映射而非丢弃。
+            """
+            for key, value in zip(_V1_POSITIONAL_FIELDS, args):
+                kwargs.setdefault(key, value)
+
+            timestamp = kwargs.pop("timestamp", None)
+            if timestamp is not None and kwargs.get("created_at") is None:
+                kwargs["created_at"] = timestamp
+
+            supported = set(type(self).model_fields)
+            for key in [k for k in kwargs if k not in supported]:
+                kwargs.pop(key, None)
+            super().__init__(**kwargs)
 
 else:  # pragma: no cover - v1 分支：透传真品, 零行为变更
     from agentscope.message import Msg  # type: ignore

@@ -38,6 +38,7 @@ from .blocks import (
 )
 from .memory import InMemoryMemory, MemoryBase, MemoryMark
 from .msg import Msg, normalize_content
+from .pipeline import stream_printing_messages
 
 __all__ = [
     "AudioBlock",
@@ -67,6 +68,7 @@ __all__ = [
     "msg_to_dict",
     "normalize_content",
     "normalize_tool_use",
+    "stream_printing_messages",
     "tool_result_payload",
     "tool_use_input",
 ]
