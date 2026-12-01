@@ -5,9 +5,6 @@
   "coapis/agents/memory/proactive/proactive_utils.py": [
     "agentscope.agent.ReActAgent"
   ],
-  "coapis/agents/mission/mission_runner.py": [
-    "agentscope.pipeline.stream_printing_messages"
-  ],
   "coapis/agents/react_agent.py": [
     "agentscope.agent.ReActAgent",
     "agentscope.plan"
