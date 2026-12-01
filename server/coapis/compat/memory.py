@@ -1,0 +1,221 @@
+"""agentscope 2.x 记忆兼容层 —— ``InMemoryMemory`` 行为等价复刻.
+
+为什么必须复刻而不是改名
+------------------------
+2.x 删掉了 ``agentscope.memory`` 整个模块，对话历史改为直接放在
+``Agent.state.context: list[Msg]`` 里。但本项目的存量会话数据是按 v1
+``InMemoryMemory.state_dict()`` 的**落盘格式**存的，格式为::
+
+    {
+      "_compressed_summary": "",
+      "content": [ [ {msg dict}, ["mark", ...] ], ... ]   # (Msg, marks) 对
+    }
+
+只要这个格式变了，历史会话就再也读不出来。所以 v2 侧必须**逐字段**复刻，
+而不是随便找个容器顶上。
+
+版本策略
+--------
+- v1（agentscope < 2）：直接透传真品 ``agentscope.memory.InMemoryMemory``，
+  行为与升级前完全一致，零风险。
+- v2：用本模块的 ``_InMemoryMemoryCompat``，API 与存储格式对齐 v1。
+
+v1 契约（实测 1.0.21）
+---------------------
+``add(memories, marks=None, allow_duplicates=False)`` / ``clear()`` /
+``delete(msg_ids)`` / ``delete_by_mark(mark)`` /
+``get_memory(mark=None, exclude_mark=None, prepend_summary=True)`` /
+``size()`` / ``update_compressed_summary(summary)`` /
+``update_messages_mark(new_mark, old_mark=None, msg_ids=None)`` 为协程；
+``state_dict()`` / ``load_state_dict(state_dict, strict=True)`` 为同步。
+属性 ``content: list[tuple[Msg, list[str]]]``。
+"""
+from __future__ import annotations
+
+import enum
+from typing import Any
+
+from .msg import Msg
+
+from .agentscope_v2 import V2, msg_to_dict
+
+__all__ = ["InMemoryMemory", "MemoryBase", "MemoryMark"]
+
+
+class MemoryMark(str, enum.Enum):
+    """对齐 v1 私有枚举 ``agentscope.agent._react_agent._MemoryMark``。"""
+
+    HINT = "hint"
+    COMPRESSED = "compressed"
+
+
+try:  # pragma: no cover - 优先取真品枚举值, 保证与 v1 号段一致
+    from agentscope.agent._react_agent import _MemoryMark as _RealMark  # type: ignore
+
+    if _RealMark.HINT.value != MemoryMark.HINT.value:  # 防 v1 改了字面值
+        raise ValueError("v1 _MemoryMark.HINT 值与 compat 不一致")
+    if _RealMark.COMPRESSED.value != MemoryMark.COMPRESSED.value:
+        raise ValueError("v1 _MemoryMark.COMPRESSED 值与 compat 不一致")
+except Exception:  # pragma: no cover - v2 上没有该私有符号, 用本模块定义
+    pass
+
+
+class _InMemoryMemoryCompat:
+    """v1 ``InMemoryMemory`` 的行为等价复刻（仅在 agentscope 2.x 下启用）。"""
+
+    def __init__(self) -> None:
+        self.content: list[tuple[Msg, list[str]]] = []
+        self._compressed_summary: str = ""
+
+    # ── 写入 ──────────────────────────────────────────────────────────
+    async def add(
+        self,
+        memories: Msg | list[Msg] | None,
+        marks: str | list[str] | None = None,
+        allow_duplicates: bool = False,
+        **kwargs: Any,  # noqa: ARG002 - 接口兼容
+    ) -> None:
+        if memories is None:
+            return
+        if isinstance(memories, Msg):
+            memories = [memories]
+        if marks is None:
+            marks = []
+        elif isinstance(marks, str):
+            marks = [marks]
+        marks = list(dict.fromkeys(marks))  # 保序去重, 对齐 v1
+
+        for msg in memories:
+            if not allow_duplicates and any(m.id == msg.id for m, _ in self.content):
+                continue
+            self.content.append((msg, list(marks)))
+
+    async def clear(self) -> None:
+        self.content.clear()
+        self._compressed_summary = ""
+
+    async def delete(
+        self,
+        msg_ids: list[str],
+        **kwargs: Any,  # noqa: ARG002
+    ) -> int:
+        before = len(self.content)
+        self.content = [(m, mk) for m, mk in self.content if m.id not in msg_ids]
+        return before - len(self.content)
+
+    async def delete_by_mark(
+        self,
+        mark: str | list[str],
+        **kwargs: Any,  # noqa: ARG002
+    ) -> int:
+        marks = [mark] if isinstance(mark, str) else list(mark)
+        before = len(self.content)
+        self.content = [(m, mk) for m, mk in self.content if not set(mk) & set(marks)]
+        return before - len(self.content)
+
+    # ── 读取 ──────────────────────────────────────────────────────────
+    async def get_memory(
+        self,
+        mark: str | None = None,
+        exclude_mark: str | None = None,
+        prepend_summary: bool = True,
+        **kwargs: Any,  # noqa: ARG002
+    ) -> list[Msg]:
+        exclude = {exclude_mark} if exclude_mark else set()
+        out: list[Msg] = []
+        for msg, mk in self.content:
+            if mark is not None and mark not in mk:
+                continue
+            if exclude & set(mk):
+                continue
+            out.append(msg)
+        if prepend_summary and self._compressed_summary:
+            out.insert(
+                0,
+                Msg(
+                    name="memory_summary",
+                    role="system",
+                    content=self._compressed_summary,
+                ),
+            )
+        return out
+
+    async def size(self) -> int:
+        return len(self.content)
+
+    async def update_compressed_summary(self, summary: str) -> None:
+        self._compressed_summary = summary
+
+    async def update_messages_mark(
+        self,
+        new_mark: str | None,
+        old_mark: str | None = None,
+        msg_ids: list[str] | None = None,
+    ) -> int:
+        touched = 0
+        for i, (msg, mk) in enumerate(self.content):
+            if msg_ids is not None and msg.id not in msg_ids:
+                continue
+            if old_mark is not None and old_mark not in mk:
+                continue
+            marks = list(mk)
+            if old_mark is not None:
+                marks.remove(old_mark)
+            if new_mark is not None and new_mark not in marks:
+                marks.append(new_mark)
+            self.content[i] = (msg, marks)
+            touched += 1
+        return touched
+
+    # ── 序列化（v1 落盘格式契约，改动即数据事故）────────────────────
+    def state_dict(self) -> dict:
+        return {
+            "_compressed_summary": self._compressed_summary,
+            "content": [[msg_to_dict(m), list(mk)] for m, mk in self.content],
+        }
+
+    def load_state_dict(
+        self,
+        state_dict: dict,
+        strict: bool = True,
+    ) -> None:
+        loaded: list[tuple[Msg, list[str]]] = []
+        for item in state_dict.get("content", []):
+            # v1 存的是 [msg_dict, marks]; 容错处理纯 dict 的老数据
+            if isinstance(item, (list, tuple)) and len(item) == 2:
+                msg_dict, marks = item
+            elif isinstance(item, dict):
+                msg_dict, marks = item, []
+            else:
+                if strict:
+                    raise ValueError(f"无法解析记忆条目: {type(item).__name__}")
+                continue
+            try:
+                loaded.append((Msg.model_validate(msg_dict), list(marks or [])))
+            except Exception:
+                if strict:
+                    raise
+        self.content = loaded
+        self._compressed_summary = state_dict.get("_compressed_summary", "") or ""
+
+    # StateModule 在 v2 已删; 保留空实现, 避免调用点炸
+    def register_state(
+        self,
+        attr_name: str,
+        custom_to_json: Any = None,
+        custom_from_json: Any = None,
+    ) -> None:
+        return
+
+
+if V2:
+    InMemoryMemory = _InMemoryMemoryCompat  # type: ignore[assignment]
+
+    class MemoryBase:  # type: ignore[no-redef]
+        """v2 下仅作类型占位, 保持 v1 的 ``MemoryBase`` 名字可用。"""
+
+else:  # pragma: no cover - v1 分支: 全部透传真品, 零行为变更
+    from agentscope.memory import (  # type: ignore
+        InMemoryMemory,
+        MemoryBase,
+    )

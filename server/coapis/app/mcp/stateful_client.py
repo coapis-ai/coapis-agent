@@ -44,7 +44,7 @@ from mcp.client.stdio import StdioServerParameters
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 
-from agentscope.mcp import StatefulClientBase
+from coapis.compat.mcp import StatefulClientBase
 
 from ..external_identity import (
     RequestIdentityRegistry,

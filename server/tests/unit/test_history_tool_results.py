@@ -6,7 +6,7 @@
 前端卡片只能回落到默认 completed 状态（绿勾），被拦下的动作也在撒谎。
 """
 
-from agentscope.message import Msg
+from coapis.compat import Msg
 
 from coapis.app.runner.utils import agentscope_msg_to_message
 

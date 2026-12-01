@@ -50,7 +50,7 @@ import logging
 from pathlib import Path
 from typing import Any, AsyncGenerator
 
-from agentscope.message import Msg, TextBlock
+from coapis.compat import Msg, TextBlock
 from agentscope.pipeline import stream_printing_messages
 
 from .state import read_loop_config, read_prd, write_loop_config

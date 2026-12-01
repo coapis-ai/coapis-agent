@@ -23,7 +23,7 @@ from typing import List, Optional, Union
 from urllib.parse import unquote, urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from agentscope.message import Msg
+from coapis.compat import Msg
 from agentscope_runtime.engine.schemas.agent_schemas import (
     Message,
     TextContent,

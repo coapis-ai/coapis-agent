@@ -530,10 +530,10 @@ async def console_chat(
                         allow_not_exist=True,
                     )
                     memory_state = (state or {}).get("agent", {}).get("memory", {})
-                    from agentscope.memory import InMemoryMemory
+                    from coapis.compat import InMemoryMemory
                     mem = InMemoryMemory()
                     mem.load_state_dict(memory_state, strict=False)
-                    from agentscope.message import Msg
+                    from coapis.compat import Msg
                     await mem.add(Msg(name="user", content=user_content, role="user"))
                     await session_obj.update_session_state(
                         session_id=chat.id,

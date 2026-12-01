@@ -13,7 +13,7 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
-from agentscope.plan import InMemoryPlanStorage, PlanNotebook, SubTask
+from coapis.compat.plan import InMemoryPlanStorage, PlanNotebook, SubTask
 
 from coapis.agents.react_agent import (
     CoApisAgent,

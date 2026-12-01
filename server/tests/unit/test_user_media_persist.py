@@ -119,7 +119,7 @@ def test_text_block_shape_has_type_key():
 def test_get_text_content_still_works_on_list_form():
     """_persist_chat_messages 的去重逻辑靠 get_text_content() 比对文本，
     改成 list 形态后必须仍能取到原文。"""
-    from agentscope.message import Msg
+    from coapis.compat import Msg
 
     msg = Msg(name="user", content=[_image_block()], role="user")
     msg.content = _rebuild_user_content_with_media("原文在此", msg.content)
@@ -129,7 +129,7 @@ def test_get_text_content_still_works_on_list_form():
 def test_agentscope_msg_to_message_emits_image_url():
     """读历史链路：落库形态必须能被 agentscope_msg_to_message 转成带
     image_url 的 ImageContent，前端才拿得到东西渲染缩略图。"""
-    from agentscope.message import Msg
+    from coapis.compat import Msg
 
     from coapis.app.runner.utils import agentscope_msg_to_message
 

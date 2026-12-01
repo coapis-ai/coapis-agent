@@ -49,10 +49,15 @@ GONE_NAMES = {
 }
 
 
+EXEMPT_DIRS = ("coapis/compat/",)  # 适配层的职责就是直连各版本符号, 不计入违规
+
+
 def _scan(root: Path) -> dict[str, list[str]]:
     """返回 {相对路径: [命中的 v1 接面, ...]}, 相对路径以 server/ 为基准."""
     hits: dict[str, list[str]] = {}
     for path in sorted(root.rglob("*.py")):
+        if str(path.relative_to(SERVER)).replace("\\", "/").startswith(EXEMPT_DIRS):
+            continue
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except SyntaxError:

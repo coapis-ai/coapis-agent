@@ -30,7 +30,7 @@ import asyncio
 import logging
 from typing import Any, AsyncGenerator, Coroutine
 
-from agentscope.message import Msg
+from coapis.compat import Msg
 
 logger = logging.getLogger(__name__)
 

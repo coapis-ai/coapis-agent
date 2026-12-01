@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, List, Optional, Any
 
 from agentscope.agent import ReActAgent
-from agentscope.message import Msg
+from coapis.compat import Msg
 
 if TYPE_CHECKING:
     from ....app.workspace import Workspace
@@ -136,7 +136,7 @@ async def _process_session_memory(
     workspace: "Workspace",
 ) -> List[dict]:
     """Process a session's memory and return a list of messages."""
-    from agentscope.memory import InMemoryMemory
+    from coapis.compat import InMemoryMemory
 
     try:
         state = await workspace.runner.session.get_session_state_dict(

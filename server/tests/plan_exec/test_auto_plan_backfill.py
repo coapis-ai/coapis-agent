@@ -18,7 +18,7 @@ SERVER_ROOT = Path(__file__).resolve().parents[2]
 if str(SERVER_ROOT) not in sys.path:
     sys.path.insert(0, str(SERVER_ROOT))
 
-from agentscope.plan import PlanNotebook  # noqa: E402
+from coapis.compat.plan import PlanNotebook  # noqa: E402
 
 from coapis.agents.react_agent import CoApisAgent  # noqa: E402
 

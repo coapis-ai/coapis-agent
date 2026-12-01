@@ -217,7 +217,7 @@ async def read_doc_digest(
             "error": f"摘要模型不可用：{type(exc).__name__}: {exc}",
         }
 
-    from agentscope.message import Msg
+    from coapis.compat import Msg
 
     chunks = _digest_chunks(doc, goal, max_calls, max_input_chars)
     sections: list[str] = []

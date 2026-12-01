@@ -32,7 +32,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-from agentscope.message import Msg
+from coapis.compat import Msg
 
 from coapis.agents.utils.message_request_normalizer import (
     _hoist_system_messages,

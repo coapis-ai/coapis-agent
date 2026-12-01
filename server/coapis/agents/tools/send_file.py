@@ -23,12 +23,7 @@ import unicodedata
 from urllib.parse import quote
 
 from agentscope.tool import ToolResponse
-from agentscope.message import (
-    TextBlock,
-    ImageBlock,
-    AudioBlock,
-    VideoBlock,
-)
+from coapis.compat import TextBlock, ImageBlock, AudioBlock, VideoBlock
 
 from ..schema import FileBlock
 from .file_io import _resolve_file_path

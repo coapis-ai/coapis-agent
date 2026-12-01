@@ -26,9 +26,9 @@ from typing import Any
 
 import aiofiles
 import aiofiles.os
-from agentscope.agent._react_agent import _MemoryMark  # noqa
-from agentscope.memory import InMemoryMemory
-from agentscope.message import Msg
+from coapis.compat import MemoryMark as _MemoryMark  # noqa
+from coapis.compat import InMemoryMemory
+from coapis.compat import Msg
 
 from .as_msg_handler import AsMsgHandler
 from .compactor_prompts import SUMMARY_PROMPT_EN

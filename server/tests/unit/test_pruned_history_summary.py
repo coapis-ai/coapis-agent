@@ -20,8 +20,8 @@ Contract:
 import asyncio
 
 import pytest
-from agentscope.agent._react_agent import _MemoryMark
-from agentscope.message import Msg
+from coapis.compat import MemoryMark as _MemoryMark
+from coapis.compat import Msg
 from agentscope.model._model_response import ChatResponse
 
 from coapis.agents.context.context_budget import (

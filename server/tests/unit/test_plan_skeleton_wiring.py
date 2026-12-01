@@ -19,8 +19,8 @@ Contract:
 import asyncio
 from types import SimpleNamespace
 
-from agentscope.agent._react_agent import _MemoryMark
-from agentscope.message import Msg
+from coapis.compat import MemoryMark as _MemoryMark
+from coapis.compat import Msg
 
 from coapis.agents.react_agent import CoApisAgent as CoPawAgent
 from coapis.agents.plan_gate import COMPLEX, SIMPLE, ComplexityClassifier

@@ -1239,7 +1239,7 @@ class Workspace:
                             _is_command,
                             run_command_path,
                         )
-                        from agentscope.message import Msg as _CmdMsg
+                        from coapis.compat import Msg as _CmdMsg
                         logger.info(
                             "[CMD-DEBUG] _cmd_query=%r, _is_command=%s",
                             _cmd_query,

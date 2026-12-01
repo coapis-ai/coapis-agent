@@ -22,7 +22,7 @@ from .registry import register_tool
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from agentscope.message import TextBlock
+from coapis.compat import TextBlock
 from agentscope.tool import ToolResponse
 
 from ...config import load_config, save_config

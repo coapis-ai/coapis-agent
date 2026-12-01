@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from pathlib import Path
 
 import pytest
-from agentscope.plan import PlanNotebook
+from coapis.compat.plan import PlanNotebook
 from agentscope.tool import Toolkit
 
 from coapis.agents.context.fixed_overhead import (
@@ -77,7 +77,7 @@ class TestDeferredPlanTools:
     async def test_equipped_when_a_plan_exists(self):
         agent = _fake_agent()
         agent._register_plan_tools(agent.plan_notebook.list_tools())
-        from agentscope.plan import SubTask
+        from coapis.compat.plan import SubTask
 
         await agent.plan_notebook.create_plan(
             name="B0 测试计划",
@@ -92,7 +92,7 @@ class TestDeferredPlanTools:
 
     def test_restored_plan_equips_at_init(self):
         agent = _fake_agent()
-        from agentscope.plan import Plan, SubTask
+        from coapis.compat.plan import Plan, SubTask
 
         agent.plan_notebook.current_plan = Plan(
             name="恢复的计划",

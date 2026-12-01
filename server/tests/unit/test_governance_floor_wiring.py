@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from agentscope.message import Msg
+from coapis.compat import Msg
 
 from coapis.agents.context.light_context_manager import (
     _governance_floor_truncate,

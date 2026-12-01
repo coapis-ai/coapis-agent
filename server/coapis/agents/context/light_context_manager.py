@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Set
 
-from agentscope.message import Msg, TextBlock
+from coapis.compat import Msg, TextBlock
 
 from .agent_context import AgentContext
 from .base_context_manager import BaseContextManager, context_registry
@@ -599,15 +599,16 @@ class LightContextManager(BaseContextManager):
             return empty
 
         try:
-            from agentscope.agent import ReActAgent
-            from agentscope.token import CharTokenCounter
+            from coapis.compat.agent import CompressionConfig
+            from coapis.compat import CharTokenCounter
         except ImportError as e:
             empty["reason"] = f"agentscope compression unavailable: {e}"
             return empty
 
         # trigger_threshold=1 / keep_recent=1: a manual request compacts
         # everything it was handed, whatever the automatic budget says.
-        compression_config = ReActAgent.CompressionConfig(
+        # （v2 没有 ReActAgent，CompressionConfig 由 compat.agent 提供同字段实现）
+        compression_config = CompressionConfig(
             enable=True,
             agent_token_counter=CharTokenCounter(),
             trigger_threshold=1,
@@ -890,7 +891,7 @@ class LightContextManager(BaseContextManager):
         if snapshot is None or snapshot.total_chars <= snapshot.trigger_chars:
             return keep_recent
         try:
-            from agentscope.agent._react_agent import _MemoryMark
+            from coapis.compat import MemoryMark as _MemoryMark
 
             uncompressed = await memory.get_memory(
                 prepend_summary=False,

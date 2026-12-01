@@ -8,7 +8,7 @@
 """
 
 import pytest
-from agentscope.plan import PlanNotebook, SubTask
+from coapis.compat.plan import PlanNotebook, SubTask
 
 from coapis.agents.react_agent import (
     _make_bookkeeping_idempotent,
@@ -195,7 +195,7 @@ async def test_real_agentscope_plan_notebook_accepts_incomplete_subtasks():
     报错不是框架校验打的，而是 ``create_plan`` 内部构造 ``Plan`` 时
     pydantic 抛的 —— 光靠"注册时 schema 合法"锁不住，必须真调用。
     """
-    from agentscope.plan import PlanNotebook
+    from coapis.compat.plan import PlanNotebook
     import inspect
 
     notebook = PlanNotebook()

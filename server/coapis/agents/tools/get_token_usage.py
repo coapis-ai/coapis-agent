@@ -19,7 +19,7 @@
 
 from datetime import date, timedelta
 
-from agentscope.message import TextBlock
+from coapis.compat import TextBlock
 from agentscope.tool import ToolResponse
 
 from ...token_usage import get_token_usage_manager

@@ -40,7 +40,7 @@ from .registry import register_tool
 from pathlib import Path
 from typing import Optional
 
-from agentscope.message import TextBlock
+from coapis.compat import TextBlock
 from agentscope.tool import ToolResponse
 
 from ...constant import WORKING_DIR

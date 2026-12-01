@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from agentscope.message import Msg
+from coapis.compat import Msg
 
 from coapis.agents.utils.tool_message_utils import (
     INTERRUPT_REASONS,

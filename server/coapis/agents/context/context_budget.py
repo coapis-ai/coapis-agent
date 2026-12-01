@@ -2859,7 +2859,7 @@ class ContextBudgetGuard:
 
 def _memory_mark() -> Any:
     try:
-        from agentscope.agent._react_agent import _MemoryMark
+        from coapis.compat import MemoryMark as _MemoryMark
 
         return _MemoryMark
     except Exception:

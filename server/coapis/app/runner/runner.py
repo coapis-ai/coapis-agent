@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, AsyncGenerator, Coroutine
 
 import frontmatter as fm
-from agentscope.message import Msg, TextBlock
+from coapis.compat import Msg, TextBlock
 from agentscope_runtime.engine.runner import Runner
 from agentscope_runtime.engine.schemas.agent_schemas import AgentRequest
 from agentscope_runtime.engine.schemas.exception import (
@@ -946,7 +946,7 @@ class AgentRunner(Runner):
             # self.memory_manager is shared across all chats and accumulates
             # messages from every request — using it would leak messages
             # between different users/chats.
-            from agentscope.memory import InMemoryMemory
+            from coapis.compat import InMemoryMemory
             isolated_mem = InMemoryMemory()
             if memory_state:
                 isolated_mem.load_state_dict(memory_state, strict=False)
@@ -2332,7 +2332,7 @@ class AgentRunner(Runner):
             plan_enabled = True if plan_cfg is None else bool(getattr(plan_cfg, "enabled", True))
             if plan_enabled:
                 try:
-                    from agentscope.plan import (
+                    from coapis.compat.plan import (
                         PlanNotebook,
                         InMemoryPlanStorage,
                     )

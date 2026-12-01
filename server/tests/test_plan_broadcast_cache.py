@@ -172,7 +172,7 @@ def test_broadcast_keeps_working_with_single_session_id():
 @pytest.mark.asyncio
 async def test_finished_snapshot_with_real_agentscope_plan():
     """Production path: storage holds real ``Plan`` objects, not dicts."""
-    from agentscope.plan import InMemoryPlanStorage, Plan, SubTask
+    from coapis.compat.plan import InMemoryPlanStorage, Plan, SubTask
 
     notebook = type("NB", (), {})()
     notebook.storage = InMemoryPlanStorage()

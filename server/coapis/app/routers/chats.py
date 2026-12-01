@@ -942,8 +942,8 @@ async def get_chat(
                     logger.info(f"get_chat: loaded legacy session fallback: {_legacy_file}")
         memory_state = (state or {}).get("agent", {}).get("memory", {})
         if memory_state:
-            from agentscope.memory import InMemoryMemory
-            from agentscope.message import Msg as ASMsg, TextBlock
+            from coapis.compat import InMemoryMemory
+            from coapis.compat import Msg as ASMsg, TextBlock
             mem = InMemoryMemory()
             mem.load_state_dict(memory_state, strict=False)
             memories = await mem.get_memory(prepend_summary=False)

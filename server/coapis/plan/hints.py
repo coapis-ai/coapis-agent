@@ -33,12 +33,12 @@ import logging
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from agentscope.plan import Plan
+    from coapis.compat.plan import Plan
 
 logger = logging.getLogger(__name__)
 
 try:
-    from agentscope.plan._plan_notebook import DefaultPlanToHint
+    from coapis.compat.plan import DefaultPlanToHint
 
     _HAS_DEFAULT_HINT = True
 except ImportError:

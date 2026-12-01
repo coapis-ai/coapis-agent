@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import asyncio
 
-from agentscope.plan import InMemoryPlanStorage, Plan, PlanNotebook, SubTask
+from coapis.compat.plan import InMemoryPlanStorage, Plan, PlanNotebook, SubTask
 
 from coapis.app.runner.runner import _annotate_turn_resources
 from coapis.plan.lifecycle import (

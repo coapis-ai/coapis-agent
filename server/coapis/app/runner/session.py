@@ -34,7 +34,7 @@ from typing import Any, Dict, Union, Sequence
 from collections import OrderedDict
 
 import aiofiles
-from agentscope.session import SessionBase
+from coapis.compat.session import SessionBase
 from agentscope_runtime.engine.schemas.exception import ConfigurationException
 from ...exceptions import AgentStateError
 

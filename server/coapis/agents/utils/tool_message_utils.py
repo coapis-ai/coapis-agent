@@ -482,7 +482,7 @@ def close_dangling_tool_calls(
 
     Returns the messages to append (empty list when nothing is dangling).
     """
-    from agentscope.message import Msg, ToolResultBlock
+    from coapis.compat import Msg, ToolResultBlock
 
     dangling = find_dangling_tool_calls(messages)
     if not dangling:

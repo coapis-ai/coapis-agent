@@ -1,82 +1,15 @@
 {
- "coapis/agents/context/agent_context.py": [
-  "agentscope.agent._react_agent",
-  "agentscope.memory"
- ],
- "coapis/agents/context/context_budget.py": [
-  "agentscope.agent._react_agent"
- ],
- "coapis/agents/context/light_context_manager.py": [
-  "agentscope.agent.ReActAgent",
-  "agentscope.agent._react_agent",
-  "agentscope.token"
- ],
- "coapis/agents/memory/proactive/proactive_responder.py": [
-  "agentscope.agent.ReActAgent"
- ],
- "coapis/agents/memory/proactive/proactive_trigger.py": [
-  "agentscope.memory"
- ],
- "coapis/agents/memory/proactive/proactive_utils.py": [
-  "agentscope.agent.ReActAgent",
-  "agentscope.memory"
- ],
- "coapis/agents/memory/reme_light_memory_manager.py": [
-  "agentscope.message.ToolUseBlock"
- ],
- "coapis/agents/mission/mission_runner.py": [
-  "agentscope.pipeline.stream_printing_messages"
- ],
- "coapis/agents/react_agent.py": [
-  "agentscope.agent.ReActAgent",
-  "agentscope.agent._react_agent",
-  "agentscope.memory",
-  "agentscope.plan",
-  "agentscope.token"
- ],
- "coapis/agents/tools/__init__.py": [
-  "agentscope.tool.execute_python_code",
-  "agentscope.tool.view_text_file",
-  "agentscope.tool.write_text_file"
- ],
- "coapis/agents/tools/send_file.py": [
-  "agentscope.message.AudioBlock",
-  "agentscope.message.ImageBlock",
-  "agentscope.message.VideoBlock"
- ],
- "coapis/agents/tools/view_media.py": [
-  "agentscope.message.ImageBlock",
-  "agentscope.message.VideoBlock"
- ],
- "coapis/agents/utils/estimate_token_counter.py": [
-  "agentscope.token"
- ],
- "coapis/app/crons/executor.py": [
-  "agentscope.memory"
- ],
- "coapis/app/mcp/stateful_client.py": [
-  "agentscope.mcp.StatefulClientBase"
- ],
- "coapis/app/routers/chats.py": [
-  "agentscope.memory"
- ],
- "coapis/app/routers/console.py": [
-  "agentscope.memory"
- ],
- "coapis/app/runner/api.py": [
-  "agentscope.memory"
- ],
- "coapis/app/runner/command_dispatch.py": [
-  "agentscope.plan"
- ],
- "coapis/app/runner/runner.py": [
-  "agentscope.memory",
-  "agentscope.plan"
- ],
- "coapis/app/runner/session.py": [
-  "agentscope.session"
- ],
- "coapis/plan/hints.py": [
-  "agentscope.plan"
- ]
+  "coapis/agents/memory/proactive/proactive_responder.py": [
+    "agentscope.agent.ReActAgent"
+  ],
+  "coapis/agents/memory/proactive/proactive_utils.py": [
+    "agentscope.agent.ReActAgent"
+  ],
+  "coapis/agents/mission/mission_runner.py": [
+    "agentscope.pipeline.stream_printing_messages"
+  ],
+  "coapis/agents/react_agent.py": [
+    "agentscope.agent.ReActAgent",
+    "agentscope.plan"
+  ]
 }

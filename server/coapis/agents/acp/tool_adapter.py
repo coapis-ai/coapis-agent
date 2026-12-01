@@ -20,7 +20,7 @@
 from pathlib import Path
 from typing import Any, Optional, Tuple
 
-from agentscope.message import TextBlock
+from coapis.compat import TextBlock
 from agentscope.tool import ToolResponse
 
 

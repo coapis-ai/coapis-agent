@@ -167,10 +167,10 @@ class CronExecutor:
                                     allow_not_exist=True,
                                 )
                                 memory_state = (state or {}).get("agent", {}).get("memory", {})
-                                from agentscope.memory import InMemoryMemory
+                                from coapis.compat import InMemoryMemory
                                 mem = InMemoryMemory()
                                 mem.load_state_dict(memory_state, strict=False)
-                                from agentscope.message import Msg, TextBlock
+                                from coapis.compat import Msg, TextBlock
                                 await mem.add(Msg(name="assistant", content=[TextBlock(text=collected_text.strip())], role="assistant"))
                                 await session_obj.update_session_state(
                                     session_id=cron_session_id,

@@ -29,7 +29,7 @@ import logging
 from pathlib import Path
 from typing import Any, Callable
 
-from agentscope.message import Msg, TextBlock
+from coapis.compat import Msg, TextBlock
 
 from ...agents.mission.handler import (
     handle_mission_command,

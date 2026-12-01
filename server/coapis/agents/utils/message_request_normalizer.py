@@ -29,7 +29,7 @@ import logging
 import os
 from copy import deepcopy
 
-from agentscope.message import Msg
+from coapis.compat import Msg
 
 from ...constant import MEDIA_UNSUPPORTED_PLACEHOLDER
 from .tool_message_utils import _sanitize_tool_messages, extract_tool_ids

@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import Optional
 from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from agentscope.memory import InMemoryMemory
+from coapis.compat import InMemoryMemory
 
 from .session import SafeJSONSession
 from .manager import ChatManager

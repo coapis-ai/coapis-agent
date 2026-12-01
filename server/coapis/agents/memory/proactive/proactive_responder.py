@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Optional, List, Dict
 
 import aiohttp
 from agentscope.agent import ReActAgent
-from agentscope.message import Msg
+from coapis.compat import Msg
 from agentscope.tool import Toolkit
 
 from ....config.config import load_agent_config

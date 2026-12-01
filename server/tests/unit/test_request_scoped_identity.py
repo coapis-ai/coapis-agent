@@ -15,7 +15,7 @@ import json
 
 import httpx
 import pytest
-from mcp.shared.session import SessionMessage
+from mcp.shared.message import SessionMessage
 from mcp.types import JSONRPCMessage, JSONRPCRequest
 
 from coapis.app import external_identity as ei

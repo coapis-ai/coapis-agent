@@ -23,7 +23,7 @@ import platform
 import subprocess
 import time
 
-from agentscope.message import TextBlock
+from coapis.compat import TextBlock
 from agentscope.tool import ToolResponse
 
 from ...config.context import get_current_workspace_dir

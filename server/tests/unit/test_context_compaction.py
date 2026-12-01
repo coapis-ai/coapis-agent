@@ -17,9 +17,9 @@ import json
 from pathlib import Path
 
 import pytest
-from agentscope.agent._react_agent import _MemoryMark
-from agentscope.memory import InMemoryMemory
-from agentscope.message import Msg
+from coapis.compat import MemoryMark as _MemoryMark
+from coapis.compat import InMemoryMemory
+from coapis.compat import Msg
 
 from coapis.agents.context.agent_context import AgentContext
 from coapis.agents.context.base_context_manager import BaseContextManager

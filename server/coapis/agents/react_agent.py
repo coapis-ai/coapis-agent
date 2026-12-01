@@ -45,9 +45,9 @@ from typing import (
 )
 
 from agentscope.agent import ReActAgent
-from agentscope.agent._react_agent import _MemoryMark
-from agentscope.memory import InMemoryMemory
-from agentscope.message import Msg
+from coapis.compat import MemoryMark as _MemoryMark
+from coapis.compat import InMemoryMemory
+from coapis.compat import Msg
 from agentscope.tool import Toolkit
 from anyio import ClosedResourceError
 from pydantic import BaseModel
@@ -93,7 +93,7 @@ from ..constant import (
 from ..providers.model_capability_cache import get_capability_cache
 
 if TYPE_CHECKING:  # annotation-only names (no runtime import)
-    from agentscope.plan import CompressionConfig
+    from coapis.compat.agent import CompressionConfig
 
 if TYPE_CHECKING:
     from ..agents.memory import BaseMemoryManager
@@ -359,7 +359,7 @@ def _wrap_tool_for_fault_tolerance(func, tool_name: str):
     import inspect as _inspect
     import json as _json
     from agentscope.tool import ToolResponse as _TR
-    from agentscope.message import TextBlock as _TB
+    from coapis.compat import TextBlock as _TB
 
     def _dict_to_tool_response(d: dict) -> _TR:
         """Convert a dict to a ToolResponse.
@@ -750,7 +750,7 @@ def _make_bookkeeping_idempotent(fn: Any, notebook: Any) -> Any:
     except (TypeError, ValueError):
         return fn
 
-    from agentscope.message import TextBlock as _TB
+    from coapis.compat import TextBlock as _TB
     from agentscope.tool import ToolResponse as _TR
 
     @functools.wraps(fn)
@@ -1242,10 +1242,8 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
             CompressionConfig if compaction is enabled, None otherwise.
         """
         try:
-            from agentscope.agent import ReActAgent
-            from agentscope.token import CharTokenCounter
-
-            CompressionConfig = ReActAgent.CompressionConfig
+            from coapis.compat.agent import CompressionConfig
+            from coapis.compat import CharTokenCounter
 
             lcc = running_config.light_context_config
             ccc = lcc.context_compact_config
@@ -1591,7 +1589,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
     async def _inject_plan_review_hint(self, res: dict) -> None:
         """计划审查提示：写进记忆，下一轮推理时生效（一期只有建议权）。"""
         try:
-            from agentscope.message import Msg, TextBlock
+            from coapis.compat import Msg, TextBlock
             from ..decision.hub_plan_review import review_hint
 
             hint = review_hint(res)
@@ -3990,7 +3988,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
                 )
                 allowed, reason = self._policy_engine.evaluate(ctx)
                 if not allowed:
-                    from agentscope.message import ToolResultBlock
+                    from coapis.compat import ToolResultBlock
                     tool_res_msg = Msg(
                         "system",
                         [
@@ -4014,7 +4012,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         if nb is not None:
             err = check_plan_tool_gate(nb, tool_name)
             if err:
-                from agentscope.message import ToolResultBlock
+                from coapis.compat import ToolResultBlock
 
                 tool_res_msg = Msg(
                     "system",
@@ -4052,7 +4050,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
                 "Loop-level protection: %s called %d times consecutively (threshold: %d)",
                 tool_name, self._consecutive_same_tool, threshold,
             )
-            from agentscope.message import TextBlock
+            from coapis.compat import TextBlock
             block_msg = (
                 f"[循环保护] {tool_name} 已连续调用 {self._consecutive_same_tool} 次，"
                 f"已触发循环保护（阈值: {threshold}）。请基于已有信息直接给出结论。"
@@ -4096,8 +4094,8 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         _output_len = 0
         try:
             if _recovery_hint:
-                from agentscope.message import ToolResultBlock
-                from agentscope.message import TextBlock
+                from coapis.compat import ToolResultBlock
+                from coapis.compat import TextBlock
                 return {
                     "content": [TextBlock(type="text", text=_recovery_hint)],
                     "metadata": {"tool_call_id": getattr(tool_call, "id", "")},
@@ -4165,7 +4163,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
             )
             # Return error message as tool result instead of crashing the stream.
             # The agent will see the error and can decide what to do next.
-            from agentscope.message import ToolResultBlock
+            from coapis.compat import ToolResultBlock
             error_msg = Msg(
                 "system",
                 [ToolResultBlock(
@@ -4406,7 +4404,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
     async def _inject_plan_confirm_hint(self, reason: str) -> None:
         """提示智能体：当前计划涉及出入，先向用户确认方案再执行。"""
         try:
-            from agentscope.message import Msg, TextBlock
+            from coapis.compat import Msg, TextBlock
 
             hint = (
                 f"<plan-confirmation-required>{reason}。"
@@ -4433,7 +4431,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
                 ``verdict`` 为 ``change``/``stop``，带 ``evidence``/``next``。
         """
         try:
-            from agentscope.message import Msg, TextBlock
+            from coapis.compat import Msg, TextBlock
 
             verdict = str(res.get("verdict") or "")
             nxt = str(res.get("next") or "").strip()
@@ -4645,7 +4643,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
             if hasattr(self, "_progress_tracker") and self._progress_tracker.should_inject():
                 _progress_summary = self._progress_tracker.build_summary()
                 if _progress_summary:
-                    from agentscope.message import Msg as _ProgMsg
+                    from coapis.compat import Msg as _ProgMsg
                     # Use "user" role instead of "system" - OpenAI API requires
                     # system messages to be at the beginning, but progress summaries
                     # are injected mid-conversation. Using "user" role ensures

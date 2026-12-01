@@ -32,7 +32,7 @@ import logging
 import uuid as _uuid
 from typing import TYPE_CHECKING, Any, Literal
 
-from agentscope.message import Msg
+from coapis.compat import Msg
 
 from ..app.approvals.service import ApprovalActor
 from ..security.tool_guard.models import (
@@ -496,14 +496,14 @@ class ToolGuardMixin:
             dedup_result = guard.check_and_dedup(tool_name, tool_input)
             self._observe_loop_dedup(dedup_result, tool_name)
             if dedup_result is not None:
-                from agentscope.message import TextBlock
+                from coapis.compat import TextBlock
                 from agentscope.tool import ToolResponse
 
                 # If this is a strategy block or dedup warning, inject a structured system
                 # prompt into memory so the LLM sees it in next reasoning and can adjust its plan
                 if "[策略阻断]" in dedup_result or "[策略提示]" in dedup_result:
                     try:
-                        from agentscope.message import Msg
+                        from coapis.compat import Msg
                         block_hint = Msg(
                             "system",
                             f"[策略提示] 检测到工具 '{tool_name}' 的连续调用未产生有效结果或触发去重/限流保护。"
@@ -1155,7 +1155,7 @@ class ToolGuardMixin:
         guard_result=None,
     ) -> dict | None:
         """Auto-deny a tool call without offering approval."""
-        from agentscope.message import ToolResultBlock
+        from coapis.compat import ToolResultBlock
         from coapis.security.tool_guard.approval import (
             format_findings_summary,
         )
@@ -1448,7 +1448,7 @@ class ToolGuardMixin:
         Returns:
             ApprovalDecision (APPROVED/DENIED/TIMEOUT)
         """
-        from agentscope.message import Msg
+        from coapis.compat import Msg
         from coapis.security.tool_guard.approval import (
             ApprovalDecision,
         )
@@ -1596,7 +1596,7 @@ class ToolGuardMixin:
         The frontend will render this as an ApprovalCard with
         approve/deny buttons based on metadata.message_type.
         """
-        from agentscope.message import TextBlock
+        from coapis.compat import TextBlock
 
         lang = self._tool_guard_ui_lang()
         tool_input = pending.extra.get("tool_call", {}).get("input", {})
@@ -1685,7 +1685,7 @@ class ToolGuardMixin:
         guard_result,
     ) -> dict | None:
         """Handle user denial of tool execution."""
-        from agentscope.message import ToolResultBlock
+        from coapis.compat import ToolResultBlock
         from coapis.security.tool_guard.approval import (
             format_findings_summary,
         )
@@ -1781,7 +1781,7 @@ class ToolGuardMixin:
         guard_result,
     ) -> dict | None:
         """Handle approval timeout (auto-deny)."""
-        from agentscope.message import ToolResultBlock
+        from coapis.compat import ToolResultBlock
         from coapis.security.tool_guard.approval import (
             format_findings_summary,
         )

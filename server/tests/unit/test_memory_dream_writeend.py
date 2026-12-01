@@ -84,7 +84,7 @@ class _FakeModel:
 
 def test_call_llm_passes_list_not_msg():
     """真缺陷：直传 Msg 会被 OpenAI 层拒绝。"""
-    from agentscope.message import Msg
+    from coapis.compat import Msg
 
     fmt, model = _FakeFormatter(), _FakeModel()
     msg = Msg(role="user", name="t", content="hi")
@@ -96,7 +96,7 @@ def test_call_llm_passes_list_not_msg():
 
 def test_call_llm_converges_stream():
     """stream=True 时模型返回 async generator，必须收敛成最后一个 chunk。"""
-    from agentscope.message import Msg
+    from coapis.compat import Msg
 
     out = asyncio.run(
         _call_llm(

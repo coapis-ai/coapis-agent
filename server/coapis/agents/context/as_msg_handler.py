@@ -21,7 +21,7 @@
 import json
 import logging
 
-from agentscope.message import Msg
+from coapis.compat import Msg
 
 from .as_msg_stat import AsMsgStat, AsBlockStat
 from ..utils.estimate_token_counter import EstimatedTokenCounter

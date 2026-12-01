@@ -25,7 +25,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Optional
 
-from agentscope.message import ImageBlock, TextBlock, VideoBlock
+from coapis.compat import ImageBlock, TextBlock, VideoBlock
 from agentscope.tool import ToolResponse
 
 from .registry import register_tool

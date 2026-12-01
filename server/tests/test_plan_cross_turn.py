@@ -18,7 +18,7 @@ import io
 import os
 
 import pytest
-from agentscope.plan import InMemoryPlanStorage, PlanNotebook, SubTask
+from coapis.compat.plan import InMemoryPlanStorage, PlanNotebook, SubTask
 
 from coapis.plan.lifecycle import (
     notebook_state_payload,

@@ -19,7 +19,7 @@
 
 from typing import Any
 
-from agentscope.token import TokenCounterBase
+from coapis.compat import TokenCounterBase
 
 
 class EstimatedTokenCounter(TokenCounterBase):

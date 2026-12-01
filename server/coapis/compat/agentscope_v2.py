@@ -1,0 +1,259 @@
+"""跨 agentscope 版本的唯一适配层。
+
+背景
+----
+agentscope 1.x → 2.x 把一批 v1 公开接面改名或删掉了。本模块把这些差异收敛到
+**一个**文件里；业务代码一律从这里 import，禁止再直连 ``agentscope.*`` 的易变符号。
+
+约定
+----
+- 块**类型字符串**用常量（``TOOL_USE_TYPE`` 等），禁止散写 ``== "tool_use"`` 字面量；
+- 块的**读写**走本模块的函数（``tool_use_input`` / ``make_data_block`` 等），
+  因为 v2 的 ``ToolCallBlock.input`` 是 ``str`` 而 v1 是 ``dict``，直取会静默出错；
+- 判版本用 ``V2`` 布尔，不要判字符串。
+
+版本事实（实测 1.0.21 / 2.0.12）
+--------------------------------
+=========================================  ==================  =====================
+v1 接面                                     v1                v2
+=========================================  ==================  =====================
+agentscope.token.{CharTokenCounter,        存在               整模块删除
+                    TokenCounterBase}                                             
+agentscope.message.ToolUseBlock            type=tool_use       改名 ToolCallBlock
+                                                             type=tool_call
+                                                             input: dict -> str
+agentscope.message.{Image,Audio,Video}     三个类型            合并为 DataBlock
+                                                             type=data
+agentscope.message.ToolResultBlock         content             output + state
+                                                             + metadata
+Msg.to_dict()                              有                  无（model_dump）
+agentscope.agent.ReActAgent                有                  无（Agent+ReActConfig）
+agentscope.{memory,plan,session,module}    有                  整模块删除
+=========================================  ==================  =====================
+"""
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Iterable
+
+import agentscope
+
+#: agentscope 主版本 >= 2
+V2: bool = int(agentscope.__version__.split(".")[0]) >= 2
+
+__all__ = [
+    "V2",
+    "TOOL_USE_TYPE",
+    "TOOL_RESULT_TYPE",
+    "TEXT_TYPE",
+    "URLSource",
+    "THINKING_TYPE",
+    "DATA_TYPES",
+    "tool_use_input",
+    "tool_result_payload",
+    "iter_blocks",
+    "block_type",
+    "block_field",
+    "msg_to_dict",
+    "normalize_tool_use",
+    "TokenCounterBase",
+    "Base64Source",
+    "CharTokenCounter",
+]
+
+if V2:
+    from agentscope.message import (  # type: ignore
+        DataBlock,
+        TextBlock,
+        ThinkingBlock,
+        ToolCallBlock,
+        ToolResultBlock,
+    )
+
+    TOOL_USE_TYPE = "tool_call"
+    TOOL_RESULT_TYPE = "tool_result"
+    TEXT_TYPE = "text"
+    THINKING_TYPE = "thinking"
+    #: v2 把 image/audio/video 合并成单一 data 类型
+    DATA_TYPES = frozenset({"data"})
+    _MEDIA_TO_V2 = {"image": "data", "audio": "data", "video": "data"}
+else:  # pragma: no cover - v1 分支, 升级期在 main 上跑
+    from agentscope.message import (  # type: ignore
+        AudioBlock,
+        ImageBlock,
+        TextBlock,
+        ThinkingBlock,
+        ToolResultBlock,
+        ToolUseBlock,
+        VideoBlock,
+    )
+
+    TOOL_USE_TYPE = "tool_use"
+    TOOL_RESULT_TYPE = "tool_result"
+    TEXT_TYPE = "text"
+    THINKING_TYPE = "thinking"
+    DATA_TYPES = frozenset({"image", "audio", "video"})
+    _MEDIA_TO_V2 = {}
+
+
+# 媒体 source 类型: v1/v2 同名同义, 直接透传
+from agentscope.message import Base64Source, URLSource  # noqa: E402
+
+
+# ── 通用块访问 ─────────────────────────────────────────────────────────
+
+
+def _infer_block_type(block: dict) -> str:
+    """存量数据里块 dict 可能不带 ``type`` 键(实测 v1 存的就是 ``{"text": "..."}``),
+    取不到 type 会导致内容读不出来。按字段特征推断。
+    """
+    if "text" in block:
+        return TEXT_TYPE
+    if "thinking" in block:
+        return THINKING_TYPE
+    if "input" in block and "name" in block:
+        return TOOL_USE_TYPE
+    if "output" in block or ("content" in block and "id" in block):
+        return TOOL_RESULT_TYPE
+    if "source" in block:
+        return "data"
+    return ""
+
+
+def block_type(block: Any) -> str:
+    """块的 ``type`` 字段, dict / pydantic 实例都能取。
+
+    dict 缺 ``type`` 时按字段推断(见 :func:`_infer_block_type`)。
+    """
+    if isinstance(block, dict):
+        raw = str(block.get("type", ""))
+        return raw or _infer_block_type(block)
+    return str(getattr(block, "type", ""))
+
+
+def block_field(block: Any, name: str, default: Any = None) -> Any:
+    """取块字段, 屏蔽 dict / pydantic 的差异。"""
+    if isinstance(block, dict):
+        return block.get(name, default)
+    return getattr(block, name, default)
+
+
+def iter_blocks(msg: Any) -> list[Any]:
+    """取一条消息的内容块列表（v1/v2 通用）。"""
+    getter = getattr(msg, "get_content_blocks", None)
+    if callable(getter):
+        try:
+            return list(getter())
+        except TypeError:
+            pass
+    content = block_field(msg, "content", None)
+    if content is None:
+        return []
+    if isinstance(content, str):
+        return []
+    if isinstance(content, Iterable):
+        return list(content)
+    return []
+
+
+def msg_to_dict(msg: Any) -> dict:
+    """消息序列化成 dict（v1 用 ``to_dict()``, v2 用 ``model_dump()``）。"""
+    to_dict = getattr(msg, "to_dict", None)
+    if callable(to_dict):
+        return to_dict()
+    dump = getattr(msg, "model_dump", None)
+    if callable(dump):
+        return dump(mode="json")
+    raise TypeError(f"{type(msg).__name__} 无法序列化为 dict")
+
+
+# ── tool_use: v2 改名 ToolCallBlock 且 input 变 str ────────────────────
+
+
+def normalize_tool_use(block: Any) -> str:
+    """把 v1 的 ``tool_use`` 归一成 v2 的 ``tool_call``（v1 上原样返回）。"""
+    if not V2:  # pragma: no cover
+        return block
+    return "tool_call" if block in ("tool_use", "tool_call") else block
+
+
+def tool_use_input(block: Any) -> dict:
+    """读取工具调用的入参 dict。
+
+    v1: ``block["input"]`` 本来就是 dict。
+    v2: ``ToolCallBlock.input`` 是 **JSON 字符串**，必须解析；解析不了返回 {}。
+    """
+    raw = block_field(block, "input")
+    if raw is None:
+        return {}
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str):
+        if not raw.strip():
+            return {}
+        try:
+            parsed = json.loads(raw)
+        except (ValueError, TypeError):
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
+def tool_result_payload(block: Any) -> Any:
+    """工具结果内容: v1 在 ``content``, v2 在 ``output``。"""
+    if V2:
+        return block_field(block, "output")
+    return block_field(block, "content")
+
+
+# ── token 计数器: v2 整模块删除, 自建 ──────────────────────────────────
+
+
+if V2:
+
+    class TokenCounterBase:  # noqa: D101 - 接口占位, 与 v1 同名同责
+        async def count(
+            self, messages: list[dict],  # noqa: ARG002 - 接口签名
+            **kwargs: Any,  # noqa: ARG002
+        ) -> int:
+            raise NotImplementedError
+
+    class CharTokenCounter(TokenCounterBase):
+        """按字符数估算 token（v2 无内置计数器, 行为对齐 v1 的粗略语义）。"""
+
+        def __init__(self, factor: float = 1.0) -> None:
+            self._factor = factor
+
+        async def count(
+            self,
+            messages: list[dict],
+            **kwargs: Any,  # noqa: ARG002
+        ) -> int:
+            total = 0
+            for msg in messages:
+                content = msg.get("content", "") if isinstance(msg, dict) else ""
+                if isinstance(content, str):
+                    total += len(content)
+                elif isinstance(content, list):
+                    for block in content:
+                        if isinstance(block, dict):
+                            total += len(str(block.get("text", "")))
+            return int(total * self._factor)
+
+else:  # pragma: no cover - v1 分支
+    from agentscope.token import (  # type: ignore
+        CharTokenCounter,
+        TokenCounterBase,
+    )
+
+
+# ── 媒体块: v2 合并为 DataBlock ────────────────────────────────────────
+
+
+def v2_media_type(v1_type: str) -> str | None:
+    """image/audio/video -> v2 的 data；非媒体返回 None。"""
+    return _MEDIA_TO_V2.get(v1_type)
+
+
+__all__.extend(["v2_media_type", "TextBlock", "ThinkingBlock", "ToolResultBlock"])

@@ -17,8 +17,8 @@ import copy
 from pathlib import Path
 
 import pytest
-from agentscope.memory import InMemoryMemory
-from agentscope.message import Msg
+from coapis.compat import InMemoryMemory
+from coapis.compat import Msg
 
 from coapis.agents.context.context_budget import (
     ContextBudgetGuard,

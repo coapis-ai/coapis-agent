@@ -21,7 +21,7 @@ Agent tools schema: type definitions for agent tool responses.
 from typing import Literal, Optional
 from typing_extensions import TypedDict, Required
 
-from agentscope.message import Base64Source, URLSource
+from coapis.compat import Base64Source, URLSource
 
 
 class FileBlock(TypedDict, total=False):

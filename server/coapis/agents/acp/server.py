@@ -73,7 +73,7 @@ from acp.schema import (
     SseMcpServer,
     TextContentBlock,
 )
-from agentscope.message import Msg
+from coapis.compat import Msg
 from agentscope_runtime.engine.schemas.agent_schemas import (
     AgentRequest,
     Message,

@@ -30,7 +30,7 @@ import urllib.request
 from pathlib import Path
 from typing import Optional
 
-from agentscope.message import Msg
+from coapis.compat import Msg
 
 from ...config import load_config
 from .file_handling import download_file_from_base64, download_file_from_url

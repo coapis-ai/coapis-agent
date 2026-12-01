@@ -31,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from agentscope.message import Msg, TextBlock, ToolResultBlock, ToolUseBlock
+from coapis.compat import Msg, TextBlock, ToolResultBlock, ToolUseBlock
 from agentscope.tool import ToolResponse
 
 from .base_memory_manager import BaseMemoryManager, memory_registry
