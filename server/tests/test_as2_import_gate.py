@@ -137,16 +137,23 @@ def test_inventory_covers_every_affected_file():
 
 
 # ── 4. 迁移前不得越过 1.x 边界 ──────────────────────────────────────
-def test_agentscope_still_pinned_below_2():
-    txt = REQUIREMENTS.read_text(encoding="utf-8")
-    line = next((l for l in txt.splitlines() if l.strip().startswith("agentscope")), "")
-    assert line, "requirements.txt 里找不到 agentscope 声明行"
-    assert "<2" in line or "==" in line, (
-        f"agentscope 版本约束失去 <2.0.0 边界（B5 前不允许）：{line!r}"
+def test_agentscope_pinned_to_migration_target():
+    """本分支: 依赖必须真的升到 2.0.12, 不许悄悄退回 1.0.21.
+
+    main 分支仍是 agentscope==1.0.21,<2.0.0; 本测试只在 as2 分支生效.
+    """
+    text = REQUIREMENTS.read_text(encoding="utf-8-sig")
+    assert re.search(r"^agentscope==2\.0\.12\s*$", text, re.M), (
+        "本分支 requirements 必须钉 agentscope==2.0.12; 要回退请先退出 as2 分支"
     )
-    runtime_line = next(
-        (l for l in txt.splitlines() if l.strip().startswith("agentscope-runtime")), ""
+    assert re.search(r"^mcp>=2\.0\.0", text, re.M), (
+        "agentscope 2.0.12 要求 mcp>=2.0.0, mcp 不许单独退回 1.29"
     )
-    assert "<2" in runtime_line or "==" in runtime_line, (
-        f"agentscope-runtime 版本约束失去边界：{runtime_line!r}"
+
+
+def test_runtime_still_pinned():
+    """agentscope-runtime 本批不动 (1.1.6.post2), 但必须钉死可复现."""
+    text = REQUIREMENTS.read_text(encoding="utf-8-sig")
+    assert re.search(r"^agentscope-runtime==1\.1\.6\.post2(,[^\s]+)?\s*$", text, re.M), (
+        "agentscope-runtime 必须钉在 1.1.6.post2 (as2 批次不动它)"
     )
