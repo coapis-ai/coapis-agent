@@ -6,7 +6,6 @@
     "agentscope.agent.ReActAgent"
   ],
   "coapis/agents/react_agent.py": [
-    "agentscope.agent.ReActAgent",
     "agentscope.plan"
   ]
 }

@@ -211,11 +211,20 @@ class _InMemoryMemoryCompat:
 if V2:
     InMemoryMemory = _InMemoryMemoryCompat  # type: ignore[assignment]
 
-    class MemoryBase:  # type: ignore[no-redef]
-        """v2 下仅作类型占位, 保持 v1 的 ``MemoryBase`` 名字可用。"""
+    # B2: 内迁的 v1 回环需要**真** MemoryBase 作基类与类型注解，空占位会让
+    # 子类化与 isinstance 语义静默失真。这里改用上游 1.0.21 的内迁实现。
+    from ._v1_impl.v1_memory_base import MemoryBase  # type: ignore[no-redef]
+
+    # 2.x 整删了 agentscope.memory，长期记忆基类同样内迁真实现。
+    from ._v1_impl.v1_lt_memory_base import LongTermMemoryBase  # type: ignore
+
+    _LongTermMemoryBase = LongTermMemoryBase
 
 else:  # pragma: no cover - v1 分支: 全部透传真品, 零行为变更
     from agentscope.memory import (  # type: ignore
         InMemoryMemory,
         MemoryBase,
+        LongTermMemoryBase,
     )
+
+    _LongTermMemoryBase = LongTermMemoryBase

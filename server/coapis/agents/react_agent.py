@@ -44,7 +44,7 @@ from typing import (
     TYPE_CHECKING,
 )
 
-from agentscope.agent import ReActAgent
+from coapis.compat.agent import ReActAgent  # B2: v1 取上游真品, v2 取内迁回环
 from coapis.compat import MemoryMark as _MemoryMark
 from coapis.compat import InMemoryMemory
 from coapis.compat import Msg

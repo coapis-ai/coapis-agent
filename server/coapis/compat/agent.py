@@ -23,7 +23,34 @@ from __future__ import annotations
 
 from typing import Any
 
-__all__ = ["CompressionConfig", "IS_V1_AGENT"]
+__all__ = ["CompressionConfig", "IS_V1_AGENT", "ReActAgent"]
+
+
+def _load_react_agent() -> tuple[Any, bool]:
+    """v1 取上游真品 ``ReActAgent``；v2 取内迁实现。
+
+    实测依据（as2-lab / agentscope 2.0.12）：2.x 只有事件流式的
+    ``agentscope.agent.Agent``，其 ``_reasoning`` / ``_acting`` 是
+    ``AsyncGenerator``，而 ``CoApisAgent`` 的四个覆写点是
+    ``await super()._reasoning(...)`` 这种**协程**契约（实测 react_agent.py
+    L3596/L3634 等），且 2.x 没有 ``print``。包装 v2 ``Agent`` 会逼着把
+    react_agent.py 里约 600 行覆写体全部改写数据流，风险与规模都不可控；
+    所以这里选择**内迁 v1 回环**（``_v1_impl/v1_react_agent.py``），
+    保住协程契约、``print`` 钩子与 memory/toolkit 语义，让业务侧只需改
+    一行 import。内迁件对块类型只做构造、不做 isinstance，该不变量由
+    ``scripts/as2_b2_invariants_check.py`` 锁死。
+    """
+    try:
+        from agentscope.agent import ReActAgent  # type: ignore[import-not-found]
+
+        return ReActAgent, True
+    except ImportError:
+        from ._v1_impl.v1_react_agent import ReActAgent  # type: ignore[assignment]
+
+        return ReActAgent, False
+
+
+ReActAgent, IS_V1_REACT_AGENT = _load_react_agent()
 
 
 def _load_compression_config() -> tuple[Any, bool]:
