@@ -1,212 +1,217 @@
-# B 方案执行计划：agentscope-runtime 隔离层（分支 `as2`）
+# agentscope 依赖升级执行细则（as2 · v2）
 
-> 拍板日期：2026-12-01 ｜ 分支：`as2`（基线 `main` @ `2f9387d`）
-> 目标读者：小蜜蜂 + 执行方
-> 本轮性质：**只做计划，代码 0 行改动**
+日期：2026-12-01　分支：`as2`（gitee origin / github 均已推送）
+状态：**排期细化版**。本轮不改产品代码，只把"升哪些、按什么顺序升、每步怎么证明没漏功能"钉死。
 
----
-
-## 0. 一句话目标
-
-把全仓对 `agentscope_runtime` 的 62 处 import 收拢到**我们自有的一层适配**里，
-让 `agentscope-runtime` 从"必装核心依赖"降为"可卸载的可选依赖"，
-从此上游死活都不影响 CoApis，也为将来升 agentscope 2.x 留出唯一可行的落脚点。
-
-**完成定义（DoD）**：容器里 `pip uninstall -y agentscope-runtime` 之后
-→ 服务能起、`/api/version` 通、登录通、聊天 SSE 能出字、渠道能收消息；
-且 `grep -r agentscope_runtime server/coapis` 只剩 `compat/` 内部兜底。
+> v1（commit `381c4e3`）里有 4 个数字是错的，本版全部用实测重做。见 §0。
 
 ---
 
-## 1. 实测事实（计划建立在这上面，不是猜的）
+## 0. 对 v1 的更正（先自曝，再谈方案）
 
-### 1.1 依赖现状
-
-| 项 | 实测值 | 来源 |
+| v1 的说法 | 实测结果 | 取证方式 |
 |---|---|---|
-| `agentscope-runtime` | `==1.1.6` **硬依赖**（非 optional） | `server/pyproject.toml:7` |
-| 上游状态 | 2026-04-16 后零 release；main 分支已 `[归档中]`，官方推荐迁移 AgentScope 2.x | 2026-12-01 实测 GitHub |
-| runtime 包体积 | 291 个 .py / **72,488 行** | 容器内实测 |
-| 我们真正 import 到的模块 | **6 个**（见 1.2） | AST 扫描 |
-| mcp 冲突来源 | `browser-use==0.11.6` 要 `mcp>=2.3.0`，`fastmcp 2.14.4` 卡 `mcp<2` | `pip check` |
+| runtime 1.0.4 | dev 容器实装 **agentscope-runtime 1.1.6.post2**（PyPI 最新也是它） | `importlib.metadata.version` in `coapis-server-dev`；`pip index versions agentscope-runtime` |
+| 2.x 需要 mcp 2.4.x | agentscope 2.0.12 METADATA 写 **`mcp>=1.13`**；mcp 线最新 **2.3.0** | wheel METADATA；`pip index versions mcp` |
+| "21 个触点模块 / 10 个断" | AST 全量：**1262 个 prod py 文件里 100 个受影响、209 个 import 站点**；agentscope 侧 39 个符号对（15 模块），runtime 侧 37 个符号对（6 模块） | AST 扫描 `server/`（排除 `.trash`/`tests`） |
+| 暗示 ReActAgent 只是换基类 | **agentscope 2.0.12 里没有 `class ReActAgent`**（1.0.21 有 2 处定义 / 25 处文本；2.0.12 有 0 处定义 / 5 处文本） | `grep -r "class ReActAgent"` 计数 |
+| 约束文件 `deploy/docker/requirements-constraints.txt:22-24` | 该路径不存在。真实钉位在 **`server/pyproject.toml:9,10,53`**、**`server/requirements.txt:27,28,85,96`**、**`server/deploy/Dockerfile:136,164-165`** | `grep -n` |
 
-### 1.2 触点面：44 文件 / 62 import / 6 模块
-
-```
-schemas.agent_schemas                        25 files   ← 数据契约（线格式）
-schemas.exception                            21 files   ← 异常基座
-app（AgentApp）                                1 file     ← 服务外壳
-runner（Runner）                                1 file     ← 运行基类
-deployers...a2a_protocol_adapter                1 file     ← 死代码（已 disabled）
-constant                                        1 file
-```
-
-**关键结构性事实（决定工量）**：
-
-1. **21 个文件是"一行异常 import"** —— 绝大多数只是 `ConfigurationException`，机械改指向，风险极低。
-2. **18 个文件是渠道**（企微/钉钉/飞书/微信/QQ/Telegram/Discord/Matrix/MQTT/SIP/语音/console/onebot/mattermost/imessage/xiaoyi/钉钉子模块）——
-   它们只消费 `agent_schemas` 的 DTO，属"同构机械替换"，可分小批并行。
-3. **真正的深耦合只有 3 个点**：
-   - `app/runner/runner.py`（3715 行，`class AgentRunner(Runner)`，5 处 import）
-   - `app/_app.py`（1104 行，`AgentApp(...)` 建壳、`.run(...)` 起服务）
-   - `exceptions.py`（我们整棵异常树的基座 `AppBaseException` 来自 runtime）
-4. **Runner 基类出乎意料地薄**：runtime `Runner` 仅 **355 行 / 11 方法**；
-   我们只 override 其中 5 个（`__init__/init_handler/query_handler/shutdown_handler/stream_query`），
-   从基类继承并实际用到的属性**只有 1 个**（`framework_type`）。→ 吸收成本很低。
-5. **A2A/deployers 全仓只有一处，且是死的**：`app/_app.py:284` 的 import + `:303`
-   `a2a_config=AgentAppConfig.A2AConfig(enabled=False)  # Disable A2A protocol adapter (not needed for CoApis)`。
-   → **直接删，不需要适配层**。（更正：此前我按折叠输出"记得"有个 `cloud_pg_migrations.py` 也用它，全树 grep 证实该文件不存在。）
-6. `agents/acp/server.py` 的 `AgentCapabilities` 来自 `acp.schema`，**与 runtime 无关**，不在本计划范围。
-
-### 1.3 已有先例（不用发明新工艺）
-
-仓内已经存在"把上游实现搬进自己家"的成熟做法，B 就是把这套路数推广完：
-`app/runner/_compat.py`(408 行) · `app/runner/_image_config.py` · `app/runner/_task_data.py` · `app/runner/stream_bridges.py`(350 行，7 条渠道桥)
-
-### 1.4 上轮口径更正
-
-上一轮我说"18 个 runtime 子模块 / 44 文件"。文件数 44 正确，**模块数实测是 6 个**，
-不是 18。工量结论因此比上轮乐观（见 §4）。
+教训已记进智能体侧规范（结论一律附探针计数）。
 
 ---
 
-## 2. 隔离层长什么样
+## 1. 依赖矩阵（实装 / 声明 / 目标）
 
-新增一个包，它是**唯一**允许 `import agentscope_runtime` 的地方：
+### 1.1 dev 容器实装 vs 仓库声明
 
-```
-server/coapis/compat/
-  __init__.py        # 对外再导出：schemas / exceptions / runner / app
-  schemas.py         # 自有 DTO（先 re-export runtime，再逐类替换为自有实现）
-  exceptions.py      # 自有异常树（过渡期双基座，见 D1）
-  runner.py          # 自有 Runner 基类（吸收 runtime 355 行）
-  app.py             # 自有服务壳（见 D2）
-  _vendor/           # 从 runtime 搬进来的原始实现（含来源版本戳 1.1.6）
-```
+| 包 | dev 实装 | 仓库声明 | 最新可装 | 谁钉的 |
+|---|---|---|---|---|
+| agentscope | 1.0.21 | `server/pyproject.toml:9` `>=1.0.0,<2.0.0` | 2.0.12 | pyproject + requirements.txt:27 |
+| agentscope-runtime | 1.1.6.post2 | `pyproject.toml:10` `>=1.1.0,<2.0.0` | 1.1.6.post2（**已停更**） | pyproject + requirements.txt:28 |
+| mcp | 1.29.0 | `pyproject.toml:53` `==1.29.0` | 2.3.0 | pyproject + requirements.txt:85 + `server/deploy/Dockerfile:136,164-165`（装完 browser-use 后**二次回锁**，防止被抬到 2.x） |
+| browser-use | 1.0.6 | `pyproject.toml:30` `==1.0.6` | — | 它自己钉 **`mcp==2.3.0`** ← 与我们的 `==1.29.0` 直接冲突 |
+| openai | 3.52.0 | `pyproject.toml:67` `>=2.0.0` | — | 宽松 |
+| pydantic | 2.14.3 | 未钉 | — | 由 runtime/as 传递约束 |
+| fastapi / starlette / uvicorn / httpx / anyio | 0.163.1 / 1.10.0 / 0.54.0 / 0.28.1 / 4.16.0 | 未钉 | — | 全部由传递依赖决定 ← **升级时最容易漂移的一栏** |
 
-业务侧最终形态：`from coapis.compat import TextContent, AppBaseException, ...`
-—— 业务代码里**再也看不见** `agentscope_runtime` 这个词。
+### 1.2 升级会带来的依赖树变化（METADATA 实测）
 
----
+- agentscope **1.0.21 核心依赖 13 项**：docstring_parser, numpy, **tiktoken**, opentelemetry-{api,sdk,exporter-otlp,semantic-conventions}, python-datauri, python-frontmatter, python-socketio, shortuuid, json5, genson, mcp
+- agentscope **2.0.12 核心依赖 26 项**，新增：**mcp>=1.13**, **fastmcp-slim[client,server]>=0.6.0**, **httpx2>=2.5.0**, aiofiles, tree-sitter, tree-sitter-bash, pypdf, referencing, json_repair[schema], jinja2, websocket, cryptography, **jsonschema**, psutil；**移除 tiktoken**
+- 2.0.12 的 extras 从 `a2a/models/tokens/memory/redis-memory/...` 改名为 `models-gemini/... / storage-redis / memory / a2a / full`
+- **mcp 2.3.0 核心依赖 12 项**，含 **mcp-types==2.3.0**（协议类型被拆成独立包）、**httpx2>=2.10**、**sse-starlette>=3.0.0**、starlette>=0.27
 
-## 3. 批次排期
-
-> 每批一个 commit，落在 `as2`；任一批验收不过 → **只回滚该批**，不波及其他。
-> B3 内部再按"一个类一 commit"切，出问题能二分。
-
-| 批 | 内容 | 改动文件 | 工量 | 风险 | 验收尺子 |
-|---|---|---|---|---|---|
-| **B0** | 骨架 + **金样基线** + 边界守卫 | 新建 `compat/*`；`tests/test_compat_boundary.py` | 0.5d | 零 | ①金样能从 dev 复现 ②守卫测试列出 44 文件白名单并通过 |
-| **B1** | 异常树搬家 | `exceptions.py` + 21 个文件各 1 行 | 1d | 低 | ①36 处 `except AppBaseException` 行为不变 ②新增"runtime 侧抛异常仍被我方捕获"的反证用例 ③全量测试绿 |
-| **B2** | Runner 基类吸收 | `compat/runner.py`(新) + `app/runner/runner.py` | 1d | 中 | ①AgentRunner 单测绿 ②dev 真流量跑通一轮（含进化钩子、会话落盘）③生命周期 `__aenter__/__aexit__` 正常退出无残留 |
-| **B3** | **schemas 线格式 vendoring** | 25 文件（runner + 18 渠道 + renderer + session/acp/workspace/sip） | 2.5~3d | **高** | ①金样逐字节 diff = **0** ②企微/钉钉/web 各真跑 1 轮 ③前端不改一行仍能渲染 ④全量测试绿 |
-| **B4** | AgentApp 外壳 + 删死 A2A | `app/_app.py`（1 文件） | 0.5d | 中 | ①`grep a2a_protocol_adapter` = 0 ②dev 起服务：`/api/version`+登录+聊天 SSE 全通 |
-| **B5** | 边界封闭 | 守卫测试转硬失败；`server/pyproject.toml` 降级依赖 | 0.5d | 低 | ①`grep -r agentscope_runtime server/coapis` 命中只在 `compat/` ②**容器内卸载 runtime 后服务仍起**（DoD 达成） |
-
-**合计 ≈ 6 ~ 6.5 人日**（单人，含 dev 重建与真流量验证；比上轮估的 1~2 周略乐观，因为实测确认 Runner 基类很薄、A2A 可整块删）。
-
-### 为什么是这个顺序
-
-B1 → B2 挑的是**最独立、最便宜**的两块（异常 1 行/文件、Runner 基类 355 行），
-用来把"搬家 + 守卫 + 验收"这套工艺先跑熟；工艺可信了才动 B3 这块 25 文件的主战场；
-B4 只有 1 个文件放最后；B5 收口并做 DoD 自证。
-
-### 关键设计（避免踩坑）
-
-- **金样先行**：B0 必须先从 dev 抓一组真实 SSE 事件 payload
-  （含 text / file / image / data / 错误事件 / 多模态），存 `tests/fixtures/wire_golden/*.json`。
-  B3 换 schema 后唯一的裁判是"逐字节 diff = 0"，**不允许**凭"看着一样"放行。
-- **只 vendoring 我们用到的**：runtime `agent_schemas.py` 有 33 类 104 字段（1021 行），
-  我们实际引用 18 类；`exception.py` 有 48 类，我们只用 17 类。**不全搬**。
-- **禁止顺手重命名/改字段别名**：pydantic 的 `alias / exclude_none / by_alias` 行为会改变
-  出线 JSON，前端和渠道就崩。B3 期间只做"搬家"，不做"整理"。
-- **守卫测试是防复发的锁**：B5 后任何新代码想直接 `import agentscope_runtime` 会直接测试红，
-  这才是"以后再也不会归零"的机制保障。
+⇒ 供应链新增面不小（tree-sitter / pypdf / json_repair / fastmcp-slim / httpx2 / mcp-types），B5 前必须过一轮许可与安全扫描（当前 dev 里 23 个包缺 METADATA，见 §7）。
 
 ---
 
-## 4. 与 A / A2 的关系
+## 2. mcp 三角：v1 说"死锁"，v2 给出真实边界
 
-- **A（停装/隔离 browser-use）**：与 B 正交，但 B 做完后 A 的价值下降——
-  runtime 不再是硬依赖后，mcp 2.3 冲突不再卡核心服务。**A 可先行也可并入 B5 一起收**。
-- **A2（agentscope 1.0.21 → 2.x 断代）**：**明确不在 B 范围内，且必须等 B 完成**。
-  理由：2.x 根本没有 `agentscope_runtime`，届时评估口径从"要不要重写"变成
-  "`compat/` 层需要补哪几个 shim"——**这才是一个可测的问题**。
-- **agentscope 本体 1.0.21 的私有 API 触点（`_react_agent._MemoryMark`、`_trustcall.DefaultFormatter` 等）不在 B 范围**，
-  但 `compat/` 建好后应作为第二批收拢对象（另开计划）。
+三条硬约束（全部实测）：
+1. `browser-use 1.0.6` 钉 `mcp==2.3.0`
+2. `agentscope 1.0.21` 与 `agentscope-runtime 1.1.6.post2` 只使用 **mcp 1.x** 的 API
+3. `agentscope 2.0.12` 只使用 **mcp 2.x** 的 API（`mcp.Client`、`create_mcp_http_client`）
 
----
+### 2.1 mcp 1.29.0 → 2.3.0 符号断点（真装 mcp 2.3.0 跑 import 实测，非猜测）
 
-## 5. 风险与回滚
-
-| 风险 | 概率 | 影响 | 处置 |
+| mcp 符号 | 1.29 | 2.3 | 谁会挂 |
 |---|---|---|---|
-| B3 换 schema 后出线 JSON 变化 → 前端/渠道静默错位 | 中 | 高 | 金样 diff=0 硬闸；一类一 commit 可二分 |
-| B1 过渡期"runtime 内部抛的异常我方接不住" | 中 | 中 | 双基座方案（D1）+ 反证用例锁死 |
-| `as2` 与 `main` 冲突（main 今天刚发 v1.3.9，B3 碰 25 文件） | **高** | 中 | 每日从 main 合一次；B3 期间建议**冻结渠道相关功能开发** |
-| 卸载 runtime 后仍有隐性 ImportError | 低 | 中 | B5 的卸载自证是强制步骤，不过线不算完 |
-| 验收只测代码通路不测真流量（历史复发问题） | — | 高 | B2/B3/B4 的验收都写死"dev 真流量跑一轮" |
+| `mcp.Client` | ✗ | ✓ | as 2.0.12 需要 |
+| `mcp.client.streamable_http.streamablehttp_client` | ✓ | **✗ 消失**（改名 `create_mcp_http_client`，后者在 1.29 里不存在） | **我方 `mcp_manager.py`/`mcp_stateful_client.py` + as 1.0.21 的 `_http_streamable_client.py`** |
+| `mcp.shared.exceptions.McpError` | ✓ | **✗ 消失** | 我方 + as 1.0.21 + runtime |
+| `mcp.shared.memory` | ✓ | **✗ 模块消失** | runtime |
+| `mcp.server.fastmcp` | ✓ | **✗ 导入即报错**（迁到 `mcp.server.mcpserver`） | runtime（沙箱 browser MCP server） |
+| `mcp.types.{Tool,TextContent,CallToolResult,ImageContent,EmbeddedResource}` | ✓ | ✓ | — |
+| `mcp.client.session.ClientSession`、`mcp.client.stdio.*`、`mcp.client.sse.sse_client`、`mcp.server.Server` | ✓ | ✓ | — |
 
-回滚：每批独立 commit 在 `as2`；`as2` 不合 `main` 直到 B5 全绿。失败只 revert 单批。
+### 2.2 结论（口径与 v1 不同）
 
----
-
-## 6. 需要小蜜蜂拍板（5 点）
-
-- **D1 异常过渡策略**：我们的 `AppBaseException` **双继承** runtime 的基类（过渡期不漏接，B5 撤依赖后退化为单基类）
-  —— 还是**包装转译**（在边界处捕获并转成自有异常）？推荐**双继承**（改动小、不漏接）。
-- **D2 服务外壳去向**：(a) 自研薄壳替代 AgentApp；(b) 直接原生 FastAPI 化，AgentApp 只当垫片。
-  推荐 **(b)** —— 我们本来就是 FastAPI（`_app.py` 里已挂 CORS/uvicorn）。
-- **D3 冻结窗口**：B3 要动 18 个渠道文件，这期间渠道相关的功能开发**要不要暂停**？
-- **D4 runtime 最终去向**：从硬依赖降为 `optional extra`（保留兼容路径）—— 还是**彻底移除**？
-  推荐 extra（留一条回退路）。
-- **D5 分支要不要推远端**：`as2` 目前只在本地。要推到 gitee/github 备份，还是等 B5 完成再说？
+- **不是"完全死锁"，是"没有中间态"**：`mcp==1.29.0` 下装 as 2.0.12 → 我方/as 用到的 `streamablehttp_client`、`McpError` 全断；`mcp==2.3.0` 下留 as 1.0.21 → as 自己的 streamable 客户端断。
+- 所以 **B0–B4 期间 mcp 必须冻结在 1.29.0**，mcp 升 2.3 与 agentscope 升 2.0.12 **必须同一个 commit 内完成**（B5a）。
+- browser-use 的冲突今天就在（`pip check` 红），化解方式是**继续不装它**（我方 `agents/builtin/browser_use/tool.py` 已有 MCP 回退路径）。
 
 ---
 
-## 7. 验收怎么跑（执行方自查）
+## 3. agentscope 符号级迁移映射（39 对，AST 实测）
 
-```bash
-cd /apps/ai/tool-dev/dev-coapis/coapis-agent
-# 全量测试（venv 在工作区根，不在仓库根）
-<WORKSPACE>/.venv-test/bin/python -m pytest server/tests -q -p no:warnings
-# 触点计数（应逐批下降，B5 后为 0）
-cd server/coapis && grep -rn "agentscope_runtime" --include=*.py . | wc -l
-# 边界守卫
-<WORKSPACE>/.venv-test/bin/python -m pytest server/tests/test_compat_boundary.py -q
-```
-dev 重建与 nginx 重启按 `skills/env_manager/SKILL.md` 规程执行（不在本文档复制坐标）。
+### 3.1 零改动 SAME —— 17 对
+
+| module | symbol | nf |
+|---|---|---|
+| agentscope.model | OpenAIChatFormatter | 15 |
+| agentscope.message | ToolResultBlock | 4 |
+| agentscope.message | ThinkingBlock | 3 |
+| agentscope.model | ChatUsage | 3 |
+| agentscope.model | OpenAIChatModel | 3 |
+| agentscope.message | Msg | 3 |
+| agentscope.model._model_response | ChatResponse | 2 |
+| agentscope.message | TextBlock / URLSource / Base64Formatter(FormatterBase) | 2 each |
+| agentscope.formatter | AnthropicChatFormatter / GeminiChatFormatter / DeepSeekChatFormatter / OllamaChatFormatter | 2 each |
+| agentscope.tool | Toolkit | 2 |
+
+（合计引用最密的 `Msg`/`TextBlock`/`ToolResponse`/`FormatterBase` 都在 SAME 里，这是好消息：消息主干与格式器不动。）
+
+### 3.2 模块还在、符号没了 GONE-SYMBOL —— 11 对
+
+| module | symbol | nf | 2.0.12 的去处 |
+|---|---|---|---|
+| agentscope.agent | **ReActAgent** | 4 | **无同名类**。改为 `agentscope.agent.Agent` + `ReActConfig/ModelConfig/ContextConfig`；钩子从 `_reasoning/_acting/print` 迁到 `middleware`（2.0.12 有 `MiddlewareBase`、`ReplyBudgetControlMiddleware`、`RAGMiddleware`、`AgenticMemoryMiddleware` 等） |
+| agentscope.mcp | StatefulClientBase | 1 | 无。2.0.12 换成 `MCPClient` + `HttpMCPConfig/StdioMCPConfig` |
+| agentscope.message | ToolUseBlock | 1 | 改名 `ToolCallBlock`（另有 `ToolCallState`） |
+| agentscope.message | ImageBlock / VideoBlock / AudioBlock | 2/2/1 | 合并为 **`DataBlock`** + `Base64Source/URLSource`（我方已直接用 Base64/URLSource，改一处块类型即可） |
+| agentscope.pipeline | stream_printing_messages | 1 | 无。2.0.12 走 `agentscope.event` 事件流 + `reply_stream` |
+| agentscope.tool | execute_python_code / view_text_file / write_text_file | 1 each | 换成 `ToolBase` 体系（`Bash/Read/Write/Edit/Glob/Grep` + `LocalBackend`） |
+| agentscope.model | OpenAIResponseChatFormatter | 1 | 改名 `OpenAIResponseFormatter` |
+| agentscope.agent | AgentBase | 1 | 2.0.12 为 `Agent`/`A2AAgent`/`RealtimeAgent` + `AgentState/AgentData` |
+
+### 3.3 整个模块被删 GONE-MODULE —— 11 对（**这批最费工，2.0.12 里没有等价物**）
+
+| module | symbol | nf | 处置 |
+|---|---|---|---|
+| agentscope.plan | PlanNotebook / InMemoryPlanStorage / Plan / SubTask / DefaultPlanToHint | 2/2/1/1/1 | **无 plan 包**。用 `agentscope.state.{Task,TaskContext}` + 工具 `TaskCreate/TaskGet/TaskList/TaskUpdate` 重做，或整体内迁我方 `plan_notebook.py`（已 900 行，倾向后者） |
+| agentscope.memory | InMemoryMemory / LongTermMemoryBase / InMemoryLongTermMemory / MemorizedToolBlock / ReMeTaskMemory | 9/1/1/1/1 | 2.0.12 无 `agentscope.memory` 包；长期记忆改走 `middleware`（`AgenticMemoryMiddleware`/`Mem0Middleware`/`RAGMiddleware`/`WriteCommitPolicy`），短期历史改走 `agentscope.state` |
+| agentscope.agent._react_agent | _MemoryMark | 4 | 私有符号，随 ReActAgent 一起消失；我方仅用它做标记，改为自有枚举 |
+| agentscope.token | CharTokenCounter / TokenCounterBase | 2/1 | **无 token 包**，且 tiktoken 被移除。计量改走 `agentscope.model.ChatModelBase.count_tokens`（2.0.12 在 `model/_base.py` 提供）或我方 `evolution/token_count.py` 自研 |
+| agentscope.session | SessionBase | 1 | 无 session 包；会话态并入 `agentscope.state` |
+| agentscope.agent | _react_agent 模块本体 | 4 | 见上，ReActAgent 行 |
+
+### 3.4 agentscope_runtime 侧 —— 37 对 / 6 模块，全部内迁
+
+| runtime 模块 | 符号数 | 符号 |
+|---|---|---|
+| engine.schemas.agent_schemas | 17 | AgentContent/AgentMessage/AgentRequest/AgentResponse/AgentRole/Content/ContentType/Error/Event/FunctionCall/FunctionCallOutput/MCPStatusMessage/Message/MessageType/Request/Response/RunStatus |
+| engine.schemas.exception | 13 | AppBaseException + AgentRuntimeErrorException/-InternalError/-Model* / -UnknownAgentException/-UnsupportedAgentTypeException/ModelExecutionException/ModelTimeoutException/SSEException/ServerDiscoveryException/ToolsExecutionException |
+| engine | 3 | AgentApp、Runner、`engine.constant.SSE_RESP_FORMAT` |
+| a2a.protocol/a2a.registry/a2a.request_kwargs/a2a.agent_card_builder/protocol/app_protocol | 4 | A2AFastAPIAdapter/Metadata/MIMEType/protocol adapter |
+
+→ 这些是 pydantic v2 纯模型，与运行时无关，**内迁即可切断 runtime 依赖**（B3）。runtime 上游已停更且钉 mcp 1.25 线，内迁是唯一出路。
 
 ---
 
-## 附：44 文件完整清单（AST 实测，非回忆）
+## 4. "功能不遗漏"的尺子（用户最关心的那一条）
 
-```
-app/runner/runner.py                  5   runner, agent_schemas, exception
-app/channels/xiaoyi/channel.py        4   agent_schemas
-app/_app.py                           3   app, a2a(死), exception
-app/channels/base.py                  3   agent_schemas
-app/channels/feishu/channel.py        3   agent_schemas
-app/channels/renderer.py              2   agent_schemas
-app/channels/dingtalk/channel.py      2   agent_schemas
-app/channels/voice/conversation_relay.py 2 agent_schemas
-app/channels/sip/__init__.py          2   constant, agent_schemas
-app/runner/utils.py                   2   agent_schemas, exception
-exceptions.py                         1   exception
-agents/skills_hub.py                  1   exception
-agents/workspace.py                   1   agent_schemas
-agents/prompt.py                      1   exception
-agents/utils/file_handling.py         1   exception
-agents/acp/server.py                  1   agent_schemas
-cli/providers_cmd.py                  1   exception
-cli/channels_cmd.py                   1   exception
-config/config.py                      1   exception
-providers/retry_chat_model.py         1   exception
-providers/provider_manager.py         1   exception
-app/multi_agent_manager.py            1   exception
-app/channels/{weixin,mqtt,telegram,qq,console,onebot,voice,discord_,imessage,mattermost,wecom,matrix}/channel.py  各 1  agent_schemas
-app/channels/dingtalk/{content_utils,handler}.py  各 1  agent_schemas
-app/crons/{models,manager}.py         各 1  exception
-app/runner/{command_dispatch,session}.py  各 1  exception
-app/routers/{skills,messages,providers,skills_stream}.py  各 1  exception
-```
+v1 的失误是**只列模块、没列功能**。本版用三重尺子：
+
+### 尺子 A：受影响文件 → 产品能力映射（100 文件 / 209 站点，已实测生成）
+
+| 目录 | 文件 | 站点 | 产品能力 |
+|---|---|---|---|
+| agents/ | 43 | 69 | 主智能体运行时、场景智能体基类、MCP 客户端、计划本、沙箱、A2A |
+| agentscope_runtime/ | 15 | 41 | 协议模型、A2A 适配、Runner（**B3 内迁后此目录归我方所有**） |
+| app/ | 7 | 37 | 服务入口、路由、渠道适配、Studio |
+| adapters/ | 4 | 14 | 企业 IM 渠道（钉钉/企微/飞书/Telegram 等） |
+| hooks/ | 7 | 13 | 对话钩子（记忆注入、进化、审计） |
+| observability/ | 5 | 8 | 埋点、tracing 包装 |
+| evolution/ | 3 | 7 | 经验池、记忆检索、token 计量 |
+| providers/ | 3 | 7 | 模型供应商（含无 Key 模式） |
+| local_adapter/ | 3 | 6 | 本地适配层 |
+| agents/builtin/ + tools | 其余 | 其余 | 内置工具（文件读写/浏览器/PPT/截图） |
+
+（完整 100 行明细在 `/tmp/caps.txt`，B0 会把它固化成 `tech_docs/as2-affected-files.md` 并逐行标注"由谁承接"。）
+
+### 尺子 B：符号覆盖表（76 对必须逐对销号）
+§3 的每张表每行都有"处置"列。B5 完成判据 = 表内每行状态为 `已迁+测试绿` 或 `已删（确认无调用）`，**不允许空着**。
+
+### 尺子 C：导入闸（防"升级后偷偷漏"）
+在 `server/tests/test_as2_import_gate.py` 加 AST 规则扫描：**除 `coapis/compat/**`、`coapis/agentscope_runtime/**` 白名单外，任何 prod 文件禁止 `import agentscope_runtime`**（B3 后生效）；B5 结束后追加"禁止 import 已删模块（`agentscope.plan`/`agentscope.memory`/`agentscope.token`/`agentscope.session`）"。这条闸是"功能不遗漏"的机器保证，不靠人记忆。
+
+### 尺子 D：黄金样本回放（真功能验收，不是单测）
+B0 录制 4 类真实会话的 **SSE 事件序列 + 轨迹 JSON**：①纯问答 ②带工具（文件读写）③带 MCP ④带计划/多步。升级每批后用同一批样本回放，逐事件 diff（事件数、类型序列、工具入出参、最终文本非空）。**这是"功能没丢"的最终裁判**；v1 最大的问题就是没有这个尺子。
+
+---
+
+## 5. 批次（B0–B6，含文件级与判据）
+
+> 每批一个 commit，`as2` 上走；前一批判据不齐不进下一批。工时为净工时。
+
+| 批 | 内容 | 关键文件 | 判据 | 工时 |
+|---|---|---|---|---|
+| **B0** | 基线与尺子：钉依赖、录黄金样本、写导入闸（先只禁用 `agentscope_runtime`）、把 §4 尺子 A 落盘 | `server/requirements.txt`、`server/tests/test_as2_import_gate.py`(新)、`tests/golden/as2/*.json`(新) | 闸能红→绿；4 样本可重放并 diff 出报告；dev `curl :4308/api/version` 200 | 1.0d |
+| **B1** | 适配层骨架 + 消息/类型面：`coapis/compat/`（异常双继承、Msg/Block/TextBlock/DataBlock、ToolResponse、TruncatedFormatterBase 兜底） | 新增 `coapis/compat/{messages,exceptions,formatters}.py`；改 `agents/worker.py`、`agents/context_manager.py` | 2522 全绿；`_as_msg_to_chatml`/`_coapis_to_blocks` 单测覆盖 DataBlock | 1.0d |
+| **B2** | 模型/格式器/工具面：ChatUsage/FinishedReason/OpenAIResponseFormatter 改名、`FormatterBase` 边界包装、内置工具走 ToolBase | `providers/*`、`agents/builtin/{file_system,execute_python_code}.py`、`model_factory.py` | 模型调用活体 4 家供应商各 1 次成功；内置文件工具活体读写成功 | 1.0d |
+| **B3** | runtime 内迁：37 符号 → `coapis/agentscope_runtime/`，并让 `app/runner.py` 的 `MethodCall` 兜底路径修正 | `agentscope_runtime/**`(15 文件搬入)、`app/runner.py:468` 附近 | 导入闸对 `import agentscope_runtime` 报 0 命中；A2A 端点活体通；A2A 测试全绿 | 1.5d |
+| **B4** | 服务外壳：AgentApp/Runner/A2A adapter 换成我方 FastAPI 薄壳（D2 已定：原生 FastAPI 化） | `agentscope_runtime/engine/{app,runner}.py`、`app/_service_engine.py`、`adapters/*`、`app/runner/studio/*` | 4300 首页/登录/聊天/渠道 webhook 全通；渠道 4 个 IM 活体各 1 条消息 | 1.0d |
+| **B5a** | **依赖同批升**：`mcp 1.29.0→2.3.0` + `agentscope 1.0.21→2.0.12`（含 Dockerfile 二次回锁改动、新增 tree-sitter/pypdf/json_repair/fastmcp-slim/httpx2/mcp-types 入清单、许可与安全扫描） | `server/pyproject.toml:9,53`、`server/requirements.txt:27,85`、`server/deploy/Dockerfile:136,164-165` | `pip check` 0 冲突；容器起得来、`/api/version` 200；此时**允许**功能测试红（下一步修） | 0.5d |
+| **B5b** | 主智能体基类：`ReActAgent`→`Agent`+Config/middleware（4 文件继承链，D1 双继承）；`_MemoryMark` 自有化；`stream_printing_messages`→事件流 | `agents/react_agent.py`、`agents/worker.py`、`agents/_app.py`、`agents/a2a/*` | 黄金样本 4/4 事件序列 diff 通过；停止/中断（UserInterruptEvent）活体生效 | 1.5d |
+| **B5c** | 被删三包处置：`plan`(5 符号) 内迁我方实现并接 `state.Task`；`memory`(5 符号) 改走 state+middleware；`token`(2 符号) 改 `count_tokens`；`session.SessionBase` 内迁 | `agents/plan_notebook.py`、`evolution/*`、`agents/memory_manager.py`、`app/runner/*` | 计划面板活体出计划且勾不跳变；经验注入日志仍出现；台账 token 非 0 | 1.5d |
+| **B5d** | mcp 面：`StatefulClientBase`→`MCPClient`、`streamablehttp_client`→`create_mcp_http_client`、`McpError`/`mcp.server.fastmcp` 处置；DataBlock/ToolCallBlock 全量替换 | `agents/mcp_manager.py`、`agents/mcp_stateful_client.py`、`agents/tools/skill_*` | MCP 活体：mcp-server-oa 工具列表可见且调用成功；图片消息渲染正常 | 1.0d |
+| **B6** | 收口：导入闸全开（禁 `agentscope_runtime` + 禁已删模块）、全量回归、文档、tag | `server/tests/*` | 全量测试绿；4 类黄金样本 0 diff；dev 真流量 3 场景（问答/工具/MCP）通过 | 0.5d |
+
+合计 **≈11.0 人日**（v1 估 6.5，因 ReActAgent 消失 + plan/memory/token/session 四包整删 + mcp 拆包，上调）。
+
+**升完 B6 后 `agentscope-runtime` 彻底移出依赖**（D4 已定：不再作为 extra，直接摘掉，因为上游停更且钉 mcp 1.25 线）。
+
+---
+
+## 6. 拍板落地（D1–D5 按推荐）
+
+| 号 | 决议 | 落地位置 |
+|---|---|---|
+| D1 | 异常**双继承**（我方 `AppBaseException` 同时继承 runtime 版与 stdlib 版），调用方 except 零改动 | B1 |
+| D2 | 服务外壳走**原生 FastAPI 化**，不自研第二套 SSE 壳 | B4 |
+| D3 | **不暂停渠道功能开发**（单人开发，暂停不现实）。风险缓解：B4 单独 commit + 4 个 IM 活体回归清单 | B4 |
+| D4 | runtime 最终**彻底移除**（比 v1 的"降为 extra"更硬，理由：上游停更 + mcp 版本线冲突） | B6 |
+| D5 | as2 已推 **gitee(origin) + github**，三方 hash 一致 `381c4e3` | 已完成 |
+
+---
+
+## 7. 风险与未决
+
+1. **高：ReActAgent 无等价物** —— 4 个继承文件 + 6 个钩子语义（pre_reasoning/post_reasoning/pre_acting/post_acting/pre_observe/post_observe）要重铺。B5b 是唯一可能推翻工时的批。
+2. **高：plan/memory/token/session 四包整体消失** —— 我方计划面板、经验注入、token 计量、会话态四条链都要改道，且 2.0.12 的对应能力（middleware/state）语义不同，需 B5c 实测才知差多少。
+3. **中：mcp 拆包（mcp-types）+ httpx2 与 httpx 并存** —— 两套 http 客户端库并存的传递依赖漂移风险。
+4. **中：dev 环境已有 23 个包缺 METADATA**（`pip check` 报 not installed）——B5a 前最好做一次干净的 venv 重建，否则"能不能装"的判断会被环境污染。**建议 B0 顺手做**。
+5. **未决：B5 之后 agentscope 版本怎么钉？** 建议 `>=2.0.12,<2.1`，并把 `mcp`/`mcp-types` 一起钉死。
+6. **未决：agentscope 1.x 侧的 CVE** —— `aiohttp<3.13.4`、`pydantic<2.14.4` 这类约束在 2.0.12 里是否仍成立，B5a 前查一次 2.x 的 METADATA 上界（已在 §1.2 列出核心依赖，需逐条比对 CVE 清单）。
+
+---
+
+## 附：本文件所有数字的取证方式
+
+- 触点面/符号面：AST 扫描 `server/`（排除 `.trash`、`tests`），脚本 `/tmp/probe_freeze.py`、`/tmp/probe_same.py`
+- 1.0.21 vs 2.0.12 符号存在性：两棵 wheel 解包树 `/tmp/as20/x_agentscope-{1.0.21,2.0.12}-py3-none-any/agentscope`
+- mcp 2.3 兼容性：**真装 mcp 2.3.0 到 `/tmp/mt23` 做 import 实测**（`/tmp/probe_mcp23imp.py`），不是 AST 猜
+- 依赖声明：两版 wheel 的 `*.dist-info/METADATA`
+- 实装版本：`docker exec coapis-server-dev python -c "importlib.metadata..."`
+- 钉位行号：`grep -n` on `server/pyproject.toml`、`server/requirements.txt`、`server/deploy/Dockerfile`
