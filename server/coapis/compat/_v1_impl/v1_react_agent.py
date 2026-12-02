@@ -41,6 +41,15 @@ from agentscope.tool import Toolkit, ToolResponse
 from ._compat_tracing import trace_reply
 
 from agentscope.tts import TTSModelBase
+from ..agentscope_v2 import block_type, iter_blocks
+
+def _blocks_by_type(msg, wanted):
+    """按类型取内容块；对含裸字符串 content 的脏历史免疫。
+
+    直接调 ``msg.get_content_blocks(type)`` 在 v2 上会对字符串元素取
+    ``.type`` 而抛 ``AttributeError``，把整轮聊天打断成空气泡。
+    """
+    return [b for b in iter_blocks(msg) if block_type(b) == wanted]
 
 
 
@@ -453,9 +462,7 @@ class ReActAgent(ReActAgentBase):
             # -------------- The acting process --------------
             futures = [
                 self._acting(tool_call)
-                for tool_call in msg_reasoning.get_content_blocks(
-                    "tool_use",
-                )
+                for tool_call in _blocks_by_type(msg_reasoning, "tool_use")
             ]
             # Parallel tool calls or not
             if self.parallel_tool_calls:
@@ -482,7 +489,7 @@ class ReActAgent(ReActAgentBase):
                         # duplicate text generation
                         reply_msg = Msg(
                             self.name,
-                            msg_reasoning.get_content_blocks("text"),
+                            _blocks_by_type(msg_reasoning, "text"),
                             "assistant",
                             metadata=structured_output,
                         )
@@ -603,7 +610,7 @@ class ReActAgent(ReActAgentBase):
 
                         # The speech generated from multimodal (audio) models
                         # e.g. Qwen-Omni and GPT-AUDIO
-                        speech = msg.get_content_blocks("audio") or None
+                        speech = _blocks_by_type(msg, "audio") or None
 
                         # Push to TTS model if available
                         if (
@@ -647,9 +654,7 @@ class ReActAgent(ReActAgentBase):
             # Post-process for user interruption
             if interrupted_by_user and msg:
                 # Fake tool results
-                tool_use_blocks: list = msg.get_content_blocks(
-                    "tool_use",
-                )
+                tool_use_blocks: list = _blocks_by_type(msg, "tool_use")
                 for tool_call in tool_use_blocks:
                     msg_res = Msg(
                         "system",
@@ -778,7 +783,7 @@ class ReActAgent(ReActAgentBase):
 
                     # The speech generated from multimodal (audio) models
                     # e.g. Qwen-Omni and GPT-AUDIO
-                    speech = res_msg.get_content_blocks("audio") or None
+                    speech = _blocks_by_type(res_msg, "audio") or None
 
                     # Push to TTS model if available
                     if (
@@ -1045,10 +1050,10 @@ class ReActAgent(ReActAgentBase):
         accumulated_tool_call_ids = set()
         for i in range(len(to_compressed_msgs) - 1, -1, -1):
             msg = to_compressed_msgs[i]
-            for block in msg.get_content_blocks("tool_result"):
+            for block in _blocks_by_type(msg, "tool_result"):
                 accumulated_tool_call_ids.add(block["id"])
 
-            for block in msg.get_content_blocks("tool_use"):
+            for block in _blocks_by_type(msg, "tool_use"):
                 if block["id"] in accumulated_tool_call_ids:
                     accumulated_tool_call_ids.remove(block["id"])
 

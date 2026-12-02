@@ -140,14 +140,26 @@ def block_field(block: Any, name: str, default: Any = None) -> Any:
 
 
 def iter_blocks(msg: Any) -> list[Any]:
-    """取一条消息的内容块列表（v1/v2 通用）。"""
+    """取一条消息的内容块列表（v1/v2 通用，且对脏历史免疫）。
+
+    历史消息可能由旧版本落库后反序列化而来，``content`` 里会混进裸字符串。
+    v2 原生 ``Msg.get_content_blocks()`` 在推导块类型时对 str 取 ``.type``，
+    直接抛 ``AttributeError``（v1 会把 str 归一成 text block）。这里必须把
+    ``AttributeError`` 也接住并退回直读 content，否则一轮正常聊天会在
+    记忆压缩阶段崩成 ``MODEL_EXECUTION_FAILED``，前端只剩空气泡。
+    """
     getter = getattr(msg, "get_content_blocks", None)
+    content = block_field(msg, "content", None)
+    # 纯字符串 content 必须在调用原生 getter 之前拦下：v1 会把它归一成
+    # [{"type":"text",...}]，而 v2 的 getter 会逐字符展开成 ['只','有',...]，
+    # 于是"提取回复文本"这类逻辑会拿到一堆单字。
+    if isinstance(content, str):
+        return [{"type": "text", "text": content}] if content else []
     if callable(getter):
         try:
             return list(getter())
-        except TypeError:
+        except (TypeError, AttributeError):
             pass
-    content = block_field(msg, "content", None)
     if content is None:
         return []
     if isinstance(content, str):

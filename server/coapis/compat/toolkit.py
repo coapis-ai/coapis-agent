@@ -398,18 +398,37 @@ Usage: {dir}/SKILL.md
             self._validate_group(name)
             self.groups[name].active = active
 
-    def remove_tool_function(self, tool_name: str) -> None:
-        if tool_name not in self.tools:
-            raise ValueError(f"Tool function '{tool_name}' not found.")
-        registered = self.tools.pop(tool_name)
+    def remove_tool_function(
+        self,
+        tool_name: str,
+        allow_not_exist: bool = True,
+    ) -> None:
+        """移除注册的工具；默认容忍"名字不存在"。
+
+        v1 (agentscope 1.0.21) 的签名是
+        ``remove_tool_function(tool_name, allow_not_exist=True)``，缺名字时
+        静默 ``pop`` 返回。v1 的 ReActAgent 在无结构化输出分支里会**无条件**
+        调用它收尾（``_v1_impl/v1_react_agent.py`` 里 remove finish_function）；
+        若这里改成抛错，一轮正常聊天会直接崩成空气泡。因此语义必须与 v1 对齐，
+        只有显式 ``allow_not_exist=False`` 才抛 ``ValueError``。
+        """
+        registered = self.tools.pop(tool_name, None)
+        if registered is None:
+            if not allow_not_exist:
+                raise ValueError(f"Tool function '{tool_name}' not found.")
+            return
         group = self.groups.get(registered.group)
         if group is not None:
             group.tools.discard(tool_name)
         self._post_only.discard(tool_name)
         self._reserved.discard(tool_name)
 
-    def remove_tool(self, tool_name: str) -> None:
-        self.remove_tool_function(tool_name)
+    def remove_tool(
+        self,
+        tool_name: str,
+        allow_not_exist: bool = True,
+    ) -> None:
+        self.remove_tool_function(tool_name, allow_not_exist=allow_not_exist)
 
     def register_tool_function(
         self,
