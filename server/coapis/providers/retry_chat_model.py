@@ -49,7 +49,7 @@ from typing import Any, AsyncGenerator
 from agentscope.model import ChatModelBase
 from coapis.compat.agentscope_v2 import ChatResponse
 from coapis.compat.model_init import v1_base_kwargs_to_v2
-from agentscope_runtime.engine.schemas.exception import (
+from coapis.compat.runtime_exceptions import (
     RateLimitExceededException,
 )
 

@@ -34,7 +34,7 @@ import urllib.request
 from pathlib import Path
 from typing import Optional
 
-from agentscope_runtime.engine.schemas.exception import (
+from coapis.compat.runtime_exceptions import (
     AgentRuntimeErrorException,
 )
 

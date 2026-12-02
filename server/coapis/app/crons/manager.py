@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Optional, Union
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
-from agentscope_runtime.engine.schemas.exception import ConfigurationException
+from coapis.compat.runtime_exceptions import ConfigurationException
 
 from ...config import get_dream_cron
 

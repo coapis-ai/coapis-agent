@@ -29,7 +29,7 @@ import json
 from pydantic import BaseModel
 
 from agentscope.model import ChatModelBase
-from agentscope_runtime.engine.schemas.exception import (
+from coapis.compat.runtime_exceptions import (
     ModelNotFoundException,
 )
 

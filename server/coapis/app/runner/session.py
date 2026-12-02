@@ -35,7 +35,7 @@ from collections import OrderedDict
 
 import aiofiles
 from coapis.compat.session import SessionBase
-from agentscope_runtime.engine.schemas.exception import ConfigurationException
+from coapis.compat.runtime_exceptions import ConfigurationException
 from ...exceptions import AgentStateError
 
 logger = logging.getLogger(__name__)

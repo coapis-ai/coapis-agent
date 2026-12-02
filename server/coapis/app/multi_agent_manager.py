@@ -39,7 +39,7 @@ import asyncio
 import json
 import time
 
-from agentscope_runtime.engine.schemas.exception import ConfigurationException
+from coapis.compat.runtime_exceptions import ConfigurationException
 import logging
 from pathlib import Path
 from typing import Dict, List, Optional, Any

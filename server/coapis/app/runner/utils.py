@@ -36,7 +36,7 @@ from agentscope_runtime.engine.schemas.agent_schemas import (
     FunctionCallOutput,
     MessageType,
 )
-from agentscope_runtime.engine.schemas.exception import (
+from coapis.compat.runtime_exceptions import (
     AgentRuntimeErrorException,
 )
 

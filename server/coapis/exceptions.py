@@ -19,7 +19,7 @@
 
 from typing import Any, Dict, Optional
 
-from agentscope_runtime.engine.schemas.exception import (
+from coapis.compat.runtime_exceptions import (
     AgentRuntimeErrorException,
     ModelExecutionException,
     ModelTimeoutException,

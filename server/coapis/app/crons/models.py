@@ -20,7 +20,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Dict, Literal, Optional
 
-from agentscope_runtime.engine.schemas.exception import ConfigurationException
+from coapis.compat.runtime_exceptions import ConfigurationException
 from pydantic import (
     BaseModel,
     ConfigDict,

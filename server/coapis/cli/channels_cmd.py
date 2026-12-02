@@ -24,7 +24,7 @@ from typing import Optional
 
 import click
 try:
-    from agentscope_runtime.engine.schemas.exception import (
+    from coapis.compat.runtime_exceptions import (
         AppBaseException,
     )
 except ImportError:

@@ -38,7 +38,7 @@ from contextlib import contextmanager
 import frontmatter
 import yaml
 
-from agentscope_runtime.engine.schemas.exception import ConfigurationException
+from coapis.compat.runtime_exceptions import ConfigurationException
 from ..exceptions import SkillsError
 from .skills_manager import (
     SkillConflictError,

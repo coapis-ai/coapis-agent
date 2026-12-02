@@ -31,7 +31,7 @@ import frontmatter as fm
 from coapis.compat import Msg, TextBlock
 from agentscope_runtime.engine.runner import Runner
 from agentscope_runtime.engine.schemas.agent_schemas import AgentRequest
-from agentscope_runtime.engine.schemas.exception import (
+from coapis.compat.runtime_exceptions import (
     AgentException,
     AppBaseException,
 )

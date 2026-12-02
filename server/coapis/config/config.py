@@ -34,7 +34,7 @@ import shortuuid
 def _get_configuration_exception():
     """Lazy import to avoid pulling agentscope_runtime at module load time."""
     try:
-        from agentscope_runtime.engine.schemas.exception import (
+        from coapis.compat.runtime_exceptions import (
             ConfigurationException,
         )
         return ConfigurationException

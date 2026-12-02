@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING
 
 from coapis.compat import Msg, TextBlock
 
-from agentscope_runtime.engine.schemas.exception import (
+from coapis.compat.runtime_exceptions import (
     AppBaseException,
 )
 

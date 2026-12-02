@@ -34,7 +34,7 @@ from fastapi import (
 )
 from pydantic import BaseModel, Field, field_validator
 
-from agentscope_runtime.engine.schemas.exception import (
+from coapis.compat.runtime_exceptions import (
     AppBaseException,
 )
 

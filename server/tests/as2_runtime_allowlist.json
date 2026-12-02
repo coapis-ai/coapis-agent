@@ -5,477 +5,172 @@
     "measured_by": "AST 与逐行正则两法互证（同为 100 文件，其中 runtime 44 文件）",
     "measured_at": "2026-12-01"
   },
-  "count": 44,
+  "count": 27,
   "files": {
     "coapis/agents/acp/server.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AgentRequest",
-        "Message"
-      ]
-    },
-    "coapis/agents/prompt.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "ConfigurationException"
-      ]
-    },
-    "coapis/agents/skills_hub.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "ConfigurationException"
-      ]
-    },
-    "coapis/agents/utils/file_handling.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "AgentRuntimeErrorException"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/agents/workspace.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "Event",
-        "Message",
-        "MessageType",
-        "RunStatus",
-        "TextContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/_app.py": {
       "modules": [
         "agentscope_runtime.engine.app",
-        "agentscope_runtime.engine.deployers.adapter.a2a.a2a_protocol_adapter",
-        "agentscope_runtime.engine.schemas.exception"
+        "agentscope_runtime.engine.deployers.adapter.a2a.a2a_protocol_adapter"
       ],
-      "symbols": [
-        "AgentApp",
-        "AgentCapabilities",
-        "AgentCard",
-        "AgentCardWithRuntimeConfig",
-        "AgentSkill",
-        "AppBaseException"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/base.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AudioContent",
-        "ContentType",
-        "FileContent",
-        "ImageContent",
-        "MessageType",
-        "RefusalContent",
-        "RunStatus",
-        "TextContent",
-        "VideoContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/console/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AudioContent",
-        "ContentType",
-        "FileContent",
-        "ImageContent",
-        "MessageType",
-        "RefusalContent",
-        "RunStatus",
-        "TextContent",
-        "VideoContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/dingtalk/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "RunStatus"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/dingtalk/content_utils.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AudioContent",
-        "FileContent",
-        "ImageContent",
-        "VideoContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/dingtalk/handler.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "TextContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/discord_/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AudioContent",
-        "ContentType",
-        "FileContent",
-        "ImageContent",
-        "TextContent",
-        "VideoContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/feishu/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AudioContent",
-        "FileContent",
-        "ImageContent",
-        "TextContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/imessage/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "ContentType",
-        "TextContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/matrix/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AudioContent",
-        "ContentType",
-        "FileContent",
-        "ImageContent",
-        "TextContent",
-        "VideoContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/mattermost/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "ContentType",
-        "FileContent",
-        "ImageContent",
-        "TextContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/mqtt/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "ContentType",
-        "TextContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/onebot/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AudioContent",
-        "ContentType",
-        "FileContent",
-        "ImageContent",
-        "TextContent",
-        "VideoContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/qq/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AudioContent",
-        "ContentType",
-        "FileContent",
-        "ImageContent",
-        "TextContent",
-        "VideoContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/renderer.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AudioContent",
-        "ContentType",
-        "FileContent",
-        "ImageContent",
-        "MessageType",
-        "TextContent",
-        "VideoContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/sip/__init__.py": {
       "modules": [
         "agentscope_runtime.engine.schemas",
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AgentRequest",
-        "ContentType",
-        "Message",
-        "MessageType",
-        "Role",
-        "TextContent",
-        "agent_schemas"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/telegram/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AudioContent",
-        "ContentType",
-        "FileContent",
-        "ImageContent",
-        "TextContent",
-        "VideoContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/voice/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AgentRequest",
-        "ContentType",
-        "Message",
-        "MessageType",
-        "Role",
-        "TextContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/voice/conversation_relay.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "ContentType",
-        "MessageType",
-        "RunStatus"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/wecom/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AgentRequest",
-        "FileContent",
-        "ImageContent",
-        "TextContent",
-        "VideoContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/weixin/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AgentRequest",
-        "FileContent",
-        "ImageContent",
-        "TextContent",
-        "VideoContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/channels/xiaoyi/channel.py": {
       "modules": [
         "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "ContentType",
-        "FileContent",
-        "ImageContent",
-        "TextContent"
-      ]
-    },
-    "coapis/app/crons/manager.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "ConfigurationException"
-      ]
-    },
-    "coapis/app/crons/models.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "ConfigurationException"
-      ]
-    },
-    "coapis/app/multi_agent_manager.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "ConfigurationException"
-      ]
-    },
-    "coapis/app/routers/messages.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "AppBaseException"
-      ]
-    },
-    "coapis/app/routers/providers.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "AppBaseException"
-      ]
-    },
-    "coapis/app/routers/skills.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "AppBaseException"
-      ]
-    },
-    "coapis/app/routers/skills_stream.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "AppBaseException"
-      ]
-    },
-    "coapis/app/runner/command_dispatch.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "AppBaseException"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/runner/runner.py": {
       "modules": [
         "agentscope_runtime.engine.runner",
-        "agentscope_runtime.engine.schemas.agent_schemas",
-        "agentscope_runtime.engine.schemas.exception"
+        "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AgentException",
-        "AgentRequest",
-        "AppBaseException",
-        "Runner"
-      ]
-    },
-    "coapis/app/runner/session.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "ConfigurationException"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
     "coapis/app/runner/utils.py": {
       "modules": [
-        "agentscope_runtime.engine.schemas.agent_schemas",
-        "agentscope_runtime.engine.schemas.exception"
+        "agentscope_runtime.engine.schemas.agent_schemas"
       ],
-      "symbols": [
-        "AgentRuntimeErrorException",
-        "AudioContent",
-        "DataContent",
-        "FileContent",
-        "FunctionCall",
-        "FunctionCallOutput",
-        "ImageContent",
-        "Message",
-        "MessageType",
-        "TextContent",
-        "VideoContent"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     },
-    "coapis/cli/channels_cmd.py": {
+    "coapis/compat/runtime_exceptions.py": {
       "modules": [
-        "agentscope_runtime.engine.schemas.exception"
+        "agentscope_runtime.engine.schemas"
       ],
-      "symbols": [
-        "AppBaseException"
-      ]
-    },
-    "coapis/cli/providers_cmd.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "AppBaseException"
-      ]
-    },
-    "coapis/config/config.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "ConfigurationException"
-      ]
-    },
-    "coapis/exceptions.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "AgentRuntimeErrorException",
-        "ExternalServiceException",
-        "ModelContextLengthExceededException",
-        "ModelExecutionException",
-        "ModelQuotaExceededException",
-        "ModelTimeoutException",
-        "UnauthorizedModelAccessException",
-        "UnknownAgentException"
-      ]
-    },
-    "coapis/providers/provider_manager.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "ModelNotFoundException"
-      ]
-    },
-    "coapis/providers/retry_chat_model.py": {
-      "modules": [
-        "agentscope_runtime.engine.schemas.exception"
-      ],
-      "symbols": [
-        "RateLimitExceededException"
-      ]
+      "reason": "B1 异常树已收口到 coapis/compat/runtime_exceptions.py；此处仅剩 agent_schemas / app / runner，随 B2 处理"
     }
   }
 }
