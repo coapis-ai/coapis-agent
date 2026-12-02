@@ -36,7 +36,12 @@ _MISSING_MESSAGE = (
     ("agentscope.message", "VideoBlock", "DataBlock"),
 )
 
-_MISSING_TYPE = (("agentscope.tool._types", "RegisteredToolFunction", "RegisteredTool"),)
+_MISSING_TYPE = (
+    ("agentscope.tool._types", "RegisteredToolFunction", "RegisteredTool"),
+    # runtime 的 adapters/agentscope/tool.py 还会 from agentscope.mcp import MCPClientBase，
+    # 而 2.0.12 的 agentscope.mcp 顶层只导出 MCPClient（没有 Base 抽象层）。
+    ("agentscope.mcp", "MCPClientBase", "MCPClient"),
+)
 
 # 已注入过的模块名，避免重复打补丁
 _patched: set[str] = set()
@@ -144,31 +149,49 @@ def _make_media_block(base, kind: str):
     return MediaBlock
 
 
+# 改名映射：缺失名 → 本版本里的等价名
+_RENAMES = {
+    "RegisteredToolFunction": "RegisteredTool",
+    "MCPClientBase": "MCPClient",
+}
+
+
 def _resolve(name: str, module):
     """给出缺失名字对应的值；给不出就返回 None（宁缺毋滥）。"""
     if name == "ToolUseBlock":
         return _make_tool_use_block(module.ToolCallBlock)
     if name in ("ImageBlock", "AudioBlock", "VideoBlock"):
         return _make_media_block(module.DataBlock, name[:-5].lower())
+    if name in _RENAMES:
+        return getattr(module, _RENAMES[name], None)
     return getattr(module, name, None)
 
 
-def install_missing_message_names() -> tuple:
-    """把 2.x 删掉的名字补回 ``agentscope.message``，返回补齐的名字。"""
-    import sys
+def _load(mod_name: str):
+    """主动导入模块；拿不到就返回 None。
 
-    if _patched:
-        return ()
+    不能用 ``sys.modules.get``：``coapis/__init__.py`` 装垫片时
+    ``agentscope.tool._types`` 这类深层模块往往还没被导入过，
+    只查 sys.modules 会静默跳过（实测导致 ``RegisteredToolFunction``
+    一直没补上，adapters.agentscope.tool 依旧 ImportError）。
+    """
+    try:
+        import importlib
 
-    targets = []
-    for mod_name, missing, present in _MISSING_MESSAGE + _MISSING_TYPE:
-        targets.append((mod_name, missing, present))
+        return importlib.import_module(mod_name)
+    except Exception:  # noqa: BLE001 - 模块在本版本不存在是常态
+        return None
+
+
+def _install_attribute_aliases() -> list:
+    """属性级别名：模块存在、只是名字被改名。"""
+    targets = list(_MISSING_MESSAGE) + list(_MISSING_TYPE)
     for extra in ("ContentBlock", "Base64Source", "URLSource"):
         targets.append(("agentscope.message", extra, extra))
 
     done: list[str] = []
     for mod_name, missing, present in targets:
-        module = sys.modules.get(mod_name)
+        module = _load(mod_name)
         if module is None or not hasattr(module, present):
             continue
         if hasattr(module, missing):
@@ -180,9 +203,72 @@ def install_missing_message_names() -> tuple:
         all_names = getattr(module, "__all__", None)
         if isinstance(all_names, list) and missing not in all_names:
             all_names.append(missing)
-        done.append(missing)
+        done.append("%s.%s" % (mod_name, missing))
         _patched.add("%s.%s" % (mod_name, missing))
+    return done
 
+
+def _install_module_alias(mod_name: str, source: str, mapping: dict) -> tuple:
+    """模块级垫片：整个模块被删除/改名，合成一个只读转发模块。
+
+    真模块能导入时**绝不覆盖**（v1 / mcp 1.x 环境必须零改动）。
+    """
+    import importlib
+    import sys
+    import types
+
+    if "%s" % mod_name in sys.modules:
+        return ()
+    try:
+        importlib.import_module(mod_name)
+        return ()  # 真模块存在，不插手
+    except Exception:  # noqa: BLE001
+        pass
+
+    src = _load(source)
+    if src is None:
+        return ()
+    shim = types.ModuleType(mod_name)
+    provided = []
+    for alias, real in mapping.items():
+        value = getattr(src, real, None)
+        if value is None:
+            continue
+        setattr(shim, alias, value)
+        provided.append(alias)
+    if not provided:
+        return ()
+    shim.__doc__ = "coapis compat shim: %s 的 %s 转发到 %s" % (
+        mod_name, sorted(provided), source,
+    )
+    shim.__coapis_compat__ = True
+    sys.modules[mod_name] = shim
+    parent_name, _, leaf = mod_name.rpartition(".")
+    parent = sys.modules.get(parent_name)
+    if parent is not None:
+        setattr(parent, leaf, shim)
+    _patched.add(mod_name)
+    return (mod_name,)
+
+
+def install_missing_message_names() -> tuple:
+    """补齐 2.x 删掉的名字与模块，返回补齐项。v1 环境下返回 ``()``。"""
+    if _patched:
+        return ()
+
+    done = _install_attribute_aliases()
+    # 实测 runtime 1.1.6.post2 的取用面：
+    #   adapters/agentscope/message.py:24 -> agentscope.mcp._client_base.MCPClientBase
+    #   adapters/agentscope/tool.py       -> mcp.server.fastmcp.{FastMCP, Context}
+    # 2.0.12 里 agentscope.mcp 只有 MCPClient；mcp 2.x 里 fastmcp 目录已删，
+    # 等价物是 mcp.server.mcpserver 的 MCPServer / Context。
+    done += list(_install_module_alias(
+        "agentscope.mcp._client_base", "agentscope.mcp", {"MCPClientBase": "MCPClient"},
+    ))
+    done += list(_install_module_alias(
+        "mcp.server.fastmcp", "mcp.server.mcpserver",
+        {"FastMCP": "MCPServer", "Context": "Context"},
+    ))
     return tuple(done)
 
 

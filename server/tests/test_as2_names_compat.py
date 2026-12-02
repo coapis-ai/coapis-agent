@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import types
@@ -115,15 +116,16 @@ def test_v2_injects_all_missing_names(fake_v2_message):
         assert not hasattr(fake_v2_message, name), name
 
     done = install_missing_message_names()
+    injected = {item.rpartition(".")[2] for item in done}
 
     for name in ("ToolUseBlock",) + _MEDIA:
-        assert name in done, name
+        assert name in injected, name
         assert hasattr(fake_v2_message, name), name
     # v2 本来就有 Base64Source/URLSource，不该被"补"
-    assert "Base64Source" not in done
-    assert "URLSource" not in done
+    assert "Base64Source" not in injected
+    assert "URLSource" not in injected
     # ContentBlock 在 v2 无对应实体，宁缺毋滥
-    assert "ContentBlock" not in done
+    assert "ContentBlock" not in injected
     for name in ("ToolUseBlock",) + _MEDIA:
         assert name in fake_v2_message.__all__
 
@@ -193,6 +195,144 @@ def test_media_blocks_map_to_data_block(fake_v2_message):
         assert block.source == source, name
         assert block.v1_type == kind, name
         assert block.name is None
+
+
+# -------------------------------------------------- 模块级垫片（合成模块）
+
+
+@contextlib.contextmanager
+def _clean_modules(*prefixes):
+    """退出时把 sys.modules 里相关条目还原，避免污染其它测试。"""
+    saved = {k: v for k, v in sys.modules.items() if k.startswith(prefixes)}
+    try:
+        yield
+    finally:
+        for key in list(sys.modules):
+            if key.startswith(prefixes):
+                sys.modules.pop(key, None)
+        sys.modules.update(saved)
+
+
+def test_module_alias_never_overrides_real_module():
+    """真模块能导入时必须零改动（v1 / mcp 1.x 环境）。"""
+    try:
+        import mcp.server.fastmcp as original
+    except Exception:
+        pytest.skip("本机 mcp 无 fastmcp（2.x），由 v2 环境用例覆盖")
+
+    with _clean_modules("mcp.server.fastmcp"):
+        assert agentscope_names._install_module_alias(
+            "mcp.server.fastmcp", "mcp.server.mcpserver", {"FastMCP": "MCPServer"},
+        ) == ()
+        import mcp.server.fastmcp as back
+
+        assert back is original
+
+
+def test_module_alias_synthesises_shim():
+    """目标模块不存在时，合成转发模块并挂到父模块上。"""
+    import types
+
+    with _clean_modules("coapis.__fake_parent"):
+        parent = types.ModuleType("coapis.__fake_parent")
+        child = types.ModuleType("coapis.__fake_parent.__fake_child")
+        child.TheReal = "REAL_VALUE"
+        parent.__fake_child = child
+        sys.modules["coapis.__fake_parent"] = parent
+        sys.modules["coapis.__fake_parent.__fake_child"] = child
+
+        done = agentscope_names._install_module_alias(
+            "coapis.__fake_parent.__fake_target",
+            "coapis.__fake_parent.__fake_child",
+            {"TheAlias": "TheReal", "NoSuch": "NoSuchthing"},
+        )
+
+        assert done == ("coapis.__fake_parent.__fake_target",)
+        shim = sys.modules["coapis.__fake_parent.__fake_target"]
+        assert shim.TheAlias == "REAL_VALUE"
+        assert not hasattr(shim, "NoSuch")          # 给不出的绝不假造
+        assert getattr(shim, "__coapis_compat__", False) is True
+        assert parent.__fake_target is shim
+
+
+def test_module_alias_gives_up_without_source():
+    with _clean_modules("coapis.__fake_missing"):
+        assert agentscope_names._install_module_alias(
+            "coapis.__fake_missing.target", "coapis.__fake_missing.source", {"A": "B"},
+        ) == ()
+        assert "coapis.__fake_missing.target" not in sys.modules
+
+
+def test_client_base_and_fastmcp_aliases_resolvable():
+    """垫片要映射到当前环境里真实存在的符号，不能指向幻觉名字。"""
+    import importlib
+
+    # agentscope 侧：v1 有 _client_base 真模块；v2 需合成，源符号必须是 MCPClient
+    try:
+        importlib.import_module("agentscope.mcp._client_base")
+        v1 = True
+    except Exception:
+        v1 = False
+    am = importlib.import_module("agentscope.mcp")
+    if not v1:
+        assert hasattr(am, "MCPClient"), "v2 里 MCPClient 不存在，垫片映射已失效"
+    else:
+        assert hasattr(am, "MCPClientBase") or hasattr(
+            importlib.import_module("agentscope.mcp._client_base"), "MCPClientBase",
+        )
+
+    # mcp 侧：v1 有 fastmcp.FastMCP；v2 的等价物必须是 mcp.server.mcpserver.MCPServer
+    try:
+        fastmcp = importlib.import_module("mcp.server.fastmcp")
+        assert hasattr(fastmcp, "FastMCP") and hasattr(fastmcp, "Context")
+    except Exception:
+        mserver = importlib.import_module("mcp.server.mcpserver")
+        assert hasattr(mserver, "MCPServer"), "mcp 2.x 里 MCPServer 不存在，垫片映射已失效"
+        assert hasattr(mserver, "Context")
+
+
+def test_resolve_maps_renamed_symbols():
+    """回归锁：present 存在但名字被改时，_resolve 必须给等价物而不是 None。
+
+    这里曾出错一次：``RegisteredToolFunction`` 因为 _resolve 只按同名查找，
+    返回 None 被跳过，adapters.agentscope.tool 一直 ImportError。
+    """
+    import types
+
+    class RegisteredTool:
+        pass
+
+    mod = types.ModuleType("fake.tool._types")
+    mod.RegisteredTool = RegisteredTool
+
+    assert agentscope_names._resolve("RegisteredToolFunction", mod) is RegisteredTool
+    assert agentscope_names._resolve("NothingHere", mod) is None
+
+
+def test_install_covers_registered_tool_function():
+    """``_MISSING_TYPE`` 里登记的改名项必须真能被补上。"""
+    import types
+
+    class RegisteredTool:
+        pass
+
+    mod = types.ModuleType("agentscope.tool._types")
+    mod.RegisteredTool = RegisteredTool
+    mod.__all__ = ["RegisteredTool"]
+
+    saved = sys.modules.get("agentscope.tool._types")
+    sys.modules["agentscope.tool._types"] = mod
+    agentscope_names._patched.clear()
+    try:
+        done = agentscope_names._install_attribute_aliases()
+        assert "agentscope.tool._types.RegisteredToolFunction" in done
+        assert mod.RegisteredToolFunction is RegisteredTool
+    finally:
+        if saved is None:
+            sys.modules.pop("agentscope.tool._types", None)
+        else:
+            sys.modules["agentscope.tool._types"] = saved
+        agentscope_names._patched.clear()
 
 
 def test_idempotent_and_never_rewrites_existing(fake_v2_message):
