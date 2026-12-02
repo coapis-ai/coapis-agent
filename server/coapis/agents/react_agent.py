@@ -91,6 +91,9 @@ from ..constant import (
     WORKING_DIR,
 )
 from ..providers.model_capability_cache import get_capability_cache
+# 工具入参读取的唯一尺子：v1 的 input 是 dict，2.x 的 input 是 JSON 字符串。
+# 业务侧禁止再自己 tool_call.get("input")，一律走 tool_use_input()。
+from ..compat import tool_use_input
 
 if TYPE_CHECKING:  # annotation-only names (no runtime import)
     from coapis.compat.agent import CompressionConfig
@@ -1589,7 +1592,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
     async def _inject_plan_review_hint(self, res: dict) -> None:
         """计划审查提示：写进记忆，下一轮推理时生效（一期只有建议权）。"""
         try:
-            from coapis.compat import Msg, TextBlock
+            from coapis.compat import Msg, TextBlock, tool_use_input
             from ..decision.hub_plan_review import review_hint
 
             hint = review_hint(res)
@@ -3927,7 +3930,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         nested objects (e.g. ``subtask``).  Modifies *tool_call* in place."""
         import json as _json
 
-        inp = tool_call.get("input")
+        inp = tool_use_input(tool_call)
         if not isinstance(inp, dict):
             return
         for key in CoApisAgent._PLAN_JSON_KEYS:
@@ -4062,7 +4065,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
 
         # ── Cache check for idempotent tools ──
         _cache = get_cache() if is_idempotent(tool_name) else None
-        _tool_params = tool_call.get("input")
+        _tool_params = tool_use_input(tool_call)
         if _cache is not None:
             _cached = _cache.get(tool_name, _tool_params)
             if _cached is not None:
@@ -4183,7 +4186,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
                 _dur_ms = (_time.monotonic() - _t0) * 1000
                 record_tool_call(
                     tool_name=tool_name,
-                    params=tool_call.get("input"),
+                    params=tool_use_input(tool_call),
                     duration_ms=_dur_ms,
                     success=_success,
                     error=_error_msg,

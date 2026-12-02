@@ -32,7 +32,7 @@ import logging
 import uuid as _uuid
 from typing import TYPE_CHECKING, Any, Literal
 
-from coapis.compat import Msg
+from coapis.compat import Msg, tool_use_input
 
 from ..app.approvals.service import ApprovalActor
 from ..security.tool_guard.models import (
@@ -491,7 +491,7 @@ class ToolGuardMixin:
         # ── ToolCallGuard: programmatic dedup & rate limiting ──
         try:
             tool_name = getattr(tool_call, "name", "") or ""
-            tool_input = getattr(tool_call, "input", {}) or {}
+            tool_input = tool_use_input(tool_call)
             guard = self._get_tool_call_guard()
             dedup_result = guard.check_and_dedup(tool_name, tool_input)
             self._observe_loop_dedup(dedup_result, tool_name)
@@ -584,7 +584,7 @@ class ToolGuardMixin:
         # ── Record tool call result for dedup cache ──
         try:
             tool_name = getattr(tool_call, "name", "") or ""
-            tool_input = getattr(tool_call, "input", {}) or {}
+            tool_input = tool_use_input(tool_call)
             result_text = ""
             if result and isinstance(result, dict):
                 content = result.get("content", [])
@@ -753,7 +753,7 @@ class ToolGuardMixin:
         """
         engine = self._tool_guard_engine
         tool_name = str(tool_call.get("name", ""))
-        tool_input = tool_call.get("input", {})
+        tool_input = tool_use_input(tool_call)
 
         if not tool_name or not engine.enabled:
             return None
@@ -1162,7 +1162,7 @@ class ToolGuardMixin:
 
         # `tool_input` is referenced below (audit logging); it must be derived
         # from `tool_call` here — it is not a parameter of this method.
-        tool_input = tool_call.get("input", {}) or {}
+        tool_input = tool_use_input(tool_call) or {}
 
         lang = self._tool_guard_ui_lang()
 
@@ -1286,7 +1286,7 @@ class ToolGuardMixin:
         from coapis.config.session_context import get_current_chat_id
 
         # Audit logging below references `tool_input`; derive it from tool_call.
-        tool_input = tool_call.get("input", {}) or {}
+        tool_input = tool_use_input(tool_call) or {}
 
         session_id = str(self._request_context.get("session_id") or "")
         user_id = str(self._request_context.get("user_id") or "")
@@ -1691,7 +1691,7 @@ class ToolGuardMixin:
         )
 
         # Audit logging below references `tool_input`; derive it from tool_call.
-        tool_input = tool_call.get("input", {}) or {}
+        tool_input = tool_use_input(tool_call) or {}
 
         lang = self._tool_guard_ui_lang()
 
@@ -1787,7 +1787,7 @@ class ToolGuardMixin:
         )
 
         # Audit logging below references `tool_input`; derive it from tool_call.
-        tool_input = tool_call.get("input", {}) or {}
+        tool_input = tool_use_input(tool_call) or {}
 
         lang = self._tool_guard_ui_lang()
 
