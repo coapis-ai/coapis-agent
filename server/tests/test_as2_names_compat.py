@@ -291,6 +291,91 @@ def test_client_base_and_fastmcp_aliases_resolvable():
         assert hasattr(mserver, "Context")
 
 
+# ------------------------------------------------ MCP 工具输出转换（v1 等价移植）
+
+
+def test_mime_helper_handles_both_namings():
+    """mcp 1.x 用 mimeType，2.x 用 mime_type，两个都得吃。"""
+    import types
+
+    camel = types.SimpleNamespace(mimeType="image/png")
+    snake = types.SimpleNamespace(mime_type="audio/wav")
+    neither = types.SimpleNamespace()
+
+    assert agentscope_names._mime(camel) == "image/png"
+    assert agentscope_names._mime(snake) == "audio/wav"
+    assert agentscope_names._mime(neither) == ""
+
+
+def test_mcp_client_base_gets_convert_method():
+    """合成的 MCPClientBase 必须带 _convert_mcp_content_to_as_blocks。
+
+    回归锁：runtime adapters/agentscope/message.py:169 真调它；缺失时
+    AttributeError 会被 runtime 的 except Exception: pass 静默吞掉，
+    表现为工具输出整块丢失——极难排查，所以必须锁住。
+    """
+    import mcp.types
+
+    class FakeClient:
+        pass
+
+    base = agentscope_names._make_mcp_client_base(FakeClient)
+    assert issubclass(base, FakeClient)
+    assert hasattr(base, "_convert_mcp_content_to_as_blocks")
+
+    out = base._convert_mcp_content_to_as_blocks([
+        mcp.types.TextContent(type="text", text="工具输出文本"),
+        mcp.types.ImageContent(type="image", data="AAAB", mimeType="image/png"),
+    ])
+    assert len(out) == 2, out
+    first = out[0] if isinstance(out[0], dict) else dict(out[0])
+    assert first["type"] == "text"
+    assert first["text"] == "工具输出文本"
+    second = out[1] if isinstance(out[1], dict) else dict(out[1])
+    media = second["source"]["media_type"] if isinstance(second["source"], dict) \
+        else second["source"].media_type
+    assert media == "image/png"
+
+
+def test_mcp_client_base_tolerates_empty_and_unknown():
+    """空输入与未知类型不能抛异常（v1 行为：未知类型只 warning 不追加）。"""
+    import types as pytypes
+
+    class FakeClient2:
+        pass
+
+    base = agentscope_names._make_mcp_client_base(FakeClient2)
+    assert base._convert_mcp_content_to_as_blocks([]) == []
+    assert base._convert_mcp_content_to_as_blocks(None) == []
+    junk = pytypes.SimpleNamespace(type="weird")
+    assert base._convert_mcp_content_to_as_blocks([junk]) == []
+
+
+def test_mcp_client_base_is_cached_per_client_class():
+    class A:
+        pass
+
+    class B:
+        pass
+
+    assert agentscope_names._make_mcp_client_base(A) is agentscope_names._make_mcp_client_base(A)
+    assert agentscope_names._make_mcp_client_base(A) is not agentscope_names._make_mcp_client_base(B)
+    assert agentscope_names._make_mcp_client_base("not-a-class") is None
+
+
+def test_resolve_mcp_client_base_from_module():
+    import types
+
+    class MCPClient:
+        pass
+
+    mod = types.ModuleType("fake.agentscope.mcp")
+    mod.MCPClient = MCPClient
+
+    base = agentscope_names._resolve("MCPClientBase", mod)
+    assert base is not None and issubclass(base, MCPClient)
+
+
 def test_resolve_maps_renamed_symbols():
     """回归锁：present 存在但名字被改时，_resolve 必须给等价物而不是 None。
 
