@@ -44,8 +44,12 @@ if _bootstrap_err is not None:
     )
 try:
     from .compat.toolkit import install_toolkit_compat
+    from .compat.agentscope_names import install_missing_message_names
 
     install_toolkit_compat()
+    # 必须在任何 agentscope_runtime 适配器被导入之前补齐 v2 删掉的名字，
+    # 否则 engine.runner.stream_query 会 ImportError，表现为聊天请求 0 输出。
+    install_missing_message_names()
 except Exception as exc:  # pragma: no cover - init must never die on compat
     logging.getLogger(__name__).warning(
         "coapis: toolkit compatibility install failed: %s",
