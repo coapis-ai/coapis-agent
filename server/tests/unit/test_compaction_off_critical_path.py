@@ -25,7 +25,7 @@ import asyncio
 import time
 
 import pytest
-from agentscope.model._model_response import ChatResponse
+from coapis.compat.agentscope_v2 import ChatResponse
 
 from coapis.agents.context import window_source as ws
 from coapis.agents.context.context_budget import (
@@ -354,7 +354,7 @@ async def test_loop_call_defers_and_only_marks_due(monkeypatch):
     async def _upstream(self):
         calls.append(self)
 
-    from agentscope.agent import ReActAgent
+    from coapis.compat.agent import ReActAgent  # as2: 2.x 无 ReActAgent
 
     monkeypatch.setattr(
         ReActAgent,
@@ -382,7 +382,7 @@ class _AgentStub:
 async def test_background_run_compacts_persists_and_frees_the_slot(
     monkeypatch,
 ):
-    from agentscope.agent import ReActAgent
+    from coapis.compat.agent import ReActAgent  # as2: 2.x 无 ReActAgent
 
     ran = []
     persisted = []
@@ -415,7 +415,7 @@ async def test_background_run_compacts_persists_and_frees_the_slot(
 @pytest.mark.asyncio
 async def test_single_slot_defers_and_keeps_the_flag_for_next_turn(monkeypatch):
     import coapis.agents.react_agent as ra
-    from agentscope.agent import ReActAgent
+    from coapis.compat.agent import ReActAgent  # as2: 2.x 无 ReActAgent
 
     async def _upstream(self):
         return None
@@ -430,7 +430,7 @@ async def test_single_slot_defers_and_keeps_the_flag_for_next_turn(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_one_compaction_per_agent_at_a_time(monkeypatch):
-    from agentscope.agent import ReActAgent
+    from coapis.compat.agent import ReActAgent  # as2: 2.x 无 ReActAgent
 
     async def _upstream(self):
         await asyncio.sleep(0.05)
@@ -446,7 +446,7 @@ async def test_one_compaction_per_agent_at_a_time(monkeypatch):
 @pytest.mark.asyncio
 async def test_timeout_keeps_compaction_due_for_the_next_turn(monkeypatch):
     import coapis.agents.react_agent as ra
-    from agentscope.agent import ReActAgent
+    from coapis.compat.agent import ReActAgent  # as2: 2.x 无 ReActAgent
 
     async def _stall(self):
         await asyncio.sleep(5)

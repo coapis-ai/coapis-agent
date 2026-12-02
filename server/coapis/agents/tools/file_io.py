@@ -21,7 +21,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from coapis.compat import TextBlock
+from coapis.compat import TextBlock, block_field
 from agentscope.tool import ToolResponse
 
 from .registry import register_tool
@@ -614,7 +614,7 @@ async def edit_file(
     )
 
     if write_response.content and len(write_response.content) > 0:
-        write_text = write_response.content[0].get("text", "")
+        write_text = block_field(write_response.content[0], "text", "")
         if write_text.startswith("Error:"):
             return write_response
         _ledger_record(resolved_path, "edit_file")

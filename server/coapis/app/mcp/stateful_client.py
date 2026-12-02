@@ -84,7 +84,12 @@ class _IdentityTaggingWriteStream:
 
     async def send(self, session_message: Any) -> None:
         try:
-            root = session_message.message.root
+            # mcp 1.x: message 是 JSONRPCMessage(RootModel), 载荷挂在 .root;
+            # mcp 2.x: JSONRPCMessage 变成 Union 别名, message 本身就是载荷。
+            # 取不到 .root 时直接用 message —— 否则这里抛 AttributeError 被下面
+            # 的 except 吞掉, 请求身份登记静默失效(共享连接会串号)。
+            message = session_message.message
+            root = getattr(message, "root", message)
             rid = getattr(root, "id", None)
             if isinstance(rid, (int, str)) and not isinstance(rid, bool):
                 self._registry.tag(rid, get_identity_username())

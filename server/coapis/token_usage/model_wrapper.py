@@ -22,7 +22,8 @@ from datetime import date, datetime, timezone
 from typing import Any, AsyncGenerator, Literal, Type
 
 from agentscope.model import ChatModelBase
-from agentscope.model._model_response import ChatResponse
+from coapis.compat.agentscope_v2 import ChatResponse
+from coapis.compat.model_init import v1_base_kwargs_to_v2
 from agentscope.model._model_usage import ChatUsage
 from pydantic import BaseModel
 
@@ -69,10 +70,21 @@ class TokenRecordingModelWrapper(ChatModelBase):
         model: ChatModelBase,
         source: str = "chat",
     ) -> None:
-        super().__init__(
-            model_name=getattr(model, "model_name", "unknown"),
-            stream=getattr(model, "stream", True),
+        model_name = (
+            getattr(model, "model_name", None)
+            or getattr(model, "model", None)
+            or "unknown"
         )
+        super().__init__(
+            **v1_base_kwargs_to_v2(
+                model_name,
+                stream=getattr(model, "stream", True),
+                inner=model,
+            ),
+        )
+        # v1 时代的读法（.model_name / .provider_id）到处都是，2.x 改名叫
+        # model，这里把 v1 属性补齐，避免每处调用点都改。
+        self.model_name = model_name
         self._model = model
         self._provider_id = provider_id
         # 调用来源（0030）：同一条包装器被聊天、决策模型、压缩等多条链路

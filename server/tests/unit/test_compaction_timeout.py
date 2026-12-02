@@ -22,7 +22,7 @@ import logging
 import time
 
 import pytest
-from agentscope.model._model_response import ChatResponse
+from coapis.compat.agentscope_v2 import ChatResponse
 
 from coapis.agents.context.context_budget import (
     CompactionTimeoutError,

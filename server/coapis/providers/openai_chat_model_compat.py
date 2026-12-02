@@ -25,7 +25,8 @@ from types import SimpleNamespace
 from typing import Any, AsyncGenerator, Type
 
 from agentscope.model import OpenAIChatModel
-from agentscope.model._model_response import ChatResponse
+from coapis.compat.agentscope_v2 import ChatResponse
+from coapis.compat.model_init import v1_openai_init_to_v2
 from pydantic import BaseModel
 
 from coapis.local_models.tag_parser import (
@@ -265,7 +266,13 @@ class OpenAIChatModelCompat(OpenAIChatModel):
     and transparent ``extra_content`` (Gemini thought_signature) relay."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        # 调用方（providers / 工厂）仍按 v1 签名传 model_name、api_key、
+        # generate_kwargs、client_kwargs；2.x 的严格签名会直接 TypeError，
+        # 所以在这里统一翻成 (credential, model, parameters)。
+        args, kwargs = v1_openai_init_to_v2(args, kwargs)
         super().__init__(*args, **kwargs)
+        # v1 时代到处读 ``model_name``，2.x 改名 ``model``——两个都留着。
+        self.model_name = getattr(self, "model", None)
         # 进化引擎这类后台链路不走 agentscope 的 ``__call__``，而是直接抓
         # ``model.client.chat.completions.create`` 裸调 SDK——这条路绕过了记账
         # 包装器，实测台账 0 条。在底层 client 上装一次钩子，借用时即被计量；

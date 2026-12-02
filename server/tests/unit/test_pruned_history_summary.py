@@ -22,7 +22,7 @@ import asyncio
 import pytest
 from coapis.compat import MemoryMark as _MemoryMark
 from coapis.compat import Msg
-from agentscope.model._model_response import ChatResponse
+from coapis.compat.agentscope_v2 import ChatResponse
 
 from coapis.agents.context.context_budget import (
     BudgetSnapshot,

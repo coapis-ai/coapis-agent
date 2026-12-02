@@ -47,7 +47,8 @@ from dataclasses import dataclass
 from typing import Any, AsyncGenerator
 
 from agentscope.model import ChatModelBase
-from agentscope.model._model_response import ChatResponse
+from coapis.compat.agentscope_v2 import ChatResponse
+from coapis.compat.model_init import v1_base_kwargs_to_v2
 from agentscope_runtime.engine.schemas.exception import (
     RateLimitExceededException,
 )
@@ -414,7 +415,14 @@ class RetryChatModel(ChatModelBase):
         retry_config: RetryConfig | None = None,
         rate_limit_config: RateLimitConfig | None = None,
     ) -> None:
-        super().__init__(model_name=inner.model_name, stream=inner.stream)
+        super().__init__(
+            **v1_base_kwargs_to_v2(
+                inner.model_name,
+                stream=inner.stream,
+                inner=inner,
+            ),
+        )
+        self.model_name = inner.model_name
         self._inner = inner
         self._retry_config = _normalize_retry_config(retry_config)
         self._rate_limit_config = _normalize_rate_limit_config(

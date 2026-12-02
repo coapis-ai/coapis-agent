@@ -1,11 +1,1 @@
-{
-  "coapis/agents/memory/proactive/proactive_responder.py": [
-    "agentscope.agent.ReActAgent"
-  ],
-  "coapis/agents/memory/proactive/proactive_utils.py": [
-    "agentscope.agent.ReActAgent"
-  ],
-  "coapis/agents/react_agent.py": [
-    "agentscope.plan"
-  ]
-}
+{}

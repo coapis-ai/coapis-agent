@@ -248,6 +248,22 @@ else:  # pragma: no cover - v1 分支
     )
 
 
+# ── ChatResponse: v2 新增必填 is_last, v1 没有 ────────────────────────
+
+
+if V2:
+    from agentscope.model._model_response import ChatResponse as _V2ChatResponse
+
+    class ChatResponse(_V2ChatResponse):  # type: ignore[misc, no-redef]
+        """v1 兼容接面：``is_last`` 缺省为 ``True``。"""
+
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            kwargs.setdefault("is_last", True)
+            super().__init__(*args, **kwargs)
+else:  # pragma: no cover - v1 分支, 升级期在 main 上跑
+    from agentscope.model._model_response import ChatResponse  # noqa: F401
+
+
 # ── 媒体块: v2 合并为 DataBlock ────────────────────────────────────────
 
 
@@ -256,4 +272,10 @@ def v2_media_type(v1_type: str) -> str | None:
     return _MEDIA_TO_V2.get(v1_type)
 
 
-__all__.extend(["v2_media_type", "TextBlock", "ThinkingBlock", "ToolResultBlock"])
+__all__.extend([
+    "v2_media_type",
+    "TextBlock",
+    "ThinkingBlock",
+    "ToolResultBlock",
+    "ChatResponse",
+])

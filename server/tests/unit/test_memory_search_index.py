@@ -168,8 +168,11 @@ def test_llm_rerank_guarded_by_switch(monkeypatch):
 
 
 def test_manager_wires_index_before_full_scan():
-    src = Path(
-        "server/coapis/agents/memory/reme_light_memory_manager.py"
+    # 从测试文件位置定位仓库根: 原来写的是相对 cwd 的 "server/...",
+    # 只有在仓库根跑 pytest 才成立, 换目录跑就假红。
+    src = (
+        Path(__file__).resolve().parents[3]
+        / "server/coapis/agents/memory/reme_light_memory_manager.py"
     ).read_text(encoding="utf-8")
     assert "MemorySearchIndex(self.working_dir)" in src
     assert "_index.ensure(files)" in src

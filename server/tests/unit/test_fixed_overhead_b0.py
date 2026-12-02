@@ -189,7 +189,12 @@ class TestFixedOverheadGuard:
         agent._register_plan_tools(agent.plan_notebook.list_tools())
         report = measure_fixed_overhead(agent, 10_000)
         assert report.sys_prompt_chars == 2000
-        assert report.tools_schema_chars > 1000
+        # 反证：schema 必须真被计量。写死 1000 字节会随工具裁剪失真
+        # （计划工具现在是 2 个核心 + 建计划后惰性 6 个），改成按工具数
+        # 推导下限：每个工具至少 150 字节的参数骨架。
+        schemas = agent.toolkit.get_json_schemas()
+        assert schemas, "计划工具应出现在 schema 里"
+        assert report.tools_schema_chars >= len(schemas) * 150
 
     def test_sheds_groups_first(self):
         agent = _fake_agent(sys_prompt_chars=1000)

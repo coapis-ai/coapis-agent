@@ -37,6 +37,7 @@ from coapis.providers.provider_model_availability import (  # noqa: E402
     record_model_result_safe,
     reset_availability_store,
 )
+from coapis.compat.model_init import v1_base_kwargs_to_v2  # noqa: E402
 from coapis.token_usage import turn_usage as tu  # noqa: E402
 
 
@@ -231,14 +232,14 @@ def test_wrapper_injects_stream_options_only_when_streaming():
 
     class StreamModel(ChatModelBase):
         def __init__(self):
-            super().__init__(model_name="m-stream", stream=True)
+            super().__init__(**v1_base_kwargs_to_v2("m-stream", stream=True))
 
         async def __call__(self, **kwargs):
             raise AssertionError("不该被调用")
 
     class BlockModel(ChatModelBase):
         def __init__(self):
-            super().__init__(model_name="m-block", stream=False)
+            super().__init__(**v1_base_kwargs_to_v2("m-block", stream=False))
 
         async def __call__(self, **kwargs):
             raise AssertionError("不该被调用")

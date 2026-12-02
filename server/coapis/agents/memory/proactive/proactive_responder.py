@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Optional, List, Dict
 
 import aiohttp
-from agentscope.agent import ReActAgent
+from coapis.compat.agent import ReActAgent  # as2: 2.x 无 ReActAgent
 from coapis.compat import Msg
 from agentscope.tool import Toolkit
 

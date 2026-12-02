@@ -2,7 +2,11 @@
 """内迁自 agentscope 1.x `_utils._common` 的两个小工具（plan 内迁需要）。
 """
 import asyncio
+import functools
+import inspect
+import os
 import time
+import types
 import uuid
 from datetime import datetime
 from typing import Any, Callable

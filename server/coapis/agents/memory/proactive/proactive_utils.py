@@ -22,8 +22,8 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, List, Optional, Any
 
-from agentscope.agent import ReActAgent
-from coapis.compat import Msg
+from coapis.compat.agent import ReActAgent  # as2: 2.x 无 ReActAgent
+from coapis.compat import Msg, block_field
 
 if TYPE_CHECKING:
     from ....app.workspace import Workspace
@@ -265,7 +265,7 @@ async def _analyze_screen_activity(
 
         content = screenshot_result.content
         if isinstance(content, list) and len(content) > 0:
-            result_text = content[0].get("text", "")
+            result_text = block_field(content[0], "text", "")
         else:
             result_text = str(content)
 

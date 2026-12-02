@@ -25,7 +25,7 @@ from typing import Any, AsyncGenerator, Literal, Type
 
 from agentscope.formatter import FormatterBase
 from agentscope.model import ChatModelBase
-from agentscope.model._model_response import ChatResponse
+from coapis.compat.agentscope_v2 import ChatResponse
 from pydantic import BaseModel
 
 from ..config.config import AgentsLLMRoutingConfig

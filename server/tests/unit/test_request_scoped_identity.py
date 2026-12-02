@@ -50,9 +50,20 @@ def oa_system(monkeypatch):
     monkeypatch.setattr(ei, "outbound_headers", _fake_outbound)
 
 
+def _wrap_jsonrpc(payload):
+    """把 JSON-RPC 载荷包成 SessionMessage 认的那层。
+
+    mcp 1.x: ``JSONRPCMessage`` 是 RootModel, 必须 ``JSONRPCMessage(x)`` 包一层。
+    mcp 2.x: 它变成 ``Request | Notification | Response | Error`` 的 Union 别名,
+    调用它会抛 ``TypeError: 'types.UnionType' object is not callable``; 此时直接
+    把成员交给 pydantic 判别即可。
+    """
+    return JSONRPCMessage(payload) if callable(JSONRPCMessage) else payload
+
+
 def _mk_session_message(request_id):
     return SessionMessage(
-        message=JSONRPCMessage(
+        message=_wrap_jsonrpc(
             JSONRPCRequest(
                 jsonrpc="2.0",
                 id=request_id,
@@ -212,7 +223,7 @@ class TestTaggingStream:
             reg = ei.RequestIdentityRegistry()
             proxy = _IdentityTaggingWriteStream(inner, reg, "oa")
             msg = SessionMessage(
-                message=JSONRPCMessage(
+                message=_wrap_jsonrpc(
                     json.loads('{"jsonrpc":"2.0","method":"x"}'),
                 ),
             )

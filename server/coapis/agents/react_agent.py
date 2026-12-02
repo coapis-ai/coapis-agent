@@ -623,7 +623,7 @@ def _tolerate_missing_subtask_fields(fn: Any) -> Any:
     太长会被前端截断）。与 :func:`_tolerate_plan_arg_aliases` 同属参数容错，
     故也只在装饰阶段做一次。
     """
-    from agentscope.plan import SubTask
+    from coapis.compat.plan import SubTask  # as2: 2.x 无 agentscope.plan
 
     name_attr = getattr(fn, "__name__", "") or ""
     if name_attr not in ("create_plan", "revise_current_plan"):
@@ -5398,7 +5398,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         try:
             from datetime import datetime
 
-            from agentscope.plan import SubTask
+            from coapis.compat.plan import SubTask  # as2: 2.x 无 agentscope.plan
 
             from ..plan.compose import (
                 compose_plan_steps,
@@ -5486,7 +5486,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
 
         from datetime import datetime as _dt
 
-        from agentscope.plan import SubTask
+        from coapis.compat.plan import SubTask  # as2: 2.x 无 agentscope.plan
 
         from .plan_gate import tool_action_cn
 

@@ -191,7 +191,11 @@ class _InMemoryMemoryCompat:
                     raise ValueError(f"无法解析记忆条目: {type(item).__name__}")
                 continue
             try:
-                loaded.append((Msg.model_validate(msg_dict), list(marks or [])))
+                # 必须走宽松构造, 不能用 model_validate: 2.x 在 Msg 上挂了
+                # validate_role_content, 要求 user 角色的 content 是带 type 的
+                # 块列表; 而 state_dict() 落的是 v1 的裸字符串形态。用严格校验
+                # 会把**我们自己写的**旧格式条目静默丢弃 —— 进程重启即丢历史会话。
+                loaded.append((Msg(**msg_dict), list(marks or [])))
             except Exception:
                 if strict:
                     raise

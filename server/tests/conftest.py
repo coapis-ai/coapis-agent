@@ -15,6 +15,12 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+# 运行时 import coapis 会装载 agentscope 兼容层(把 v1 的 Toolkit/Msg/plan 等接面
+# 补回来)。测试里大量用例直接用这些 v1 接面, 所以测试环境必须和运行时一样装载
+# 一次; 否则单独跑某个测试文件会假红 —— 全量跑时又常被"别的用例先 import 了
+# coapis"这种偶然顺序掩盖。
+import coapis  # noqa: E402,F401
+
 import pytest
 
 

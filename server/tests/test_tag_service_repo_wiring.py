@@ -54,9 +54,39 @@ BASE_ROWS = [
 def _isolate(tmp_path, monkeypatch):
     """隔离：cwd 进临时目录 + 工厂保持未初始化（不碰任何共享库）。"""
     monkeypatch.chdir(tmp_path)
+    # WORKING_DIR 不看 cwd, 只看环境变量。不钉住它的话, 在装了企业版
+    # foundation.db 的环境(如升级靶场容器)里, 工厂会解析出共享库
+    # /root/.coapis/system/coapis.db —— 用例之间共用同一个库, 上一个用例写的
+    # 标签会漏进下一个用例, 断言必然飘。
+    monkeypatch.setenv("COAPIS_WORKING_DIR", str(tmp_path))
     RepositoryFactory.reset()
     yield
     RepositoryFactory.reset()
+
+
+def _pin_engine(tmp_path):
+    """把全局 SQLite engine 钉到 tmp_path，并建好表。
+
+    ``SqliteTagRepository`` 用的是 ``coapis.foundation.db.engine`` 的全局
+    单例（构造函数里的 ``db_path`` 被忽略），而该单例在 ``coapis.constant``
+    导入时就按 ``HOME/.coapis`` 定死了 —— ``_isolate`` 里设的
+    ``COAPIS_WORKING_DIR`` 对它无效，必须显式 ``init_engine``。
+    """
+    from coapis.foundation.db.base import Base
+    from coapis.foundation.db.engine import get_engine, init_engine
+
+    db_path = tmp_path / "system" / "coapis_test.db"
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    init_engine("sqlite:///%s" % db_path)
+    Base.metadata.create_all(get_engine())
+    return db_path
+
+
+def _unpin_engine() -> None:
+    """把全局 engine 还回去，别把临时库地址留给后面的用例。"""
+    from coapis.foundation.db.engine import reset_engine
+
+    reset_engine()
 
 
 def _json_service(tmp_path, rows=None):
@@ -84,27 +114,35 @@ def _add_json_tag(tmp_path, row: dict) -> None:
 class TestCommunityRepositoryFlow:
     """社区版：工厂就绪 → 读写落在 coapis_tag 表，绝不碰 tags.json。
 
-    注：`RepositoryFactory.initialize(edition="community")` 依赖
-    `coapis.foundation.db_engine`，该模块只在 dev 容器的合并命名空间里存在；
-    宿主 .venv-test 下本类整体跳过（与 TestCommunityFlow 同一边界），
-    dev 容器 E2E 里真跑。
+    注：本类会真起 SQLite 库，所以必须把 `coapis.foundation.db.engine`
+    的全局单例钉进 `tmp_path`（见 `_pin_engine`）。以前只传
+    `TagService(data_dir=...)`，仓储拿的却是全局 engine，用例直接写在宿主机
+    `~/.coapis/system/coapis.db` 上：基线标签靠别的用例残留，删掉的标签永远
+    还在，换台机器（agentscope 2.x 靶场容器）整类全红。
     """
 
     @pytest.fixture()
     def community(self, tmp_path):
         try:
+            _pin_engine(tmp_path)
             RepositoryFactory.reset()
             RepositoryFactory.initialize(edition="community")
         except (ImportError, ModuleNotFoundError) as exc:
+            _unpin_engine()
             pytest.skip(f"RepositoryFactory 社区版初始化在本环境不可用: {exc}")
         repo = RepositoryFactory.get_tag_repository()
         if not isinstance(repo, SqliteTagRepository):
+            _unpin_engine()
             pytest.skip("coapis.foundation.tag_repository_sqlite 在合并命名空间中不可导入")
-        return SimpleNamespace(
+        # 基线数据自己种：空库里没有 BASE_ROWS，"真读真写"无从谈起
+        repo.seed_many(BASE_ROWS)
+        yield SimpleNamespace(
             service=TagService(data_dir=tmp_path / "coapis"),
             repo=repo,
             data_dir=tmp_path / "coapis",
         )
+        RepositoryFactory.reset()
+        _unpin_engine()
 
     def test_service_uses_sqlite_repository_not_enterprise(self, community):
         assert community.service._enterprise_repo is None

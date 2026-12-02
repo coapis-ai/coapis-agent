@@ -42,6 +42,16 @@ if _bootstrap_err is not None:
         "coapis: failed to load persisted envs on init: %s",
         _bootstrap_err,
     )
+try:
+    from .compat.toolkit import install_toolkit_compat
+
+    install_toolkit_compat()
+except Exception as exc:  # pragma: no cover - init must never die on compat
+    logging.getLogger(__name__).warning(
+        "coapis: toolkit compatibility install failed: %s",
+        exc,
+    )
+
 logging.getLogger(__name__).debug(
     "%.3fs package init",
     time.perf_counter() - _t0,
