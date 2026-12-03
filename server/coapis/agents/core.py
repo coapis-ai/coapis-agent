@@ -26,7 +26,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Any
 
-import httpx
+import httpx2 as httpx
 from openai import AsyncOpenAI
 
 logger = logging.getLogger(__name__)

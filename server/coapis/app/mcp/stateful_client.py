@@ -38,7 +38,7 @@ from contextlib import AsyncExitStack
 from datetime import timedelta
 from typing import Any, Literal
 
-import httpx
+import httpx2 as httpx
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters
 from mcp.client.sse import sse_client

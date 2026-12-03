@@ -52,6 +52,8 @@ except ImportError:  # pragma: no cover - compatibility fallback
 from .utils.message_request_normalizer import (
     normalize_messages_for_model_request,
 )
+from ..compat.native_blocks import native_messages
+from ..compat.agentscope_v2 import V2
 from ..exceptions import ProviderError, ModelFormatterError
 from ..providers import ProviderManager
 from ..providers.retry_chat_model import (
@@ -107,6 +109,76 @@ def _supports_multimodal_for_current_model() -> bool:
             exc_info=True,
         )
         return True
+
+
+def _v2_convert_tool_result(output) -> tuple[str, list]:
+    """agentscope 2.x 下自行归一 tool_result，不调上游同名方法。
+
+    上游 1.x 版接受 ``list[dict]`` 且能吐 file 块；2.x 换成了实例方法、
+    且只认 ``TextBlock|DataBlock``。两处不兼容叠加后，只要工具结果带
+    文件或媒体就整链报错。这里自实现，规则：**文本与媒体都不丢**，
+    未知块退化为可见文本。
+    """
+    from ..compat.native_blocks import to_native_block
+
+    if isinstance(output, str):
+        return output, []
+    if output is None:
+        return "", []
+
+    texts: list[str] = []
+    blocks: list = []
+    for one in output:
+        raw = one.model_dump() if hasattr(one, "model_dump") else one
+        if not isinstance(raw, dict):
+            texts.append(str(raw))
+            continue
+        btype = raw.get("type")
+        if btype == "text":
+            texts.append(raw.get("text", "") or "")
+        elif btype in ("image", "audio", "video", "file", "data"):
+            native = to_native_block(raw)
+            if native is not None:
+                blocks.append(native)
+        else:
+            texts.append(str(raw))
+
+    text = "\n".join(t for t in texts if t)
+    if not text and not blocks:
+        text = "<system-info>Empty tool result</system-info>"
+    return text, blocks
+
+
+def _coerce_msgs_for_v2(msgs):
+    """把 1.x 风格的 dict 消息补成 Msg。
+
+    agentscope 2.x 的 formatter 入口用 ``assert_list_of_msgs`` 强校验
+    ``list[Msg]``；我方历史调用方（含 v1 内核）常传 ``list[dict]``。
+    已在 formatter 入口兜住，避免整条链路因类型习惯不同而断。
+    """
+    from ..compat.msg import Msg as _CompatMsg
+
+    if not msgs:
+        return msgs
+    out = []
+    for one in msgs:
+        if isinstance(one, dict):
+            role = one.get("role") or "user"
+            content = one.get("content")
+            if content is None:
+                content = []
+            elif isinstance(content, str):
+                content = [{"type": "text", "text": content}]
+            out.append(
+                _CompatMsg(
+                    name=one.get("name") or role,
+                    role=role,
+                    content=content,
+                ),
+            )
+        else:
+            out.append(one)
+    return out
 
 
 def _normalize_messages_for_formatter(
@@ -736,6 +808,34 @@ def _create_file_block_support_formatter(
         """Formatter with file block support for tool results."""
 
         # pylint: disable=too-many-branches
+        if V2:
+
+            async def format(self, msgs):  # noqa: N802 - agentscope 2.x 钩子
+                """agentscope 2.x 只调 ``format``，覆写 ``_format`` 不生效。
+
+                真流量实证（2026-12-02）：漏覆写时走的是上游原生实现，
+                它按 ``isinstance`` 认原生块，把我方的 compat 块整条丢弃
+                （日志 "Unsupported block type <class 'CompatBlock'> ...
+                skipped"），请求体退化成空内容 → 网关 400
+                "Role must be in [user, assistant, system, ...]"。
+                这里先做我方归一化，再把块换成原生块交给上游。
+                """
+                msgs = _coerce_msgs_for_v2(msgs)
+                normalized, is_anthropic, _is_gemini = (
+                    _normalize_messages_for_formatter(
+                        msgs,
+                        base_formatter_class,
+                        self,
+                    )
+                )
+                if is_anthropic:
+                    return _format_anthropic_messages(normalized)
+                # 归一化可能把消息重新组装成 dict 形态，这里再强制
+                # msg 化 + 块原生化，确保交给上游的全是原生块。
+                return await super().format(
+                    native_messages(_coerce_msgs_for_v2(normalized)),
+                )
+
         async def _format(self, msgs):
             """Override to sanitize tool messages, handle thinking blocks,
             and relay ``extra_content`` (Gemini thought_signature).
@@ -889,6 +989,10 @@ def _create_file_block_support_formatter(
             """
             if isinstance(output, str):
                 return output, []
+
+            if V2:
+                # 2.x 里父类实现是实例方法，按类调用必崩；走本地实现
+                return _v2_convert_tool_result(output)
 
             # Try parent class method first
             try:

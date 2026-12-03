@@ -48,6 +48,7 @@ from coapis.compat.agent import ReActAgent  # B2: v1 取上游真品, v2 取内�
 from coapis.compat import MemoryMark as _MemoryMark
 from coapis.compat import InMemoryMemory
 from coapis.compat import Msg
+from coapis.compat import is_msg
 from agentscope.tool import Toolkit
 from anyio import ClosedResourceError
 from pydantic import BaseModel
@@ -5824,7 +5825,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
 
         # DEBUG: log msg content after media processing
         _debug_last = msg[-1] if isinstance(msg, list) else msg
-        if isinstance(_debug_last, Msg):
+        if is_msg(_debug_last):
             logger.info(
                 "[DEBUG] CoApisAgent.reply after media processing: "
                 "role=%s, content=%s, text=%s",
@@ -5836,7 +5837,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         # Check if message is a system command
         last_msg = msg[-1] if isinstance(msg, list) else msg
         query = (
-            last_msg.get_text_content() if isinstance(last_msg, Msg) else None
+            last_msg.get_text_content() if is_msg(last_msg) else None
         )
 
         if self.command_handler.is_command(query):
@@ -5948,7 +5949,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
 
         # DEBUG: log msg and memory before super().reply
         _debug_last = msg[-1] if isinstance(msg, list) else msg
-        if isinstance(_debug_last, Msg):
+        if is_msg(_debug_last):
             logger.info(
                 "[DEBUG] CoApisAgent.reply before super().reply: "
                 "query=%r, last_msg.role=%s, last_msg.content=%s",
@@ -6037,7 +6038,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
                     # Replace last user message with enhanced version
                     if isinstance(msg, list) and msg:
                         enhanced_msg = list(msg[:-1]) + [hint_msg]
-                    elif isinstance(msg, Msg):
+                    elif is_msg(msg):
                         enhanced_msg = [hint_msg]
                     else:
                         enhanced_msg = [hint_msg]

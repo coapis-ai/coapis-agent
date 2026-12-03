@@ -26,7 +26,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Set
 
-from coapis.compat import Msg, TextBlock
+from coapis.compat import Msg, TextBlock, prepare_model_inputs
+from coapis.compat import is_msg
 
 from .agent_context import AgentContext
 from .base_context_manager import BaseContextManager, context_registry
@@ -625,18 +626,21 @@ class LightContextManager(BaseContextManager):
 
         model, formatter = create_model_and_formatter(self.agent_id)
 
-        prompt = await formatter.format(
-            [
-                Msg(
-                    "system",
-                    "You compress conversation history. Produce only the "
-                    "structured summary the user message asks for; never "
-                    "continue the dialogue.",
-                    "system",
-                ),
-                *history,
-                Msg("user", compression_prompt, "user"),
-            ],
+        _compress_msgs = [
+            Msg(
+                "system",
+                "You compress conversation history. Produce only the "
+                "structured summary the user message asks for; never "
+                "continue the dialogue.",
+                "system",
+            ),
+            *history,
+            Msg("user", compression_prompt, "user"),
+        ]
+        # prompt 仍用于 token 计数；喂模型的入参按版本要求单独取。
+        prompt, model_input = await prepare_model_inputs(
+            formatter,
+            _compress_msgs,
         )
 
         token_counter = compression_config.agent_token_counter
@@ -644,7 +648,7 @@ class LightContextManager(BaseContextManager):
 
         try:
             res = await model(
-                prompt,
+                model_input,
                 structured_model=compression_config.summary_schema,
             )
             last_chunk = res
@@ -725,7 +729,7 @@ class LightContextManager(BaseContextManager):
 
         last_msg = msg[-1] if isinstance(msg, list) else msg
         query = (
-            last_msg.get_text_content() if isinstance(last_msg, Msg) else None
+            last_msg.get_text_content() if is_msg(last_msg) else None
         )
 
         # Commands are handled before the ReAct loop — skip memory search.

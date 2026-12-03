@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Optional
 
 from coapis.compat import Msg
+from coapis.compat import is_msg
 
 from ...config import load_config
 from .file_handling import download_file_from_base64, download_file_from_url
@@ -724,11 +725,11 @@ async def process_file_and_media_blocks_in_message(msg) -> None:
         msg: The message object (Msg or list[Msg]) to process.
     """
     messages = (
-        [msg] if isinstance(msg, Msg) else msg if isinstance(msg, list) else []
+        [msg] if is_msg(msg) else msg if isinstance(msg, list) else []
     )
 
     for message in messages:
-        if not isinstance(message, Msg):
+        if not is_msg(message):
             continue
 
         if not isinstance(message.content, list):

@@ -251,7 +251,7 @@ async def _judge_probe_chat(
     extra: dict | None = None,
 ) -> str:
     """探针共用的一次聊天调用（与决策网关同一形状：直连 OpenAI 兼容端点）。"""
-    import httpx
+    import httpx2 as httpx
 
     from ..decision.resolver import is_local_base_url
 

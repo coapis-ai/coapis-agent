@@ -29,6 +29,8 @@ from typing import TYPE_CHECKING, Any, AsyncGenerator, Coroutine
 
 import frontmatter as fm
 from coapis.compat import Msg, TextBlock
+from coapis.compat import is_msg
+from coapis.compat.runtime_blocks import to_runtime_blocks
 from agentscope_runtime.engine.runner import Runner
 from agentscope_runtime.engine.schemas.agent_schemas import AgentRequest
 from coapis.compat.runtime_exceptions import (
@@ -1718,7 +1720,7 @@ class AgentRunner(Runner):
         if query and _is_command(query):
             logger.info("Command path: %s", query.strip()[:50])
             async for msg, last in run_command_path(request, msgs, self):
-                yield msg, last
+                yield to_runtime_blocks(msg), last
             return
 
         logger.debug(
@@ -2275,8 +2277,8 @@ class AgentRunner(Runner):
                 rewrite_fn=self._rewrite_last_message_text,
                 session_id=session_id,
             )
-            if isinstance(mission_result, Msg):
-                yield mission_result, True
+            if is_msg(mission_result):
+                yield to_runtime_blocks(mission_result), True
                 return
             if isinstance(mission_result, dict):
                 mission_info = mission_result
@@ -2761,7 +2763,7 @@ class AgentRunner(Runner):
                     agent.toolkit.skills,
                 )
                 if skill_response is not None:
-                    yield skill_response, True
+                    yield to_runtime_blocks(skill_response), True
                     return
 
             # Ensure session file has a valid plan_notebook dict
@@ -3180,7 +3182,7 @@ class AgentRunner(Runner):
                         agent_id=self.agent_id,
                     ):
                         _evolution_collect_text(msg, _evolution_full_response)
-                        yield msg, last
+                        yield to_runtime_blocks(msg), last
                 else:
                     async for msg, last in run_mission_phase2(
                         agent=agent,
@@ -3190,7 +3192,7 @@ class AgentRunner(Runner):
                         agent_id=self.agent_id,
                     ):
                         _evolution_collect_text(msg, _evolution_full_response)
-                        yield msg, last
+                        yield to_runtime_blocks(msg), last
             else:
                 # DEBUG: log messages passed to agent
                 _dbg_schema_names = []
@@ -3226,7 +3228,7 @@ class AgentRunner(Runner):
                     coroutine_task=agent(msgs),
                 ):
                     _evolution_collect_text(msg, _evolution_full_response)
-                    yield msg, last
+                    yield to_runtime_blocks(msg), last
 
             # --- Bootstrap: Append guidance after streaming ends ---
             # If bootstrap is pending, read current attempt count from state
@@ -3295,7 +3297,7 @@ class AgentRunner(Runner):
                         content=[TextBlock(type="text", text=bootstrap_text)],
                         role="assistant",
                     )
-                    yield bootstrap_msg, True
+                    yield to_runtime_blocks(bootstrap_msg), True
                     # Increment counter for next time
                     state["attempts"] = next_attempt
                     state_file.write_text(

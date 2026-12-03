@@ -24,6 +24,7 @@ from urllib.parse import unquote, urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from coapis.compat import Msg
+from coapis.compat import is_msg
 from agentscope_runtime.engine.schemas.agent_schemas import (
     Message,
     TextContent,
@@ -393,7 +394,7 @@ def agentscope_msg_to_message(
     Returns:
         List[Message]: One or more constructed runtime Message objects.
     """
-    if isinstance(messages, Msg):
+    if is_msg(messages):
         msgs = [messages]
     elif isinstance(messages, list):
         msgs = messages

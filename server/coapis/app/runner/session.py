@@ -190,6 +190,90 @@ def _normalize_content_block(block: dict) -> dict:
     return block
 
 
+# ``str(Msg)`` / ``str(block)`` leaked into a text field looks like this:
+#   name='user' content=[TextBlock(type='text', text='...')] role='user' ...
+# It only happens when a 1.x-era ``str(content)`` fallback meets a 2.x pydantic
+# block, so the signature is narrow on purpose: real transcripts do not carry
+# ``name='...' content=[``.
+_OBJECT_REPR_RE = re.compile(r"""name=['\"][^'\"]*['\"]\s+content=\[""")
+_TEXT_IN_REPR_RE = re.compile(r"""text=['\"]((?:[^'\"\\]|\\.)*)['\"]""")
+
+
+def _unwrap_repr_text(text: str) -> str | None:
+    """Recover plain text from an object repr stored as message text.
+
+    agentscope 2.x blocks are pydantic models, so a leftover
+    ``str(content)`` fallback renders the object repr instead of the payload.
+    Those reprs end up as the transcript the UI prints and the model reads,
+    which teaches the model that earlier turns were "a serialized object".
+    Returns ``None`` when *text* is not a repr, so callers keep it untouched.
+    """
+    if not isinstance(text, str) or not _OBJECT_REPR_RE.search(text):
+        return None
+    parts = [
+        raw.replace("\\'", "'").replace('\\"', '"').strip()
+        for raw in _TEXT_IN_REPR_RE.findall(text)
+    ]
+    parts = [part for part in parts if part]
+    return "\n".join(parts) if parts else None
+
+
+def _heal_message_dict(node: dict) -> None:
+    """Heal one message dict (``role`` + ``content``) in place."""
+    body = node.get("content")
+    if isinstance(body, str):
+        healed = _unwrap_repr_text(body)
+        if healed is not None:
+            # 2.x wants a block list, so promote the recovered text the same
+            # way ``_ensure_content_block_types`` does.
+            node["content"] = [{"type": "text", "text": healed}]
+            logger.warning(
+                "session: healed object-repr content on a %s message",
+                node.get("role"),
+            )
+    elif isinstance(body, list):
+        for block in body:
+            if not isinstance(block, dict):
+                continue
+            for key in ("text", "thinking"):
+                healed = _unwrap_repr_text(block.get(key, ""))
+                if healed is not None:
+                    block[key] = healed
+                    logger.warning(
+                        "session: healed object-repr %s on a %s message",
+                        key,
+                        node.get("role"),
+                    )
+
+
+def _sanitize_repr_content(state_dict: dict) -> dict:
+    """Heal object-repr message content on both the save and the load path.
+
+    Message dicts are found by shape rather than by path, because the nesting
+    depends on which module was handed to ``save_session_state`` --
+    ``{"memory": {...}}`` for a bare memory module, ``{"agent": {"memory":
+    {...}}}`` for an agent.  Healing is idempotent, so running it on both
+    sides lets an already-polluted record recover on its next read.
+    """
+    seen: set[int] = set()
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            if id(node) in seen:
+                return
+            seen.add(id(node))
+            if "content" in node and "role" in node:
+                _heal_message_dict(node)
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(state_dict)
+    return state_dict
+
+
 def _ensure_content_block_types(state_dict: dict) -> dict:
     """Ensure all content blocks in memory have a 'type' field.
 
@@ -342,6 +426,7 @@ class SafeJSONSession(SessionBase):
             for name, state_module in state_modules_mapping.items()
         }
         # Ensure content blocks always have 'type' for proper history rendering
+        _sanitize_repr_content(state_dicts)
         _ensure_content_block_types(state_dicts)
         session_save_path = self._get_save_path(session_id, user_id=user_id)
         # ⚠ 并发安全：tmp 路径必须唯一。旧写法固定用 `save_path + ".tmp"`，
@@ -430,7 +515,7 @@ class SafeJSONSession(SessionBase):
             for name, state_module in state_modules_mapping.items():
                 if name in states:
                     # Patch old records missing 'type' in content blocks
-                    _ensure_content_block_types(states)
+                    _ensure_content_block_types(_sanitize_repr_content(states))
                     missing = _load_state_tolerant(state_module, states[name])
                     if missing:
                         logger.info(
@@ -543,7 +628,7 @@ class SafeJSONSession(SessionBase):
         cur[path[-1]] = value
 
         # Ensure content blocks always have 'type' for proper history rendering
-        _ensure_content_block_types(states)
+        _ensure_content_block_types(_sanitize_repr_content(states))
 
         tmp_path = _unique_tmp_path(session_save_path)
         try:
@@ -611,7 +696,7 @@ class SafeJSONSession(SessionBase):
                 states = _safe_json_loads(content, session_save_path)
 
             # Patch old records missing 'type' in content blocks
-            _ensure_content_block_types(states)
+            _ensure_content_block_types(_sanitize_repr_content(states))
 
             logger.info(
                 "Get session state dict from %s successfully.",

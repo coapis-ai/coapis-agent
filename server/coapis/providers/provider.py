@@ -527,7 +527,7 @@ class Provider(ProviderInfo, ABC):
         default of 2, the worst case was 3 SDK attempts nested in 3 of our
         own -- nine requests per step, each allowed 600 s.
         """
-        import httpx
+        import httpx2 as httpx
 
         from coapis.constant import LLM_REQUEST_TIMEOUT_SECONDS
 

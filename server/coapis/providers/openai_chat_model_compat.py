@@ -26,6 +26,7 @@ from typing import Any, AsyncGenerator, Type
 
 from agentscope.model import OpenAIChatModel
 from coapis.compat.agentscope_v2 import ChatResponse
+from coapis.compat.native_blocks import native_messages
 from coapis.compat.model_init import v1_openai_init_to_v2
 from pydantic import BaseModel
 
@@ -33,6 +34,38 @@ from coapis.local_models.tag_parser import (
     parse_tool_calls_from_text,
     text_contains_tool_call_tag,
 )
+
+
+def _bget(block: Any, key: str, default: Any = None) -> Any:
+    """读消息块字段：1.x 是 dict，2.0.12 是 pydantic 模型，两种都吃。
+
+    实测（2026-12-02）：2.0.12 的 ``_parse_stream_response`` 产出的
+    ``parsed.content`` 元素是 ``ThinkingBlock``/``TextBlock`` 等 pydantic
+    实例，没有 ``.get``，直接 ``_bget(block, "type")`` 会 AttributeError。
+    """
+    if isinstance(block, dict):
+        return block.get(key, default)
+    return getattr(block, key, default)
+
+
+def _bset(block: Any, key: str, value: Any) -> None:
+    """写消息块字段（pydantic 实例允许 setattr，实测）。"""
+    if isinstance(block, dict):
+        block[key] = value
+    else:
+        setattr(block, key, value)
+
+
+def _bpop(block: Any, key: str, default: Any = None) -> Any:
+    """删并返回消息块字段。"""
+    if isinstance(block, dict):
+        return block.pop(key, default)
+    value = getattr(block, key, default)
+    try:
+        delattr(block, key)
+    except Exception:
+        pass
+    return value
 
 
 def _clone_with_overrides(obj: Any, **overrides: Any) -> Any:
@@ -285,13 +318,88 @@ class OpenAIChatModelCompat(OpenAIChatModel):
                 self.client = with_usage_metering(client, _compat_meter_meta)
         except Exception:  # noqa: BLE001 - 装钩子失败宁可退回原 client
             pass
+        # 2.x 里载荷由模型自己调 ``self.formatter`` 产出，装配点如果还是
+        # agentscope 的裸 formatter，系统消息治理（把散落在中段的 system
+        # 轮并进开头那条）就一次都不会触发：实测网关收到
+        # [system, assistant, system, user]，服务端 Jinja 模板直接报
+        # "System message must be at the beginning" 整条请求被打回。
+        # 这里统一换成工厂那份带治理的 formatter，两代运行时共用同一出口规则。
+        try:
+            from ..agents.model_factory import (
+                _create_file_block_support_formatter,
+            )
+
+            formatter = getattr(self, "formatter", None)
+            if formatter is not None and not hasattr(
+                type(formatter), "_coapis_native",
+            ):
+                self.formatter = _create_file_block_support_formatter(
+                    type(formatter),
+                )()
+        except Exception:  # noqa: BLE001 - 装不上就保持原样，行为退回升级前
+            pass
+
+    async def __call__(
+        self,
+        messages,
+        tools=None,
+        tool_choice=None,
+        **kwargs,
+    ):
+        """兼容 1.x 的 ``structured_model=`` 写法，内部改走 2.x 原生接口。
+
+        agentscope 2.0.12 的 ``ChatModelBase.__call__`` 签名是
+        ``(messages, tools, tool_choice, **kwargs)``，**没有**
+        ``structured_model``；多出来的 kwarg 会被当作"透传给底层 API"
+        一路塞进 OpenAI SDK，报 ``unexpected keyword argument``。
+        结构化输出在新版本里是独立方法 ``generate_structured_output``，
+        所以这里在入口处拦截并转接，调用方无需感知版本差异。
+        """
+        structured_model = kwargs.pop("structured_model", None)
+        # 2.x formatter 用 isinstance 认块，compat 的 dict 块会被整条丢弃
+        # （表现为发给网关的 messages 为空）。出口统一转原生块。
+        messages = native_messages(messages)
+        if structured_model is not None:
+            from ..compat.structured_output import call_structured
+
+            return await call_structured(
+                self,
+                messages,
+                structured_model,
+                **kwargs,
+            )
+
+        return await super().__call__(
+            messages,
+            tools=tools,
+            tool_choice=tool_choice,
+            **kwargs,
+        )
+
+    async def generate_structured_output(
+        self,
+        messages,
+        structured_model,
+        **kwargs,
+    ):
+        """同 ``__call__``：出口把 dict 块转成 2.x 原生块。"""
+        return await super().generate_structured_output(
+            native_messages(messages),
+            structured_model,
+            **kwargs,
+        )
 
     # pylint: disable=too-many-branches
-    async def _parse_openai_stream_response(
+    # agentscope 2.0.12 的流式钩子叫 ``_parse_stream_response``；1.x 的
+    # ``_parse_openai_stream_response`` 在新版里**已不存在**，覆写旧名等于
+    # 死代码（工具调用畸形分片清洗、thinking/text 标签派生工具调用等
+    # 健壮性逻辑会整体失效）。这里迁到新版钩子名。
+    # 新版签名也没有 ``structured_model`` —— 结构化输出改走
+    # ``generate_structured_output``，见本类 ``__call__``。
+    async def _parse_stream_response(
         self,
         start_datetime: datetime,
         response: Any,
-        structured_model: Type[BaseModel] | None = None,
     ) -> AsyncGenerator[ChatResponse, None]:
         sanitized_response = _SanitizedStream(response)
 
@@ -301,28 +409,27 @@ class OpenAIChatModelCompat(OpenAIChatModel):
         _think_tool_calls: dict[str, dict] = {}
         _text_tool_calls: dict[str, dict] = {}
 
-        async for parsed in super()._parse_openai_stream_response(
+        async for parsed in super()._parse_stream_response(
             start_datetime=start_datetime,
             response=sanitized_response,
-            structured_model=structured_model,
         ):
             # Attach extra_content (Gemini thought_signature) to tool_use
             # blocks.
             if sanitized_response.extra_contents:
                 for block in parsed.content:
-                    if block.get("type") != "tool_use":
+                    if _bget(block, "type") != "tool_use":
                         continue
-                    tool_id = block.get("id")
+                    tool_id = _bget(block, "id")
                     if not isinstance(tool_id, str):
                         continue
                     ec = sanitized_response.extra_contents.get(tool_id)
                     if ec:
-                        block["extra_content"] = ec
+                        _bset(block, "extra_content", ec)
 
             # Check whether the response already carries structured tool_use
             # blocks (either from the model or from extra_content above).
             has_tool_use = any(
-                b.get("type") == "tool_use" for b in parsed.content
+                _bget(b, "type") == "tool_use" for b in parsed.content
             )
 
             if has_tool_use:
@@ -333,9 +440,9 @@ class OpenAIChatModelCompat(OpenAIChatModel):
             else:
                 # --- 1. Scan thinking blocks ---
                 for block in parsed.content:
-                    if block.get("type") != "thinking":
+                    if _bget(block, "type") != "thinking":
                         continue
-                    thinking_text = block.get("thinking") or ""
+                    thinking_text = _bget(block, "thinking") or ""
                     if not text_contains_tool_call_tag(thinking_text):
                         continue
 
@@ -346,7 +453,7 @@ class OpenAIChatModelCompat(OpenAIChatModel):
                     # Keep only the text before the first <tool_call>.
                     # Everything after is the model's simulated continuation
                     # (may include </tool_response>, </think> artefacts).
-                    block["thinking"] = think_parsed.text_before.strip()
+                    _bset(block, "thinking", think_parsed.text_before.strip())
 
                     _think_tool_calls = {
                         f"thinking_{i}": {
@@ -364,9 +471,9 @@ class OpenAIChatModelCompat(OpenAIChatModel):
                 # response text instead of (or in addition to) thinking.
                 new_content: list | None = None
                 for i, block in enumerate(parsed.content):
-                    if block.get("type") != "text":
+                    if _bget(block, "type") != "text":
                         continue
-                    text = block.get("text") or ""
+                    text = _bget(block, "text") or ""
                     if not text_contains_tool_call_tag(text):
                         continue
 
@@ -374,7 +481,7 @@ class OpenAIChatModelCompat(OpenAIChatModel):
                     # Keep only text_before; discard the tag block and
                     # everything after (same rationale as thinking).
                     clean_text = text_parsed.text_before.strip()
-                    block["text"] = clean_text
+                    _bset(block, "text", clean_text)
 
                     if text_parsed.tool_calls:
                         _text_tool_calls = {

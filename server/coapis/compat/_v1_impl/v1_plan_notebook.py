@@ -12,7 +12,8 @@ from .v1_in_memory_storage import InMemoryPlanStorage
 from .v1_plan_model import SubTask, Plan
 from .v1_plan_storage import PlanStorageBase
 from .v1_utils import _execute_async_or_sync_func
-from agentscope.message import TextBlock, Msg
+from agentscope.message import TextBlock
+from ..msg import Msg
 from .v1_state_module import StateModule
 from agentscope.tool import ToolResponse
 

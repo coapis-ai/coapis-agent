@@ -249,7 +249,8 @@ class DaemonCommandHandlerMixin:
         context: DaemonContext,
     ) -> Msg:
         """Run daemon subcommand; return a single assistant Msg."""
-        from agentscope.message import Msg, TextBlock  # lazy: avoid heavy import at CLI load time
+        from agentscope.message import TextBlock  # lazy: avoid heavy import at CLI load time
+        from coapis.compat.msg import Msg
 
         parsed = parse_daemon_query(query)
         if not parsed:

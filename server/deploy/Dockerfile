@@ -133,8 +133,9 @@ FROM runtime-base AS min
 
 # 浏览器自动化 Python API（Chromium 在独立容器运行）
 RUN pip install --no-cache-dir playwright browser-use \
-    && pip install --no-cache-dir "mcp==1.29.0" \
-    && echo "✅ min image: playwright + browser-use + mcp pinned"
+    && pip install --no-cache-dir "mcp>=2.0.0,<3.0.0" \
+    && pip check \
+    && echo "✅ min image: playwright + browser-use + mcp 2.x + pip check verified"
 
 ENV COAPIS_IMAGE_VARIANT=min
 
@@ -161,9 +162,10 @@ RUN pip install --no-cache-dir \
     "matrix-nio>=0.24.0" \
     && echo "✅ channel SDKs installed"
 
-# browser-use 会拉 mcp 2.x（与 agentscope 不兼容），锁回 1.29.0
-RUN pip install --no-cache-dir "mcp==1.29.0" \
-    && echo "✅ mcp pinned to 1.29.0"
+# as2: agentscope 2.0.12 硬要求 mcp>=2.0.0；browser-use 拉来的 mcp 2.3.0 正是所需。旧锁 1.29.0 是 agentscope 1.x 时代的产物，会把 2.x 打回不兼容状态。
+RUN pip install --no-cache-dir "mcp>=2.0.0,<3.0.0" \
+    && pip check \
+    && echo "✅ mcp 2.x + pip check verified"
 
 # 懒加载功能依赖（对应 pyproject extras: documents / search / matrix）
 # 之前全仓库无声明，镜像里这些功能在运行时静默不可用

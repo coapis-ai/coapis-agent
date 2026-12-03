@@ -147,7 +147,7 @@ def _get_httpx_retryable() -> tuple[type[Exception], ...]:
     global _httpx_retryable
     if _httpx_retryable is None:
         try:
-            import httpx
+            import httpx2 as httpx
 
             _httpx_retryable = (
                 httpx.RemoteProtocolError,

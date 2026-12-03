@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 try:
-    import httpx
+    import httpx2 as httpx
 except ImportError:  # pragma: no cover
     httpx = None  # type: ignore[assignment]
 

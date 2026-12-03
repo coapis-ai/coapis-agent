@@ -87,7 +87,7 @@ class OllamaProvider(OpenAIProvider):
         model looks like it has no reported window and callers fall back to
         the configured ``max_input_length``.
         """
-        import httpx
+        import httpx2 as httpx
 
         url = self._normalize_base_url(self.base_url) + "/api/tags"
         windows: dict[str, int] = {}

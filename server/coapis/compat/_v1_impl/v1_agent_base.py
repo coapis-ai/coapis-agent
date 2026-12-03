@@ -20,6 +20,13 @@ from ._compat_utils import logger
 from ._compat_state import StateModule
 
 from ..memory import Msg
+from ..msg import as_msg
+from ..agentscope_v2 import (
+    block_field,
+    iter_blocks,
+    block_type,
+    get_invocation_id,
+)
 from ._compat_message import (
     AudioBlock,
     ImageBlock,
@@ -226,7 +233,11 @@ class AgentBase(StateModule, metaclass=_AgentMeta):
                 message.
         """
         if not self._disable_msg_queue:
-            await self.msg_queue.put((deepcopy(msg), last, speech))
+            # 队列头一项必须是 Msg：下游 stream_utils 把它交给 agentscope_runtime
+            # 的 adapt_agentscope_message_stream，遇到 dict 直接抛
+            # ``Expected Msg object, got <class 'dict'>``（2.x 下模型/工具链会把
+            # dict 漏进这条队列）。这里统一收口，来源由 compat.msg.as_msg 记告警。
+            await self.msg_queue.put((deepcopy(as_msg(msg)), last, speech))
             # Yield control to the event loop, allowing consumer coroutines
             # to process messages from the queue. This prevents the producer
             # from monopolizing the event loop.
@@ -239,20 +250,20 @@ class AgentBase(StateModule, metaclass=_AgentMeta):
         # and the thinking blocks
         thinking_and_text_to_print = []
 
-        for block in msg.get_content_blocks():
-            if block["type"] == "text":
+        for block in iter_blocks(msg):
+            if block_type(block) == "text":
                 self._print_text_block(
                     msg.id,
                     name_prefix=msg.name,
-                    text_content=block["text"],
+                    text_content=block_field(block, "text", "") or "",
                     thinking_and_text_to_print=thinking_and_text_to_print,
                 )
 
-            elif block["type"] == "thinking":
+            elif block_type(block) == "thinking":
                 self._print_text_block(
                     msg.id,
                     name_prefix=f"{msg.name}(thinking)",
-                    text_content=block["thinking"],
+                    text_content=block_field(block, "thinking", "") or "",
                     thinking_and_text_to_print=thinking_and_text_to_print,
                 )
 
@@ -291,17 +302,18 @@ class AgentBase(StateModule, metaclass=_AgentMeta):
             audio_block (`AudioBlock`):
                 The audio content block
         """
-        if "source" not in audio_block:
+        audio_source = block_field(audio_block, "source", None)
+        if audio_source is None:
             raise ValueError(
                 "The audio block must contain the 'source' field.",
             )
 
-        if audio_block["source"]["type"] == "url":
+        if block_field(audio_source, "type", "") == "url":
             import urllib.request
             import wave
             import sounddevice as sd
 
-            url = audio_block["source"]["url"]
+            url = block_field(audio_source, "url", "")
             try:
                 with urllib.request.urlopen(url) as response:
                     audio_data = response.read()
@@ -325,8 +337,8 @@ class AgentBase(StateModule, metaclass=_AgentMeta):
                     str(e),
                 )
 
-        elif audio_block["source"]["type"] == "base64":
-            data = audio_block["source"]["data"]
+        elif block_field(audio_source, "type", "") == "base64":
+            data = block_field(audio_source, "data", "")
 
             if msg_id not in self._stream_prefix:
                 self._stream_prefix[msg_id] = {}
@@ -368,7 +380,7 @@ class AgentBase(StateModule, metaclass=_AgentMeta):
         else:
             raise ValueError(
                 "Unsupported audio source type: "
-                f"{audio_block['source']['type']}",
+                f"{block_field(audio_block, 'source', '')}",
             )
 
     def _print_text_block(
@@ -432,7 +444,7 @@ class AgentBase(StateModule, metaclass=_AgentMeta):
         """
         # TODO: We should consider how to handle the multimodal blocks in the
         #  terminal, since the base64 data may be too long to display.
-        if block.get("type") in ["image", "video", "audio"]:
+        if block_type(block) in ("image", "video", "audio"):
             return
 
         text_prefix = self._stream_prefix.get(msg.id, {}).get("text", "")
@@ -442,12 +454,12 @@ class AgentBase(StateModule, metaclass=_AgentMeta):
             print_newline = "" if text_prefix.endswith("\n") else "\n"
             print(
                 f"{print_newline}"
-                f"{json.dumps(block, indent=4, ensure_ascii=False)}",
+                f"{json.dumps(block, indent=4, ensure_ascii=False, default=str)}",
             )
         else:
             print(
                 f"{msg.name}:"
-                f" {json.dumps(block, indent=4, ensure_ascii=False)}",
+                f" {json.dumps(block, indent=4, ensure_ascii=False, default=str)}",
             )
 
     async def __call__(self, *args: Any, **kwargs: Any) -> Msg:
@@ -503,7 +515,7 @@ class AgentBase(StateModule, metaclass=_AgentMeta):
         if not isinstance(msg.content, list):
             return msg
 
-        filtered = [b for b in msg.content if b.get("type") != "thinking"]
+        filtered = [b for b in msg.content if block_type(b) != "thinking"]
         if len(filtered) == len(msg.content):
             return msg
 
@@ -513,7 +525,7 @@ class AgentBase(StateModule, metaclass=_AgentMeta):
             role=msg.role,
             metadata=msg.metadata,
             timestamp=msg.timestamp,
-            invocation_id=msg.invocation_id,
+            invocation_id=get_invocation_id(msg),
         )
         new_msg.id = msg.id
         return new_msg

@@ -222,6 +222,136 @@ def tool_result_payload(block: Any) -> Any:
 # ── token 计数器: v2 整模块删除, 自建 ──────────────────────────────────
 
 
+def _flat_text(value: Any) -> str:
+    """把任意形态的内容（str / dict / pydantic 块 / 列表）拉平成可计数文本。"""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (list, tuple)):
+        return "".join(_block_text(v) for v in value)
+    if isinstance(value, dict):
+        return _block_text(value)
+    try:
+        return json.dumps(value, ensure_ascii=False, default=str)
+    except Exception:  # noqa: BLE001 - 计数场景不外抛
+        return str(value)
+
+
+def _block_text(block: Any) -> str:
+    """块内可计数文本：兼容 v1 的 dict 块与 v2 的 pydantic 块。"""
+    if isinstance(block, str):
+        return block
+    chunks: list[str] = []
+    if isinstance(block, dict):
+        for key in ("text", "thinking"):
+            val = block.get(key)
+            if val:
+                chunks.append(str(val))
+        for key in ("input", "output"):
+            val = block.get(key)
+            if val:
+                chunks.append(_flat_text(val))
+    else:
+        for key in ("text", "thinking", "input", "output"):
+            val = getattr(block, key, None)
+            if val:
+                chunks.append(_flat_text(val))
+    return "".join(chunks)
+
+
+def _msg_content(msg: Any) -> Any:
+    """取消息 content，兼容 dict 与对象两种形态。"""
+    if isinstance(msg, dict):
+        return msg.get("content", "")
+    return getattr(msg, "content", "")
+
+
+def _text_len(value: Any) -> int:
+    return len(_flat_text(value))
+
+
+async def prepare_model_inputs(
+    formatter: Any,
+    msgs: Any,
+) -> tuple[Any, Any]:
+    """返回 ``(count_input, model_input)``，两版语义各自正确。
+
+    这是"喂模型前要什么"的**唯一**决策点，别再在各调用点各写一套：
+
+    * v1：``chat_model(...)`` 要吃 formatter 产出的 **dict 列表**，直传
+      ``Msg`` 会被底层拒。
+    * v2：``OpenAIChatModel.__call__(messages: list[Msg])`` —— 模型自持
+      formatter 并在内部格式化，直传 **Msg 对象**；再传 dict 会在
+      ``assert_list_of_msgs`` 炸 ``Expected Msg object, got dict``（实测）。
+
+    token 计数在两版都用 formatter 产物（v2 的产物是 pydantic 对象，
+    计数器已能认），所以这里只 format 一次，两路共用。
+    """
+    formatted = await formatter.format(msgs)
+    if V2:
+        from .native_blocks import native_messages
+
+        return formatted, native_messages(msgs)
+    return formatted, formatted
+
+
+async def model_input_for(
+    formatter: Any,
+    msgs: list,
+) -> Any:
+    """Return the object to hand to ``model(...)`` for the running SDK.
+
+    agentscope 2.x ``ChatModelBase.__call__`` accepts ``Msg`` objects only
+    and calls its formatter internally, while 1.x accepts the wire form the
+    formatter produces. Any site that hand-rolls ``await formatter.format``
+    and passes the result to a model dies with ``TypeError: Expected Msg
+    object, got dict`` on 2.x. This helper keeps both runtimes on one call
+    site so the boundary conversion cannot be forgotten.
+    """
+    _, model_input = await prepare_model_inputs(formatter, msgs)
+    return model_input
+
+
+def set_invocation_id(msg: Any, value: Any) -> None:
+    """Attach a provider call id to a message on both SDK generations.
+
+    agentscope 1.x carried ``invocation_id`` as a message field, while 2.x
+    ``Msg`` is a strict pydantic model that raises on unknown attributes.
+    The id still matters downstream (cost reconciliation), so it lands in
+    ``metadata`` when the object refuses the attribute.
+    """
+    if msg is None or value is None:
+        return
+    try:
+        msg.invocation_id = value
+        return
+    except Exception:  # noqa: BLE001 - strict model in 2.x
+        pass
+    try:
+        meta = getattr(msg, "metadata", None)
+        if isinstance(meta, dict):
+            meta["invocation_id"] = value
+    except Exception:  # noqa: BLE001 - best effort, never break the loop
+        pass
+
+
+def get_invocation_id(msg: Any) -> Any:
+    """Read back what :func:`set_invocation_id` wrote, either generation."""
+    if msg is None:
+        return None
+    try:
+        value = getattr(msg, "invocation_id", None)
+    except Exception:  # noqa: BLE001
+        value = None
+    if value:
+        return value
+    meta = getattr(msg, "metadata", None) or {}
+    if isinstance(meta, dict):
+        return meta.get("invocation_id")
+    return None
+
+
 if V2:
 
     class TokenCounterBase:  # noqa: D101 - 接口占位, 与 v1 同名同责
@@ -239,18 +369,16 @@ if V2:
 
         async def count(
             self,
-            messages: list[dict],
+            messages: Any,
             **kwargs: Any,  # noqa: ARG002
         ) -> int:
+            # 入参形态在两版里不一样：v1 的 formatter 产出 dict，v2 的产出
+            # pydantic 消息对象、块也是 pydantic 模型。只按 dict 取值的旧写法
+            # 在 v2 下恒得 0 —— 上下文压缩据此会误判"内容极小"而永不触发，
+            # 属于静默失效，必须两种形态都认。
             total = 0
-            for msg in messages:
-                content = msg.get("content", "") if isinstance(msg, dict) else ""
-                if isinstance(content, str):
-                    total += len(content)
-                elif isinstance(content, list):
-                    for block in content:
-                        if isinstance(block, dict):
-                            total += len(str(block.get("text", "")))
+            for msg in messages or []:
+                total += _text_len(_msg_content(msg))
             return int(total * self._factor)
 
 else:  # pragma: no cover - v1 分支

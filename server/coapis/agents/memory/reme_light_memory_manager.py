@@ -31,7 +31,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from coapis.compat import Msg, TextBlock, ToolResultBlock, ToolUseBlock
+from coapis.compat import Msg, TextBlock, ToolResultBlock, ToolUseBlock, prepare_model_inputs
+from coapis.compat import is_msg
 from agentscope.tool import ToolResponse
 
 from .base_memory_manager import BaseMemoryManager, memory_registry
@@ -91,8 +92,10 @@ async def _call_llm(chat_model: Any, formatter: Any, msg: Any) -> str:
     全部因此静默失败——记忆重排、记忆提取、dream 整合从未真正跑通。
     流式模型（``stream=True``）返回 async generator，这里收敛成最后一个 chunk。
     """
-    messages = await formatter.format([msg])
-    res = await chat_model(messages)
+    # 模型入参形态两版要求相反（v1 要 dict 列表、v2 要 Msg 对象），
+    # 统一交给 compat 决策点，禁止在各调用点各写一套。
+    _, model_input = await prepare_model_inputs(formatter, [msg])
+    res = await chat_model(model_input)
     if getattr(chat_model, "stream", False):
         last = None
         async for chunk in res:
@@ -760,7 +763,7 @@ class ReMeLightMemoryManager(BaseMemoryManager):
             dict: {"msg": msgs + [assistant_msg, tool_result_msg]}
         """
         msgs: list[Msg] = (
-            [messages] if isinstance(messages, Msg) else list(messages)
+            [messages] if is_msg(messages) else list(messages)
         )
 
         query_parts: list[str] = []

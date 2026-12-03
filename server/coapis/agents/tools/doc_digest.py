@@ -27,6 +27,7 @@ from .doc_pages import (
     _cache_dir,
     parse_document,
 )
+from coapis.compat import prepare_model_inputs
 
 logger = logging.getLogger(__name__)
 
@@ -261,13 +262,14 @@ async def read_doc_digest(
                     f"{rolling_summary[:rolling_cap]}\n\n"
                 )
             user_content += text
-            prompt = await formatter.format(
+            _, model_input = await prepare_model_inputs(
+                formatter,
                 [
                     Msg("system", _INSTRUCTION, "system"),
                     Msg("user", user_content, "user"),
                 ],
             )
-            res = await model(prompt)
+            res = await model(model_input)
             body = res.get_text_content() if hasattr(res, "get_text_content") else ""
             meta = getattr(res, "metadata", None) or {}
             chunk_sections = _split_lines(meta.get("sections") or "")

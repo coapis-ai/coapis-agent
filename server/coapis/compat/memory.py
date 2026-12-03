@@ -36,6 +36,7 @@ import enum
 from typing import Any
 
 from .msg import Msg
+from .msg import is_msg
 
 from .agentscope_v2 import V2, msg_to_dict
 
@@ -77,7 +78,7 @@ class _InMemoryMemoryCompat:
     ) -> None:
         if memories is None:
             return
-        if isinstance(memories, Msg):
+        if is_msg(memories):
             memories = [memories]
         if marks is None:
             marks = []

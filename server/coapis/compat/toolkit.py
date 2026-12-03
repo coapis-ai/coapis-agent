@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, get_args, get_origin, get_type_hints
 
 from .agentscope_v2 import V2
+from .native_blocks import to_native_content
 
 __all__ = ["CompatToolkit", "install_toolkit_compat"]
 
@@ -309,6 +310,77 @@ def _parse_frontmatter(markdown: str) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
+class CompatToolChunk:
+    """v1 形状的工具流式 chunk。
+
+    2.x 把 v1 的 ``Toolkit.call_tool_function`` 整个删了，换成
+    ``call_tool(tool_call, state)``；而 v1 内圈
+    （``_v1_impl/v1_react_agent.py``）仍然按 v1 约定消费：``await
+    call_tool_function(...)`` 拿异步生成器，逐块读 ``content`` /
+    ``is_last`` / ``is_interrupted`` / ``metadata``。本类就是这层形状适配，
+    不改动 2.x 的原生类型。
+    """
+
+    __slots__ = ("content", "metadata", "is_last", "is_interrupted")
+
+    def __init__(self, content, metadata=None, is_last=False, is_interrupted=False):
+        self.content = content
+        self.metadata = metadata
+        self.is_last = is_last
+        self.is_interrupted = is_interrupted
+
+    def __repr__(self):
+        return "CompatToolChunk(is_last=%s blocks=%d)" % (
+            self.is_last,
+            len(self.content or []),
+        )
+
+
+def _tool_result_blocks(payload):
+    """工具返回值 → 原生内容块列表（str / dict / list / ToolResponse 都接）。"""
+    body = getattr(payload, "content", payload)
+    if body is None:
+        body = ""
+    native = to_native_content(body)
+    return native if isinstance(native, list) else [native]
+
+
+def _tool_result_metadata(payload, fallback):
+    """工具返回值上的 metadata；没有则沿用上一次的。"""
+    meta = getattr(payload, "metadata", None)
+    return fallback if meta is None else meta
+
+
+def _read_tool_call(tool_call):
+    """从 ToolUseBlock(dict) 或 2.x 的 block 里取出 ``(name, input)``。"""
+    if isinstance(tool_call, dict):
+        return tool_call.get("name"), tool_call.get("input", {})
+    return getattr(tool_call, "name", None), getattr(tool_call, "input", {})
+
+
+def _parse_tool_input(raw):
+    """工具入参：dict 直接用，JSON 字符串解析，其余按空参数处理。"""
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+        except Exception:  # noqa: BLE001 - 非 JSON 入参按空处理
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
+def _read_call_tool_args(args, kwargs):
+    """同时接住 v1 ``call_tool(name, tool_input)`` 和 2.x ``call_tool(block, state)``。"""
+    if args and isinstance(args[0], str):
+        raw_input = kwargs.get("tool_input")
+        if raw_input is None and len(args) > 1:
+            raw_input = args[1]
+        return {"name": args[0], "input": raw_input or {}}, None
+    tool_call = args[0] if args else (kwargs.get("tool_call") or kwargs.get("tool_use"))
+    state = args[1] if len(args) > 1 else kwargs.get("state")
+    return tool_call, state
 class _BaseCompatToolkit:
     """v1 Toolkit 的最小可运行实现。"""
 
@@ -585,26 +657,56 @@ Usage: {dir}/SKILL.md
         return self.get_json_schemas()
 
     async def call_tool(self, *args: Any, **kwargs: Any):
-        if len(args) >= 2:
-            tool_name, tool_input = args[0], args[1]
-        else:
-            tool_name = kwargs.get("tool_name") or kwargs.get("name")
-            tool_input = kwargs.get("tool_input") or kwargs.get("input") or {}
-        registered = self.tools.get(tool_name)
+        """v1 入口：执行工具并返回最终结果。
+
+        两种调用形态都接住：v1 的 ``call_tool(name, tool_input)``，以及 2.x
+        的 ``call_tool(tool_call_block, state)``。``state`` 收下不用——工具可
+        用性由 v1 的 ``self.tools`` 注册表决定，不依赖 2.x 的 ToolGroup 激活
+        模型。真正的执行在 ``_iter_tool_chunks``。
+        """
+        tool_call, state = _read_call_tool_args(args, kwargs)
+        final = None
+        async for chunk in self._iter_tool_chunks(tool_call, state):
+            final = chunk
+        return final
+
+    async def _iter_tool_chunks(self, tool_call, state=None):
+        """执行一次工具调用，按 v1 流式约定产出 chunk。
+
+        v1 的约定是：每块都带**累积**到现在的 ``content``，最后一块
+        ``is_last=True``；工具抛异常时不吞，原样上抛给 v1 内圈，由
+        ``ToolGuardMixin._acting`` 统一转成错误工具结果（保留它更丰富的
+        台账与安全语义）。
+        """
+        name, raw_input = _read_tool_call(tool_call)
+        registered = self.tools.get(name)
         if registered is None:
-            raise ValueError(f"Tool '{tool_name}' not found.")
-        if isinstance(tool_input, str):
-            tool_input = json.loads(tool_input) if tool_input else {}
+            yield CompatToolChunk(
+                content=_tool_result_blocks(
+                    {"type": "text", "text": "Tool '%s' not found in registry." % name},
+                ),
+                is_last=True,
+            )
+            return
+
+        tool_input = _parse_tool_input(raw_input)
+        accumulated: list = []
+        metadata: Any = None
         result = registered.tool_func(**tool_input)
         if inspect.isasyncgen(result):
-            chunks = []
-            async for chunk in result:
-                chunks.append(chunk)
-            return chunks[-1] if chunks else None
-        if inspect.iscoroutine(result):
-            return await result
-        return result
+            async for piece in result:
+                accumulated.extend(_tool_result_blocks(piece))
+                metadata = _tool_result_metadata(piece, metadata)
+                yield CompatToolChunk(content=list(accumulated), metadata=metadata)
+            if not accumulated:
+                accumulated = _tool_result_blocks("")
+        else:
+            if inspect.iscoroutine(result):
+                result = await result
+            accumulated = _tool_result_blocks(result)
+            metadata = _tool_result_metadata(result, metadata)
 
+        yield CompatToolChunk(content=accumulated, metadata=metadata, is_last=True)
     def register_agent_skill(self, skill_dir: str) -> None:
         abs_dir = os.path.abspath(skill_dir)
         if not os.path.exists(abs_dir) or not os.path.isdir(abs_dir):
@@ -808,9 +910,9 @@ Usage: {dir}/SKILL.md
                 continue
             group.active = bool(active)
 
-    def call_tool_function(self, tool_call: dict[str, Any]) -> Any:
-        "v1 入口名：v1 ReAct 内圈用它取工具结果，实现同 ``call_tool``。"
-        return self.call_tool(tool_call)
+    async def call_tool_function(self, tool_call: dict) -> Any:
+        """v1 入口：协程返回异步生成器，调用方 ``await`` 之后 ``async for`` 消费。"""
+        return self._iter_tool_chunks(tool_call)
 
     def register_skill(self, skill: Any = None, **kwargs: Any) -> None:
         "v2 的方法名，参数按 v1 容错：目录路径或技能 dict 都收。"
@@ -986,6 +1088,12 @@ if V2:
 
     class CompatToolkit(_NativeToolkit, _BaseCompatToolkit):
         """v1-compatible ``Toolkit`` subclass."""
+        # 2.x 原生 Toolkit 自带 ``call_tool(tool_call, state)``，在 MRO 上比适配层
+        # 靠前；不显式绑回的话 v1 内圈会拿到 2.x 签名并抛 TypeError（缺 state），
+        # 表现为工具结果永远为空。
+        call_tool = _BaseCompatToolkit.call_tool
+        call_tool_function = _BaseCompatToolkit.call_tool_function
+
 
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             _BaseCompatToolkit.__init__(self, *args, **kwargs)

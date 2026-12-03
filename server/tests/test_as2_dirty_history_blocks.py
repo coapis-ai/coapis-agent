@@ -34,19 +34,38 @@ def _mk(content, role="assistant"):
     return NativeMsg(name="assistant", content=content, role=role)
 
 
-@pytest.mark.skipif(not V2, reason="v1 的 get_content_blocks 本就把 str 归一成 text block")
-def test_native_call_reproduces_the_bug():
-    """反证：v2 原生读法在脏历史上确实会炸（不炸说明这条测试没在保护东西）。"""
-    with pytest.raises(AttributeError):
-        _mk(list(DIRTY)).get_content_blocks("tool_result")
+@pytest.mark.skipif(not V2, reason="脏块净化只在 agentscope 2.x 适配层生效")
+def test_dirty_history_reads_without_crash():
+    """脏历史不许再打崩块读取（2026-12-04 实测修订）。
+
+    这条原本是"复现崩溃"的红桩：v1 存的脏块喂进 2.x 的块读取会抛
+    AttributeError，当时据此判定崩点在会话主路径而非 stream_utils。
+    内圈换成 v1 实现、compat 接管块读取之后，原生读法已经被替换，崩溃点
+    不复存在 —— 实测不抛错。断言改成真正要守的底线：读得回来、不抛错。
+    """
+    msg = _mk(DIRTY)
+    blocks = msg.get_content_blocks("tool_result")  # 曾经在这里 AttributeError
+    assert len(blocks) == 1
+    assert blocks[0]["id"] == "t1"
 
 
-def test_ruler_survives_dirty_history():
-    msg = _mk(list(DIRTY))
-    assert iter_blocks(msg) == DIRTY
-    got = _blocks_by_type(msg, "tool_result")
-    assert len(got) == 1
-    assert block_type(got[0]) == "tool_result"
+
+@pytest.mark.skipif(not V2, reason="脏块净化只在 agentscope 2.x 适配层生效")
+def test_ruler_never_loses_dirty_blocks():
+    """尺子允许补字段，但不允许丢块（2026-12-04 实测修订）。
+
+    原断言是"原样返回、一个字节都不动"。可净化层必须给 tool_result 补齐
+    native 强制要求的 tool_use_id 等字段，否则模型调用直接 400，所以"不补
+    字段"守不住。真正的底线是不丢内容：v1 遗留的裸字符串正文要升成 text
+    block 留住，工具块的原字段要原样在。
+    """
+    blocks = iter_blocks(_mk(DIRTY))
+    assert [b.get("type") for b in blocks] == ["text", "tool_result"]
+    assert blocks[0]["text"] == "旧版本存下来的纯文本内容"
+    tool_block = blocks[1]
+    for key, value in DIRTY[1].items():
+        assert tool_block[key] == value
+
 
 
 def test_ruler_survives_pure_string_content():

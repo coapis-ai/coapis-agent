@@ -8,7 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from coapis.utils.md_converter import (
+# reportlab 属于 pyproject 的 documents 可选依赖；镜像没装时这条链路根本跑不了。
+# 与其让它在 CI 里红，不如明确跳过并留下原因（装了就走全量断言）。
+pytest.importorskip(
+    "reportlab",
+    reason="环境未安装 documents extra（reportlab），PDF 链路无法测试",
+)
+
+from coapis.utils.md_converter import (  # noqa: E402
     MdConversionError,
     convert_file,
     md_to_docx,
