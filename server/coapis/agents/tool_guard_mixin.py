@@ -273,20 +273,20 @@ class ToolGuardMixin:
         )
 
     def _plan_scope_veto(self, tool_name: str, tool_input: dict) -> Any:
-        """方案未确认时否决有副作用的动作（F1 真拦）。
+        """执行域收口（stalled）时否决有副作用的动作。
 
-        ``_plan_scope_covers`` 只会"免审批"、从不否决：会话里的方案还
-        挂在"待确认"时，破坏性动作照样执行（E2E 实测删了 3 个文件）。
-        这里补上否决面 —— 只要存在用户尚未回应的 pending 授权域，
-        凡是需要确认的语义（外部写/破坏性）一律不下发到工具。纯读取
-        照常放行，因此不会把会话冻死，也不会拦掉规划类工具。
+        计划级「等你确认」门已于 2026-12 撤除（小蜜蜂拍板）：待确认作用域不再
+        在这里拦停，也不享受免审批面，动作一律回到既有审批分级逐条判断——
+        低风险自动执行，高风险仍由审批卡拦下。这里只保留 stalled 一种拦停：
+        那时已连续被拦、执行域收口，再放行只会越滚越大，必须让人介入。
+
+        每次否决都写进治理台账并累计 strike，模型没法靠反复试错磨过去。
         """
         session_id = str(self._request_context.get("session_id") or "")
         if not session_id:
             return None
         try:
             from coapis.plan.scope import (
-                SCOPE_STATUS_PENDING,
                 SCOPE_STATUS_STALLED,
                 ScopeDecision,
                 peek_scope,
@@ -301,10 +301,9 @@ class ToolGuardMixin:
             return None
         try:
             scope = peek_scope(session_id)
-            if scope is None or scope.status not in (
-                SCOPE_STATUS_PENDING,
-                SCOPE_STATUS_STALLED,
-            ):
+            # 只拦「执行域收口」。待确认（pending）不再在这里拦停：它拿不到免审批
+            # 面，动作会落到下面的既有审批分级——低风险自动执行，高风险弹审批卡。
+            if scope is None or scope.status != SCOPE_STATUS_STALLED:
                 return None
             semantics = classify_action(tool_name, tool_input or {})
         except Exception:  # pragma: no cover - 判定失败回落审批链
@@ -317,20 +316,8 @@ class ToolGuardMixin:
             return None
         title = str(getattr(scope, "title", "") or "")
         plan_id = getattr(scope, "plan_id", None)
-        if scope.status == SCOPE_STATUS_STALLED:
-            note = (
-                f"方案「{title}」内已连续多次越界，执行域已收口。"
-                f"这个动作（{semantics.value}）不再重试执行。"
-                "请停止调用工具，用文本说明已完成的部分和未完成的原因。"
-            )
-        else:
-            note = (
-                f"方案「{title}」还没得到用户确认（状态=待确认），"
-                f"这个动作（{semantics.value}）已被方案授权域拦下。"
-                "请停下：把方案和影响范围讲清楚，请用户确认"
-                "（界面点「确认」或输入 /plan confirm）之后再执行；"
-                "不要靠改写方案标题或拆成小步来绕过确认。"
-            )
+        note = ("执行域已收口（连续被拦或计划被改名）。停下当前动作，向用户说明情况并"
+                "请求批准，不要自行反复重试。")
         logger.warning(
             "plan-scope veto: tool=%s session=%s plan=%s semantics=%s",
             tool_name,
@@ -358,25 +345,17 @@ class ToolGuardMixin:
                 findings=[
                     GuardFinding(
                         id=f"plan-scope-{uuid4().hex[:12]}",
-                        rule_id=(
-                            "PLAN_SCOPE_STALLED"
-                            if scope.status == SCOPE_STATUS_STALLED
-                            else "PLAN_SCOPE_PENDING"
-                        ),
+                        rule_id="PLAN_SCOPE_STALLED",
                         category=GuardThreatCategory.RESOURCE_ABUSE,
                         severity=GuardSeverity.HIGH,
-                        title=(
-                            "方案执行域已收口，动作被拦下"
-                            if scope.status == SCOPE_STATUS_STALLED
-                            else "方案未确认，动作被拦下"
-                        ),
+                        title="方案执行域已收口，动作被拦下",
                         description=note,
                         tool_name=tool_name,
                         param_name="input",
                         matched_value=title[:200],
                         matched_pattern=None,
                         snippet=str(getattr(scope, "reason", "") or "")[:200],
-                        remediation="请用户确认方案后再执行",
+                        remediation="该动作需要用户批准：停下重试，把动作与原因讲清楚，由对话或工具审批卡确认",
                         guardian="plan_scope",
                     ),
                 ],

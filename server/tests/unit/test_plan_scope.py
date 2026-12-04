@@ -4,12 +4,10 @@ import pytest
 
 from coapis.plan.scope import (
     SCOPE_STATUS_EXECUTING,
-    SCOPE_STATUS_PENDING,
     SCOPE_STATUS_REVOKED,
     PlanScope,
     build_plan_spec,
     classify_plan,
-    confirm_session_scope,
     derive_subagent_scope,
     evaluate_scope,
     get_registry,
@@ -18,11 +16,10 @@ from coapis.plan.scope import (
 )
 from coapis.plan.scope import (
     add_scope_aliases,
-    confirm_session_scope,
     sync_session_scope,
 )
 
-from coapis.security.action_semantics import ActionSemantics
+from coapis.security.action_semantics import ActionSemantics, rank
 
 SESSION = "sess-plan-scope-test"
 CHILD = "sess-plan-scope-child"
@@ -128,22 +125,21 @@ def test_auto_execute_plan_grants_active_scope():
     assert scope.max_semantics is ActionSemantics.READ
 
 
-def test_side_effect_plan_pends_until_confirmed():
-    plan = _FakePlan("发布汇报", "发送给用户", [_FakeStep("发送", "发送给用户")])
-    verdict, _ = sync_session_scope(SESSION, plan)
-    assert verdict == "pending"
+def test_side_effect_plan_grants_executing_scope():
+    # 撤门（2026-12-04 用户拍板）：有出入动作的计划也直接发执行牌，
+    # 不再挂起等用户点那个没人接手的"确认"。
+    verdict, reason = sync_session_scope(
+        SESSION,
+        _FakePlan("整理报告", "汇总后写出到工作区外"),
+        aliases=[SESSION + ":alias"],
+    )
+    assert verdict == "auto_execute"
+    assert reason
     scope = get_registry().get(SESSION)
-    assert scope.status == SCOPE_STATUS_PENDING
-
-    # 挂起期间不放行任何动作
-    decision = evaluate_scope(SESSION, "write_file", {"file_path": "a.md"})
-    assert decision.covered is False
-    assert "尚未确认" in decision.reason
-
-    # 用户确认后放行
-    confirm_session_scope(SESSION)
-    decision = evaluate_scope(SESSION, "write_file", {"file_path": "a.md"})
-    assert decision.covered is True
+    assert scope is not None
+    assert scope.status == SCOPE_STATUS_EXECUTING
+    # 牌发出去了，但破坏性动作永远不会被授权域覆盖（硬尺子）
+    assert evaluate_scope(SESSION, ActionSemantics.DESTRUCTIVE).covered is False
 
 
 def test_scope_grants_within_ceiling_only():
@@ -278,14 +274,14 @@ def test_subagent_without_parent_scope_gets_nothing():
     assert get_registry().get(CHILD) is None
 
 
-def test_subagent_of_pending_parent_gets_nothing():
-    get_registry().grant(
-        SESSION,
-        "待确认",
-        status=SCOPE_STATUS_PENDING,
-        max_semantics=ActionSemantics.LOCAL_WRITE,
-    )
-    assert derive_subagent_scope(SESSION, CHILD) is None
+def test_subagent_of_executing_parent_inherits_without_destructive():
+    sync_session_scope(SESSION, _FakePlan("推送外部", "把结果推到外部系统"))
+    child_sid = SESSION + ":sub"
+    child = derive_subagent_scope(SESSION, child_sid)
+    assert child is not None
+    assert child.status == SCOPE_STATUS_EXECUTING
+    # 继承来的牌同样盖不住破坏性
+    assert evaluate_scope(child_sid, ActionSemantics.DESTRUCTIVE).covered is False
 
 
 def test_revoke_removes_scope():
@@ -319,22 +315,17 @@ class _ProbePlan:
         self.subtasks = [{"name": s, "description": s} for s in subtasks]
 
 
-def test_alias_key_can_confirm_and_revoke():
-    """发牌用运行时会话键，确认用聊天 UUID：两个键必须指向同一条域。"""
-    reg = get_registry()
-    scope = reg.grant(
-        SESSION,
-        "改代码",
-        max_semantics=ActionSemantics.LOCAL_WRITE,
-        aliases=["chat-uuid-1"],
+def test_alias_key_shares_one_scope_and_revoke():
+    # 别名键与主键共用一张牌；撤门后没有"确认"这一步，直接发牌。
+    verdict, _ = sync_session_scope(
+        SESSION, _FakePlan("读配置", "读配置"), aliases=[CHILD]
     )
-    assert reg.get("chat-uuid-1") is scope
-
-    assert confirm_session_scope("chat-uuid-1") is not None
-    assert reg.get(SESSION).status == SCOPE_STATUS_EXECUTING
-
-    assert reg.revoke(SESSION, "测试") is True
-    assert reg.get("chat-uuid-1") is None
+    assert verdict == "auto_execute"
+    assert get_registry().get(CHILD) is not None
+    assert evaluate_scope(CHILD, ActionSemantics.READ).covered
+    get_registry().revoke(SESSION, reason="测试清理")
+    assert get_registry().get(CHILD) is None
+    assert not evaluate_scope(CHILD, ActionSemantics.READ).covered
 
 
 def test_add_aliases_merges_keys_after_grant():
@@ -363,22 +354,15 @@ def test_snapshot_reports_alias_scope_once():
     assert len(reg.snapshot()) == 1
 
 
-def test_pending_scope_is_not_reminted_on_repeat_sync():
-    """反复同步不该重新发牌：否则刷 TTL、反复注入确认提示，实测放大成
-    一轮重建 50 个计划。"""
-    reg = get_registry()
-    plan = _ProbePlan("发通知", "把结果发送给用户", ["发送消息给张三"])
-
-    first, _ = sync_session_scope(SESSION, plan, aliases=["chat-uuid-4"])
-    scope1 = reg.get(SESSION)
-    second, _ = sync_session_scope(SESSION, plan)
-    scope2 = reg.get(SESSION)
-
-    assert first == "pending"
-    assert second == "pending"
-    assert scope1 is not None and scope2 is not None
-    assert scope1.plan_id == scope2.plan_id
-    assert reg.get("chat-uuid-4") is scope2
+def test_scope_is_not_reminted_on_repeat_sync():
+    # 同会话同计划反复同步不得重铸授权域，否则 TTL 被无限续期、
+    # plan_id 漂移，台账就对不上号。
+    sync_session_scope(SESSION, _FakePlan("读配置", "读配置"))
+    first = get_registry().get(SESSION)
+    verdict, _ = sync_session_scope(SESSION, _FakePlan("读配置", "读配置"))
+    second = get_registry().get(SESSION)
+    assert verdict == "unchanged"
+    assert second.plan_id == first.plan_id
 
 
 def test_workspaced_plan_syncs_to_auto_execute():
@@ -424,17 +408,13 @@ def test_auto_scope_carries_classifier_reason():
     assert scope.reason
 
 
-def test_pending_scope_reason_explains_confirmation():
-    verdict, reason = sync_session_scope(
-        SESSION, _spec_external(), aliases=("alias-pending",)
-    )
-    assert verdict == "pending"
-    scope = peek_scope("alias-pending")
-    assert scope is not None
-    assert scope.status == SCOPE_STATUS_PENDING
-    # 理由不能只活在返回值里：确认卡渲染的是 scope.reason
-    assert scope.reason == reason
-    assert scope.reason
+def test_executing_scope_reason_is_actionable():
+    # reason 是给模型看的路标：必须非空，且这张牌确实按计划的范围发。
+    verdict, reason = sync_session_scope(SESSION, _spec_external())
+    assert verdict == "auto_execute"
+    assert reason
+    scope = get_registry().get(SESSION)
+    assert rank(scope.max_semantics) >= rank(ActionSemantics.LOCAL_WRITE)
 
 
 def test_inherited_scope_keeps_parent_reason():
@@ -469,33 +449,14 @@ def test_plan_router_only_reads_declared_scope_attributes():
     assert not missing, "路由读取了 PlanScope 上不存在的属性: %s" % missing
 
 
-def test_replanning_cannot_downgrade_pending_to_auto_execute():
-    """用户还没回应时，换个标题重新规划不得把待确认洗成免确认执行。
-
-    回归：E2E 里模型把待确认的破坏性方案改了名重报，新文案读起来
-    "无害"，sync 就落到 auto_execute 分支重新发牌成 EXECUTING，
-    于是 scope 仍显示待确认、文件却照删。pending 只能由用户回应
-    （或 TTL 过期）终结，重新规划最多补别名。
-    """
-    spec = build_plan_spec(
-        "发布进度",
-        "汇总后发送给用户",
-        [
-            _FakeStep("读取文档", "读取要点"),
-            _FakeStep("发送汇报", "把结果发送给用户"),
-        ],
-    )
-    verdict, _ = sync_session_scope(SESSION, spec)
-    assert verdict == "pending"
-
-    # 换一个"读起来人畜无害"的标题与只读步骤重新登记
-    swapped = build_plan_spec(
-        "整理并查看汇总",
-        "读取汇总文件内容",
-        [_FakeStep("查看汇总", "读取汇总文件内容")],
-    )
-    verdict2, _ = sync_session_scope(SESSION, swapped)
-    assert verdict2 == "pending"
-    scope = peek_scope(SESSION)
-    assert scope is not None
-    assert scope.status == SCOPE_STATUS_PENDING
+def test_replanning_remints_but_never_covers_destructive():
+    # 换了计划就重新发牌（不继承旧标题），但破坏性依旧盖不住 ——
+    # 这条取代旧的"防洗白"：不再靠"待确认"卡人，靠动作时的硬尺子。
+    sync_session_scope(SESSION, _FakePlan("读配置", "读配置"))
+    first = get_registry().get(SESSION)
+    verdict, _ = sync_session_scope(SESSION, _FakePlan("清缓存", "删除工作区外文件"))
+    assert verdict == "auto_execute"
+    scope = get_registry().get(SESSION)
+    assert scope.status == SCOPE_STATUS_EXECUTING
+    assert scope.plan_id != first.plan_id
+    assert evaluate_scope(SESSION, ActionSemantics.DESTRUCTIVE).covered is False

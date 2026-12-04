@@ -2278,11 +2278,6 @@
     "title": "プラン",
     "noPlan": "アクティブなプランがありません",
     "noPlanHint": "/plan <説明> でプランを作成",
-    "confirmTitle": "このステップはOKをください：{{title}}",
-    "confirmHint": "確認後は通常の工程が自動実行されます。外部への影響や破壊的な操作は個別に承認が必要です。",
-    "confirmAction": "OK、進めて",
-    "confirmSuccess": "計画を確認しました",
-    "confirmFailed": "確認に失敗しました",
     "progress": "進捗",
     "outcome": "結果",
     "state": {
@@ -2290,8 +2285,7 @@
       "in_progress": "作業中",
       "done": "できました",
       "abandoned": "キャンセル"
-    },
-    "pendingConfirm": "あなたの確認待ち"
+    }
   },
   "admin": {
     "confirmDisable": "ユーザーを無効化しますか",
@@ -2718,19 +2712,12 @@
   },
   "planBoard": {
     "title": "進捗",
-    "unnamed": "名称未設定の計画",
-    "inProgress": "作業中",
-    "notStarted": "まだ始めていません",
-    "completed": "すべて完了",
-    "abandoned": "キャンセル",
+    "inProgress": "進行中",
+    "notStarted": "未開始",
+    "completed": "完了",
     "stepProgress": "{{done}}/{{total}} ステップ",
-    "result": "結果",
-    "goal": "目標",
-    "resultMissing": "結果は未記録",
-    "pendingBadge": "確認待ち",
     "collapseAria": "計画を折りたたむ",
-    "expandAria": "計画を展開",
-    "paused": "途中で停止"
+    "expandAria": "計画を展開"
   },
   "sceneHealth": {
     "title": "シーンの健全性",

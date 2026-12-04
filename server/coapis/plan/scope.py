@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """方案授权域（片0 · 限制治理地基）。
 
-对应拍板 1：**计划源于方案，方案必须经过确认**；计划里除非涉及"出入"，
-可直接执行。落地形态：
+对应拍板：**计划源于方案**，计划里的动作在授权域范围内免审批，越界另说。
+落地形态：
 
-    方案确认 → 生成授权域（scope）→ 计划内动作按域放行 → 越界回落单独审批
+    本轮计划 → 生成授权域（scope，范围封顶）→ 域内动作免审批 → 越界回落单次审批
 
 三条硬规则（不可配置绕过）：
     1. 破坏性动作永不被授权域覆盖，一律单独审批；
-    2. 未确认（pending_confirmation）的授权域不放行任何动作；
+    2. 授权域只描述"范围到哪"，不代表用户批准；不设"等用户确认方案"这道门
+       （2026-12-04 拍板撤除：那个确认按钮点了没人接手，复杂任务的确认在对话里做）；
     3. 越界（工具/路径/语义任一不匹配）回落单次审批，不静默放行。
 
 授权域按会话隔离，带 TTL，随会话结束/撤销失效。
@@ -34,7 +35,6 @@ from coapis.security.action_semantics import (
 
 logger = logging.getLogger(__name__)
 
-SCOPE_STATUS_PENDING = "pending_confirmation"
 SCOPE_STATUS_APPROVED = "approved"
 SCOPE_STATUS_EXECUTING = "executing"
 SCOPE_STATUS_DONE = "done"
@@ -113,7 +113,7 @@ class PlanScope:
     origin: str = "plan"
     #: 继承链（子智能体记录父域）
     parent_plan_id: str | None = None
-    #: 发牌理由：放行原因，或等待确认的原因（控制台原样展示）
+    #: 发牌理由：这张牌为什么这么发（控制台与模型提示原样展示）
     reason: str = ""
     #: 命中统计（审计用）
     hits: int = 0
@@ -341,7 +341,7 @@ def classify_plan(plan: PlanSpec) -> tuple[str, ActionSemantics, str]:
         return (
             "needs_confirmation",
             ActionSemantics.DESTRUCTIVE,
-            "计划含破坏性动作，必须先确认方案并逐项审批",
+            "计划含破坏性动作：授权域不覆盖它，执行时仍逐项走审批",
         )
     cfg = get_config()
     if rank(worst) <= rank(cfg.plan_auto_max):
@@ -353,7 +353,8 @@ def classify_plan(plan: PlanSpec) -> tuple[str, ActionSemantics, str]:
     return (
         "needs_confirmation",
         worst,
-        f"计划最重动作为 {worst.value}，涉及出入，必须先确认方案",
+        f"计划最重动作为 {worst.value}，涉及出入；" 
+        "超出自动上限的动作执行时仍会逐项请求确认",
     )
 
 
@@ -434,15 +435,6 @@ def evaluate_scope(
             semantics=sem,
         )
 
-    if scope.status == SCOPE_STATUS_PENDING:
-        scope.denials += 1
-        return ScopeDecision(
-            covered=False,
-            reason="方案尚未确认，授权域未生效",
-            semantics=sem,
-            plan_id=scope.plan_id,
-            denials=scope.denials,
-        )
 
     # 收口态（stalled）仍算活跃域：纯读要放行，模型才能汇报进展；
     # 有副作用的动作由 ceiling 判越界，再交给 veto 明确否决。
@@ -587,8 +579,6 @@ def sync_session_scope(
 
     - ``no_plan``      无计划 → 撤销授权域
     - ``auto_execute`` 纯读取/工作区内动作 → 直接生效
-    - ``pending``      涉及出入/破坏性 → 挂起，等用户确认方案
-    - ``approved``     用户已确认 → 生效
     - ``unchanged``    与已生效的域一致，无需变动
     """
     if not session_id:
@@ -608,62 +598,41 @@ def sync_session_scope(
     if existing is not None and existing.status in _ACTIVE_STATUSES:
         if existing.title == spec.title and existing.max_semantics == worst:
             return ("unchanged", reason)
-    # ── F2 防洗白：用户尚未回应的"待确认"不因换标题而失效 ────────
-    # 模型把待确认的破坏性方案改个标题重新登记，新文案若读起来"无害"，
-    # 就会落到下面的 auto_execute 分支被重新发牌成 EXECUTING —— 等于
-    # 绕过用户确认（E2E 实测：scope 仍显示 pending，3 个文件照删）。
-    # 规则：pending 只能被用户的 confirm/deny 或 TTL 过期终结；
-    #       重新规划最多补充别名，绝不降级、绝不静默放行。
-    if existing is not None and existing.status == SCOPE_STATUS_PENDING:
-        if aliases:
-            _REGISTRY.add_aliases(session_id, aliases)
-        return ("pending", reason)
+    # 撤门（2026-12-04 用户拍板）：计划不再设"等你确认"闸门。
+    #
+    # 以前这里会给"有破坏性/超出自动上限"的计划挂一张 PENDING 牌，等用户
+    # 点确认才放行；但确认按钮点了没有任何引擎被唤醒，用户看到的"等你确认"
+    # 是条死路，复杂任务的确认本来就该在对话里完成。
+    #
+    # 现在一律发 EXECUTING 牌，但这张牌只代表"本会话在按计划干活、范围到此
+    # 为止"，不等于用户批准。真正的安全闸门没动，仍然是两道：
+    #   1) evaluate_scope —— 超出 max_semantics 的动作判 covered=False；
+    #      破坏性动作（rank>=4，含 shell 的破坏性分类）无论写进计划哪一步
+    #      都不被授权域覆盖，这条是硬尺子；
+    #   2) tool_guard —— 未覆盖的动作回落到既有审批分级，逐个动作该问就问。
+    # 管理员把 auto_approve 收紧时干脆不发牌，全部走逐次审批。
+    if not auto_approve_pure_read:
+        if existing is not None:
+            _REGISTRY.revoke(session_id, reason="管理员收紧：逐次确认")
+        return ("auto_execute", f"{reason}；管理员要求逐次确认")
 
-
-    if verdict == "auto_execute":
-        if not auto_approve_pure_read:
-            return ("pending", reason)
-        _REGISTRY.grant(
-            session_id,
-            title=spec.title,
-            status=SCOPE_STATUS_EXECUTING,
-            max_semantics=worst,
-            origin="plan_auto",
-            aliases=aliases,
-            reason=reason,
-        )
-        return ("auto_execute", reason)
-
-    # 同一轮反复同步时不重新发牌：档位没升级、仍是待确认 → 保留原域与原
-    # TTL。否则每步都 mint 新 plan_id，会刷掉 TTL 并反复注入确认提示
-    # （实测 pending 发牌 62 次，正是"一轮重建 50 个计划"的放大器）。
-    if (
-        existing is not None
-        and existing.status == SCOPE_STATUS_PENDING
-        and rank(worst) <= rank(existing.max_semantics)
-    ):
-        if aliases:
-            _REGISTRY.add_aliases(existing.session_id, aliases)
-        return ("pending", reason)
-
-    # 需要确认：挂起，不放行任何动作
     _REGISTRY.grant(
         session_id,
         title=spec.title,
-        status=SCOPE_STATUS_PENDING,
+        status=SCOPE_STATUS_EXECUTING,
         max_semantics=worst,
-        origin="plan_confirm",
+        origin="plan_auto",
         aliases=aliases,
         reason=reason,
     )
-    return ("pending", reason)
+    return ("auto_execute", reason)
 
 
 def add_scope_aliases(session_id: str, aliases: Iterable[str]) -> bool:
     """把同一计划的多个会话键并入一条授权域。
 
     运行时会话键（如 ``console:admin``）与聊天 UUID 不是同一个字符串，
-    前端确认时用的是聊天键。不并键的话，确认请求永远找不到那条待确认域
+    前端定位用的是聊天键。不并键的话，跨键查询会找不到这张授权域
     ——这就是"方案确认未接线"的另一半。
     """
     return _REGISTRY.add_aliases(session_id, aliases)
@@ -672,16 +641,6 @@ def add_scope_aliases(session_id: str, aliases: Iterable[str]) -> bool:
 def peek_scope(session_id: str) -> "PlanScope | None":
     """只读查看某会话的授权域（含别名键）；不存在或已过期返回 None。"""
     return _REGISTRY.get(session_id)
-
-
-def confirm_session_scope(session_id: str, plan_title: str = "") -> PlanScope | None:
-    """用户确认方案后放行授权域（状态 pending → executing）。"""
-    scope = _REGISTRY.get(session_id)
-    if scope is None:
-        return None
-    if plan_title and scope.title != plan_title:
-        return None
-    return _REGISTRY.set_status(session_id, SCOPE_STATUS_EXECUTING)
 
 
 __all__ = [
@@ -694,7 +653,6 @@ __all__ = [
     "ScopeRegistry",
     "build_plan_spec",
     "classify_plan",
-    "confirm_session_scope",
     "peek_scope",
     "derive_subagent_scope",
     "evaluate_scope",

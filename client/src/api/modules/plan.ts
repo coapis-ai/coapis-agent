@@ -71,14 +71,6 @@ export interface PlanScopeView {
   denials: number;
 }
 
-/** POST /plan/confirm 的响应。 */
-export interface ConfirmPlanResponse {
-  ok: boolean;
-  status: string;
-  plan_title: string;
-  max_semantics: string;
-  remaining_seconds: number;
-}
 export function unwrapPlan(
   body: PlanQueryResponse | PlanStateResponse | null | undefined,
 ): PlanStateResponse | null {
@@ -146,12 +138,6 @@ export const planApi = {
       scope: res.scope ?? null,
     };
   },
-
-  confirmPlan: (body: { session_id: string; plan_title?: string }) =>
-    request<ConfirmPlanResponse>("/plan/confirm", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
   /** Resolved plan for a session, or ``null`` when there is none. */
   getCurrentPlan: async (
     sessionId?: string,

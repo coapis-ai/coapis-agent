@@ -13,6 +13,8 @@
  * 断言全部对着真实渲染的 DOM 写，不锁 CSS 类名。
  */
 import { fireEvent, act, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ChatPlanCard from "../ChatPlanCard";
 import { resolvePlanHistory } from "@/api/modules/plan";
@@ -165,7 +167,7 @@ describe("ChatPlanCard", () => {
     await pushFocusPlanFromMock();
 
     expect(await screen.findByText("进度")).toBeInTheDocument();
-    expect(screen.getByText("正在做")).toBeInTheDocument();
+    expect(screen.getByText("进行中")).toBeInTheDocument();
     expect(screen.getByText("1/2 步")).toBeInTheDocument();
     // 执行中：步骤直接铺开，不用点
     expect(screen.getByText("写文档")).toBeInTheDocument();
@@ -198,7 +200,7 @@ describe("ChatPlanCard", () => {
     // 答完也摊着：步骤看得见，按钮写着「收起」。
     expect(await screen.findByText("进度")).toBeInTheDocument();
     expect(screen.getByText("生成 lifecycle 说明文档")).toBeInTheDocument();
-    expect(screen.getByText("都办完了")).toBeInTheDocument();
+    expect(screen.getByText("完成")).toBeInTheDocument();
     expect(screen.getByText("2/2 步")).toBeInTheDocument();
     expect(screen.getByText("写文档")).toBeInTheDocument();
     const toggle = screen.getByTestId("plan-toggle");
@@ -275,8 +277,8 @@ describe("ChatPlanCard", () => {
     render(<ChatPlanCard chatId="chat-1" isLast />);
     await pushFocusPlanFromMock();
 
-    await waitFor(() => expect(screen.getByText("都办完了")).toBeInTheDocument());
-    expect(screen.queryByText("正在做")).toBeNull();
+    await waitFor(() => expect(screen.getByText("完成")).toBeInTheDocument());
+    expect(screen.queryByText("进行中")).toBeNull();
 
     // 勾完的计划不再轮询。允许「收尾补刷」（2.5s / 8s 各一次，组件里写死的
     // 设计，用来兜最后一步晚落库），但补刷窗口过后必须彻底停住。
@@ -319,7 +321,19 @@ describe("ChatPlanCard", () => {
     // 一行一条之后，明细都收在这一步的 title 里，不再单独占行。
     const rows = document.querySelectorAll("li[data-state]");
     const titles = Array.from(rows).map((el) => el.getAttribute("title") || "");
-    expect(titles.some((x) => x.includes("结果还没记"))).toBe(true);
+    // 占位词已删（去过度设计）：悬浮里不该再出现「结果还没记」
+    expect(titles.some((x) => x.includes("结果还没记"))).toBe(false);
+    // 真正不许丢的守卫：没交出结果的步骤不能打绿勾，只能挂 ! 
+    const rowOf = (name: string) => {
+      let el: HTMLElement | null = screen.getByText(name).parentElement;
+      while (el && !/[!\u2713]/.test(el.textContent ?? "")) {
+        el = el.parentElement;
+      }
+      return el?.textContent ?? "";
+    };
+    expect(rowOf("空口的步骤")).toContain("!");
+    expect(rowOf("空口的步骤")).not.toContain("\u2713");
+    expect(rowOf("有产出的步骤")).toContain("\u2713");
     expect(screen.getByText("空口的步骤")).toBeInTheDocument();
     expect(titles.some((x) => x.includes("产出 A 文件"))).toBe(true);
     expect(screen.getByText("有产出的步骤")).toBeInTheDocument();
@@ -346,8 +360,8 @@ describe("ChatPlanCard", () => {
     render(<ChatPlanCard chatId="chat-1" isLast />);
 
     await screen.findByText("抓热点");
-    expect(screen.getByText("都办完了")).toBeInTheDocument();
-    expect(screen.queryByText("正在做")).toBeNull();
+    expect(screen.getByText("完成")).toBeInTheDocument();
+    expect(screen.queryByText("进行中")).toBeNull();
     expect(screen.getByText("2/2 步")).toBeInTheDocument();
   });
   it("多份计划只展示当前这一份，历史轮次的一份都不列", async () => {
@@ -449,7 +463,7 @@ describe("ChatPlanCard", () => {
     );
     expect(screen.getByText("查今天热点")).toBeInTheDocument();
     expect(screen.getByText("2/2 步")).toBeInTheDocument();
-    expect(screen.getByText("都办完了")).toBeInTheDocument();
+    expect(screen.getByText("完成")).toBeInTheDocument();
     // 刷新后看到的是「那一轮」的样子，不是「现在」的样子：一次接口都不该发
     expect(getCurrentPlanWithScope).not.toHaveBeenCalled();
   });
@@ -466,8 +480,8 @@ describe("ChatPlanCard", () => {
     render(
       <ChatPlanCard chatId="chat-1" isLast={false} snapshot={snapshotPaused} />,
     );
-    expect(screen.getByText("停在半路")).toBeInTheDocument();
-    expect(screen.queryByText("都办完了")).not.toBeInTheDocument();
+    expect(screen.getByText("进行中")).toBeInTheDocument();
+    expect(screen.queryByText("完成")).not.toBeInTheDocument();
     expect(screen.getByText("1/2 步")).toBeInTheDocument();
   });
 
@@ -494,9 +508,9 @@ describe("ChatPlanCard", () => {
         snapshot={snapshotNotStarted}
       />,
     );
-    expect(screen.getByText("还没开始")).toBeInTheDocument();
-    expect(screen.queryByText("停在半路")).not.toBeInTheDocument();
-    expect(screen.queryByText("都办完了")).not.toBeInTheDocument();
+    expect(screen.getByText("未开始")).toBeInTheDocument();
+    expect(screen.queryByText("进行中")).not.toBeInTheDocument();
+    expect(screen.queryByText("完成")).not.toBeInTheDocument();
     expect(screen.getByText("0/2 步")).toBeInTheDocument();
   });
 
@@ -583,5 +597,96 @@ describe("轮次归属（防幽灵）", () => {
     getCurrentPlanWithScope.mockResolvedValue({ plan: running, plans: [running] });
     render(<ChatPlanCard chatId="chat-1" isLast />);
     await screen.findByText("进行中的计划");
+  });
+});
+
+
+// ── 「等你确认」这道门必须彻底没了 ────────────────────────────────────────
+// 小蜜蜂拍板（2026-12-04）：计划不再设"点一下才开跑"的确认点——复杂任务靠对话确认，
+// 破坏性动作照旧走工具级安全审批。这道门以前是装饰性的（后端根本不查它），
+// 点了没反应反而让人以为卡住了。这里把它钉死：卡片上不许再长出任何确认类按钮。
+describe("ChatPlanCard · 确认门已撤除（反证）", () => {
+  const CONFIRM_WORDS = [
+    "等你确认",
+    "待你确认",
+    "确认执行",
+    "继续执行",
+    "开始执行",
+    "批准执行",
+  ];
+
+  const zombiePlan = (
+    state: PlanStateResponse["state"],
+    finished: boolean,
+  ) =>
+    body([
+      plan({
+        id: "p-zombie",
+        name: "排查启动失败",
+        state,
+        finished,
+        subtasks: [
+          step({ name: "定位报错日志", state: "in_progress" }),
+          step({ name: "修正配置并重启" }),
+        ],
+      }),
+    ]);
+
+  const renderWith = (
+    state: PlanStateResponse["state"],
+    finished: boolean,
+  ) => {
+    getCurrentPlanWithScope.mockResolvedValue(zombiePlan(state, finished));
+    const { container } = render(<ChatPlanCard chatId="chat-1" isLast />);
+    return container;
+  };
+
+  const assertNoConfirmButton = (container: HTMLElement) => {
+    const buttons = Array.from(container.querySelectorAll("button")).map(
+      (node) => (node.textContent || "").trim(),
+    );
+    const haystack = `${buttons.join("|")}|${container.textContent || ""}`;
+    for (const word of CONFIRM_WORDS) {
+      expect(haystack).not.toContain(word);
+    }
+  };
+
+  it("执行中的计划照常渲染，且不出现任何确认类按钮", async () => {
+    const container = renderWith("in_progress", false);
+    // 先确认卡片真的画出来了，否则"没有按钮"这条断言就是空转。
+    await waitFor(() =>
+      expect(screen.getByText("定位报错日志")).toBeInTheDocument(),
+    );
+    assertNoConfirmButton(container);
+  });
+
+  for (const caseState of ["done", "abandoned"] as const) {
+    it(`${caseState} 状态下也不允许出现确认类按钮`, async () => {
+      const container = renderWith(caseState, caseState === "done");
+      await act(async () => {
+        await Promise.resolve();
+      });
+      assertNoConfirmButton(container);
+    });
+  }
+
+  it("api 层不再暴露确认端点调用", () => {
+    // 前端模块里不该再有 confirm 字样，否则等于给用户留一扇没人接的门。
+    const source = readFileSync(
+      path.resolve(process.cwd(), "src/api/modules/plan.ts"),
+      "utf8",
+    );
+    expect(source.toLowerCase()).not.toContain("confirm");
+  });
+
+  it("四语言文案不再保留「等你确认」这类确认提示", () => {
+    for (const lang of ["zh", "en", "ja", "ru"]) {
+      const text = readFileSync(
+        path.resolve(process.cwd(), `src/locales/${lang}.json`),
+        "utf8",
+      );
+      expect(text).not.toContain("pendingConfirm");
+      expect(text).not.toContain("等你确认");
+    }
   });
 });

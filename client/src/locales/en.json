@@ -2875,11 +2875,6 @@
     "title": "Plan",
     "noPlan": "No active plan",
     "noPlanHint": "Use /plan <description> to create a plan",
-    "confirmTitle": "This step needs your OK: {{title}}",
-    "confirmHint": "After confirmation routine steps run automatically; actions that leave the workspace or are destructive still need individual approval.",
-    "confirmAction": "Yes, go ahead",
-    "confirmSuccess": "Plan confirmed",
-    "confirmFailed": "Confirmation failed",
     "progress": "Progress",
     "outcome": "Outcome",
     "state": {
@@ -2887,8 +2882,7 @@
       "in_progress": "In progress",
       "done": "Done",
       "abandoned": "Cancelled"
-    },
-    "pendingConfirm": "Needs your OK"
+    }
   },
   "files": {
     "upload": "Upload",
@@ -3336,19 +3330,12 @@
   },
   "planBoard": {
     "title": "Progress",
-    "unnamed": "Untitled plan",
     "inProgress": "In progress",
-    "notStarted": "Not started yet",
-    "completed": "All done",
-    "abandoned": "Cancelled",
+    "notStarted": "Not started",
+    "completed": "Done",
     "stepProgress": "{{done}}/{{total}} steps",
-    "result": "Result",
-    "goal": "Goal",
-    "resultMissing": "Result not recorded",
-    "pendingBadge": "Awaiting your confirmation",
     "collapseAria": "Collapse plan",
-    "expandAria": "Expand plan",
-    "paused": "Stopped partway"
+    "expandAria": "Expand plan"
   },
   "sceneHealth": {
     "title": "Scene readiness",

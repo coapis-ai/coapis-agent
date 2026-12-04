@@ -67,8 +67,24 @@ describe("聊天执行区文案语气锁（亲切版）", () => {
     // 只钉用户点名改过的几处，避免锁太死挡住正常微调
     expect(zh.chat.deepThinking).toBe("思考");
     expect(zh.planBoard.title).toBe("进度");
-    expect(zh.planBoard.notStarted).toBe("还没开始");
-    expect(zh.planBoard.resultMissing).toBe("结果还没记");
+    // 2026-12-04 用户拍板：状态只留三档（未开始/进行中/完成），
+    // 其余占位词一律清空，别再冒出来
+    expect(zh.planBoard.notStarted).toBe("未开始");
+    expect(zh.planBoard.inProgress).toBe("进行中");
+    expect(zh.planBoard.completed).toBe("完成");
+    // 进度条的词表就这 9 个：三态 + 标题 + 计数 + 目标/结果 + 收起/展开
+    // 多余的占位词（未命名计划/等你确认/结果还没记/停在半路/已取消）已下线
+    expect(Object.keys(zh.planBoard).sort()).toEqual(
+      [
+        "collapseAria",
+        "completed",
+        "expandAria",
+        "inProgress",
+        "notStarted",
+        "stepProgress",
+        "title",
+      ].sort(),
+    );
     expect(zh.chat.tool.running).toBe("正在处理");
     expect(zh.chat.tool.params).toBe("做什么");
     expect(zh.chat.tool.output).toBe("结果");

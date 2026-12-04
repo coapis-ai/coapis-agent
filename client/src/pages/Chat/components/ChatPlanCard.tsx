@@ -24,11 +24,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, message } from "antd";
 import {
   planApi,
   subscribePlanUpdates,
-  type PlanScopeView,
   type PlanStateResponse,
   type SubTaskResponse,
 } from "@/api/modules/plan";
@@ -165,10 +163,6 @@ export default function ChatPlanCard({
   const [plans, setPlans] = useState<PlanStateResponse[]>([]);
   const [openKeys, setOpenKeys] = useState<Record<string, boolean>>({});
 
-  // 作用域：计划是否还在等用户确认（pending_confirmation）。不接这个字段，
-  // 卡片会把「等你点确认」显示成「进行中」，用户只能干看着 0/N 不动。
-  const [scope, setScope] = useState<PlanScopeView | null>(null);
-  const [confirming, setConfirming] = useState(false);
   // 本组件挂载期间（≈本轮）由 SSE 推过的计划 id。切换会话即清空，因此
   // 历史上的计划不会因为"它是最近的一份"就被当作当前计划显示。
   const pushedRef = useRef<Set<string>>(new Set());
@@ -210,22 +204,6 @@ export default function ChatPlanCard({
   // 真值（计划接口已返回 2 条、组件也确实挂载并在轮询，卡片却整轮 0 命中），
   // 所以改成取消息流里最后一条非用户消息的 id 与本轮 turnId 比对。turnId 拿不
   // 到时退回 isLast；两头都拿不到就默认显示——宁可多显示，也不要整轮空白。
-  const pendingConfirm = scope?.status === "pending_confirmation";
-
-  const handleConfirm = async () => {
-    const title = scope?.plan_title;
-    if (!chatId || !title) return;
-    setConfirming(true);
-    try {
-      await planApi.confirmPlan({ session_id: chatId, plan_title: title });
-      message.success(t("plan.confirmSuccess", "方案已确认，开始执行"));
-      void refresh();
-    } catch {
-      message.error(t("plan.confirmFailed", "确认失败"));
-    } finally {
-      setConfirming(false);
-    }
-  };
 
   const ownsTurn = (() => {
     if (!cardData) return isLast !== false;
@@ -277,7 +255,6 @@ export default function ChatPlanCard({
     for (const key of keys) {
       try {
         const res = await planApi.getCurrentPlanWithScope(key);
-        setScope(res.scope || null);
         const list = res.plans || [];
         if (list.length > 0) {
           keyRef.current = key;
@@ -391,27 +368,28 @@ export default function ChatPlanCard({
   };
 
   const stateLabel = (plan: PlanStateResponse, isNowLive: boolean) => {
+    // 取消的计划不再出状态词，免得把「取消」说成「完成」
     if (plan.state === "abandoned") {
-      return t("planBoard.abandoned", "已取消");
+      return "";
     }
     if (allStepsDone(plan)) {
-      return t("planBoard.completed", "都办完了");
+      return t("planBoard.completed", "完成");
     }
     if (!isNowLive) {
       // 收尾态得分开说（2026-11-25 用户要求用语准确）：
-      // 一步没迈=还没开始（多半卡在确认门被晾下），走了一半停下=停在半路。
+      // 一步没迈=还没开始（计划刚建好、这一步还没落到执行），走了一半停下=停在半路。
       // 勾没走完却说「都办完了」是撒谎，所以这里绝不返回 completed。
       const moved = (plan.subtasks || []).some((st) => st.state !== "todo");
       return moved
-        ? t("planBoard.paused", "停在半路")
-        : t("planBoard.notStarted", "还没开始");
+        ? t("planBoard.inProgress", "进行中")
+        : t("planBoard.notStarted", "未开始");
     }
-    // 一步都没动过就别写「进行中」：确认门关掉后计划会被晾在那里，0/N 一直挂着
+    // 一步都没动过就别写「进行中」：计划建好后模型可能直接结束本轮，0/N 一直挂着
     // 「进行中」看着像在跑，其实什么都没发生（实测 dev 会话 4ca25e52）。
     const moving = (plan.subtasks || []).some((st) => st.state !== "todo");
     return moving
-      ? t("planBoard.inProgress", "正在做")
-      : t("planBoard.notStarted", "还没开始");
+      ? t("planBoard.inProgress", "进行中")
+      : t("planBoard.notStarted", "未开始");
   };
 
   return (
@@ -421,18 +399,18 @@ export default function ChatPlanCard({
           {t("planBoard.title", "进度")}
         </span>
         <span className={styles.planName} title={focus.name}>
-          {focus.name || t("planBoard.unnamed", "未命名计划")}
+          {focus.name}
         </span>
         <span
             className={
-              (live && !allStepsDone(focus)) || pendingConfirm
+              (live && !allStepsDone(focus))
                 ? styles.chipLive
-                : styles.chipDone
+                : stateLabel(focus, live) === ""
+                  ? styles.chipHidden
+                  : styles.chipDone
             }
         >
-          {pendingConfirm
-            ? t("planBoard.pendingBadge", "等你确认")
-            : stateLabel(focus, live)}
+          {stateLabel(focus, live)}
         </span>
         <span className={styles.progress}>
           {t("planBoard.stepProgress", "{{done}}/{{total}} 步", {
@@ -463,30 +441,6 @@ export default function ChatPlanCard({
         </button>
       </div>
 
-      {focusOpen && pendingConfirm && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
-            padding: "6px 10px",
-            marginBottom: 6,
-            borderRadius: 6,
-            background: "rgba(250, 173, 20, 0.10)",
-            fontSize: 12,
-          }}
-        >
-          <span>
-            {t("plan.confirmTitle", { defaultValue: "这一步需要你点个头：{{title}}", title: scope?.plan_title || "" })}
-            {" · "}
-            {t("plan.confirmHint", "这一步要动到外部系统，确认后才开工")}
-          </span>
-          <Button size="small" type="primary" loading={confirming} onClick={handleConfirm}>
-            {t("plan.confirmAction", "可以，继续")}
-          </Button>
-        </div>
-      )}
       {focusOpen && (
         <div className={styles.body}>
           <ul className={styles.steps}>
@@ -502,7 +456,6 @@ export default function ChatPlanCard({
 }
 
 function StepRow({ step }: { step: SubTaskResponse }) {
-  const { t } = useTranslation();
   const goal = (step.expected_outcome || "").trim();
   const result = (step.outcome || "").trim();
 
@@ -527,9 +480,9 @@ function StepRow({ step }: { step: SubTaskResponse }) {
   // 卡里只留「这一步做什么」加状态点。目标、结果、结果待补这类细节收进
   // title 悬浮，不再各占一行——这块的作用是「做到哪了」，不是复盘报告。
   const detail = [
-    goal ? t("planBoard.goal", "目标") + ": " + goal : "",
-    result ? t("planBoard.result", "结果") + ": " + result : "",
-    step.outcome_pending ? t("planBoard.resultMissing", "结果还没记") : "",
+    // 悬浮里不再贴「目标：/结果：」标签，直接给这句话（2026-12-04 去过度设计）
+    goal || "",
+    result || "",
   ]
     .filter(Boolean)
     .join(" / ");

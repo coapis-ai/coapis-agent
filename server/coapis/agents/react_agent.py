@@ -941,9 +941,6 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         running_config = agent_config.running
         self._language = agent_config.language
 
-        # 方案授权域：记录"计划涉及出入、待用户确认方案"的原因（片0）
-        self._plan_scope_pending_reason: str | None = None
-
         # Initialize toolkit with built-in tools
         toolkit = self._create_toolkit(namesake_strategy=namesake_strategy)
 
@@ -4364,11 +4361,11 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
     async def _sync_plan_scope(self) -> None:
         """按当前计划同步方案授权域（片0 · 计划门禁）。
 
-        口径：计划源于方案，方案必须经过确认；计划里除非涉及"出入"
-        （对外发消息/写外部系统/破坏性），可直接执行。
-        - 纯读取/工作区内动作 → 授权域直接生效；
-        - 涉及出入/破坏性 → 授权域挂起，注入"先确认方案"提示，
-          期间所有需审批的动作回落单独审批（不静默放行）。
+        口径：计划源于方案。授权域按计划的动作语义分档：
+        - 纯读取/工作区内动作 → 授权域直接生效（免审批面）；
+        - 涉及出入/破坏性 → 牌照样发，但**不享受免审批面**：动作一律回落
+          既有审批分级逐条判断（低风险自动过，高风险弹审批卡）。不设计划级
+          「等你确认」门——复杂任务要确认，就在对话里确认。
         """
         notebook = getattr(self, "plan_notebook", None)
         if notebook is None:
@@ -4385,7 +4382,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
             # 拿它的动作清单放行本轮工具，等于绕过审批。
             plan = current_plan_for_turn(notebook)
             # 授权域同时登记运行时主键与聊天 UUID：前端按聊天 UUID 寻址，
-            # 只登记主键时面板查不到挂起的方案，"待确认"卡片永远不出现。
+            # 只登记主键时面板查不到这张牌。
             chat_id = str(self._request_context.get("chat_id") or "")
             verdict, reason = sync_session_scope(
                 session_id,
@@ -4396,36 +4393,9 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
             logger.debug("plan-scope sync skipped", exc_info=True)
             return
 
-        if verdict == "pending":
-            if self._plan_scope_pending_reason != reason:
-                self._plan_scope_pending_reason = reason
-                await self._inject_plan_confirm_hint(reason)
-            return
-        if getattr(self, "_plan_scope_pending_reason", None):
-            # 计划已变更且不再需要确认，清掉挂起提示
-            self._plan_scope_pending_reason = None
-
-    async def _inject_plan_confirm_hint(self, reason: str) -> None:
-        """提示智能体：当前计划涉及出入，先向用户确认方案再执行。"""
-        try:
-            from coapis.compat import Msg, TextBlock
-
-            hint = (
-                f"<plan-confirmation-required>{reason}。"
-                "请先向用户说明方案要点并取得确认，再执行涉及出入的步骤；"
-                "确认前可继续执行计划内的只读/工作区内步骤。"
-                "</plan-confirmation-required>"
-            )
-            await self.memory.add(
-                Msg(
-                    "system",
-                    [TextBlock(type="text", text=hint)],
-                    "system",
-                    name="plan_confirmation_required_hint",
-                ),
-            )
-        except Exception:  # pragma: no cover
-            logger.debug("plan-confirm hint injection skipped", exc_info=True)
+        if verdict not in ("auto_execute", "unchanged"):
+            # 本轮没有可用计划（或无会话标识）→ 授权域已清空，后续动作逐个走审批。
+            logger.debug("[PlanGate] 本轮未发牌: %s / %s", verdict, reason)
 
     async def _inject_advisor_hint(self, res: dict) -> None:
         """事中改道提示（v14 §3.4）：决策模型说方向偏了，下一轮动作吃它。
@@ -4562,7 +4532,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         except Exception:
             self._recent_tool_msgs = []
 
-        # --- 方案授权域同步（片0）：按当前计划语义授予/挂起授权域 ---
+        # --- 方案授权域同步（片0）：按当前计划语义发牌 / 收口 ---
         await self._sync_plan_scope()
         await self._maybe_backfill_plan()
 
