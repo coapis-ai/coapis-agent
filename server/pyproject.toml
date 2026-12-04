@@ -3,7 +3,12 @@ name = "coapis-agent"
 dynamic = ["version"]
 description = "CoApis is a **personal assistant** that runs in your own environment. It talks to you over multiple channels (DingTalk, Feishu, QQ, Discord, iMessage, etc.) and runs scheduled tasks according to your configuration. **What it can do is driven by Skills — the possibilities are open-ended.** Built-in skills include cron, PDF/Office handling, news digest, file reading, and more; you can add custom skills. All data and tasks run on your machine; no third-party hosting."
 readme = "README.md"
-requires-python = ">=3.10,<3.14"
+# 下限 3.11 的硬证据：agentscope 2.0.12 的元数据 requires_python 是 >=3.11，
+# 用 3.10 做联合解析直接无解（uv 原文：
+#   "the requested Python version (>=3.10) does not satisfy Python>=3.11 and
+#    agentscope==2.0.12 depends on Python>=3.11"）。
+# 上限 3.13 已实测可解析，3.14 未验证。
+requires-python = ">=3.11,<3.14"
 dependencies = [
     # ── 核心框架 ──
     "agentscope==2.0.12",
@@ -176,8 +181,18 @@ matrix = [
 whisper = [
     "openai-whisper>=20231117",
 ]
+# 原来的 "coapis[local,whisper]" 是坏声明：本包发布名是 coapis-agent（不是 coapis），
+# 而且 local 这个 extra 在本文件里根本不存在 —— uv 直接判"不可解"，pip 只报 warning
+# 就把整条丢掉，等于 full 一直是空的；镜像里的文档/搜索依赖全靠 Dockerfile 显式安装兜底。
+# 不进 full 的几项及原因：
+#   whisper：openai-whisper 会拖进 torch
+#   sip / sip-livekit：需要系统 pjsip 库与 realtime 音频链路
+#   browser：browser-use 1.x 钉 google-genai==2.34.0，与 agentscope[full] 的
+#            google-genai>=3.3.0 冲突，只能像现在这样在镜像单独阶段装
+#   （本地模型那条：代码里 huggingface_hub 是懒加载，缺了只提示；按 2026-12 拍板
+#     不给它加默认依赖，也暂不建 extra，等真需要时再补 local-model 可选位）
 full = [
-    "coapis[local,whisper]",
+    "coapis-agent[channels,documents,search,matrix]",
 ]
 sip = [
     "pyVoIP>=1.6.0",
@@ -186,7 +201,8 @@ sip = [
     "audioop-lts; python_version >= '3.13'",
 ]
 sip-livekit = [
-    "coapis[sip]",
+    # 同上：包名必须是发布名 coapis-agent，写成 coapis[sip] 时这条自引用会被丢弃
+    "coapis-agent[sip]",
     "livekit>=1.0.0",
     "livekit-api>=0.6.0",
 ]

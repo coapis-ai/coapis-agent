@@ -1,4 +1,4 @@
-﻿# Security constraints - force patched versions for transitive dependencies
+# Security constraints - force patched versions for transitive dependencies
 # Generated 2026-05-08 based on pip-audit scan results
 
 # CVE-2026-41425: Authlib OpenID Connect userinfo endpoint vulnerability

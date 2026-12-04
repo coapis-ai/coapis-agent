@@ -1,9 +1,13 @@
 # ═══════════════════════════════════════════════════════════════════
 # CoApis-agent 生产环境依赖
-# Python 版本要求: >=3.10,<3.14 (推荐 3.11)
-# 生成时间: 2026-10-09
-# 与 pyproject.toml 的 [project] dependencies 逐项镜像 — 单文件即可安装
-# 校验方式: 见 tech_docs/dependency-env-audit-2026-10-09.md
+# Python 版本要求: >=3.11,<3.14（3.11 是硬下限：agentscope 2.0.12 元数据 requires_python>=3.11，
+#   用 3.10 做联合解析直接无解；3.13 已实测可解析，3.14 未验证）
+# 生成时间: 2026-10-09，校准时间: 2026-12-04
+# 内容 = pyproject 的 [project] dependencies（核心）+ documents/search 两项 extras 的展开，
+#   即"核心 + 文档/搜索"的一份单文件清单；渠道/浏览器/语音等仍在各 extras 里按需装。
+# 注意: 镜像构建走的是 pyproject（builder 阶段 pip install -c constraints.txt .），
+#   本文件给人读、给 CI 与 tests/test_as2_import_gate.py 做依赖契约校验用。
+# 校验方式: 见 tech_docs/dependency-baseline-2026-12.md
 # ═══════════════════════════════════════════════════════════════════
 
 # 推荐安装方式（二选一，等价）:
