@@ -257,11 +257,22 @@ class PlanNotebook(StateModule):
                 concrete and measurable.
             subtasks (`list[SubTask]`):
                 A list of sequential sub-tasks that make up the plan.
+                Each subtask ``name`` must state the concrete result of
+                that step (e.g. "pull last week's order data"). Never
+                use a tool or capability name as a step name (e.g.
+                "create_plan", "write_file"), and never a bare vague
+                word such as "summarise", "organise", "misc".
 
         Returns:
             `ToolResponse`:
                 The response of the tool call.
         """
+        # 步骤名兜底：不许把「创建计划」「编辑文件」这种工具名当步骤名，
+        # 也不许只剩「汇总」「整理」这种有名无实的词（2026-12-04 用户拍板）
+        from ...plan.naming import clean_subtask_names
+
+        subtasks = clean_subtask_names(subtasks)
+
         plan = Plan(
             name=name,
             description=description,

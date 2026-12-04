@@ -776,7 +776,13 @@ const EnhancedToolCallCard: React.FC<EnhancedToolCallCardProps> = ({ data }) => 
   // 展开态尺子（2026-11-12 用户拍板）：统一收起——只有运行中临时展开，完成即收起。
   // manualOpen 为 null 表示用户从没手动开合过，此时完全跟随运行状态；
   // 用户一旦手动开合，之后一律以用户的为准，机器不再抢状态。
-  const hasDetails = Boolean(argumentsStr || outputStr) && !displayCfg.hideDetails;
+  // 计划类工具只出一行文字，不折叠成卡片（2026-12-04 用户拍板）
+  const isPlanNarration =
+    toolName === "create_plan" || toolName === "revise_current_plan";
+  const hasDetails =
+    !isPlanNarration &&
+    Boolean(argumentsStr || outputStr) &&
+    !displayCfg.hideDetails;
   const [manualOpen, setManualOpen] = useState<boolean | null>(null);
   const activeKey = computeCardActiveKey({ hasDetails, loading, manualOpen, blocked });
 
@@ -795,7 +801,7 @@ const EnhancedToolCallCard: React.FC<EnhancedToolCallCardProps> = ({ data }) => 
       }}
     >
       {/* 头部：图标 + 工具名 + 折叠按钮（右侧） */}
-      {(argumentsStr || outputStr) ? (
+      {(!isPlanNarration && (argumentsStr || outputStr)) ? (
         <Collapse
           ghost
           size="small"
