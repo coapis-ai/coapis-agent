@@ -36,6 +36,10 @@ from .unified_models import (
     ToolGuardConfig,
 )
 from .config_store import resolve_yaml_path
+from .content_guard import (
+    ContentWriteDecision,
+    evaluate_shell_content,
+)
 from .models import GuardFinding, GuardSeverity, GuardThreatCategory
 
 logger = logging.getLogger(__name__)
@@ -875,6 +879,25 @@ class UnifiedToolGuardEngine:
                 )
             return _make_result(action="allow", duration_ms=(time.monotonic() - t0) * 1000)
 
+        content = evaluate_shell_content(command_str)
+        content_action = content.action
+
+        def _apply_content(result: dict[str, Any]) -> dict[str, Any]:
+            if content_action == "allow" or result.get("action") == "allow":
+                return result
+            rules = result.setdefault("matched_rules", [])
+            existing_ids = {item.get("id") for item in rules}
+            for finding in content.findings:
+                if finding.get("id") not in existing_ids:
+                    rules.append(finding)
+            reason = result.get("reason") or ""
+            if content.reason and content.reason not in reason:
+                parts = [part for part in (reason, content.reason) if part]
+                result["reason"] = "; ".join(dict.fromkeys(parts))
+            if result.get("action") == "confirm" and result.get("level") == "L0":
+                result["level"] = "L2"
+            return result
+
         # ── Layer 1: Access Control ──
         if self.is_denied(tool_name):
             return _make_result(
@@ -892,13 +915,13 @@ class UnifiedToolGuardEngine:
                 self._audit_log_safely(
                     path_action, None, command_str, "L0", "path_layer", matched, [],
                 )
-                return _make_result(
+                return _apply_content(_make_result(
                     action=path_action,
                     command=command_str,
                     matched_rules=matched,
                     reason="path_layer: sensitive file target",
                     duration_ms=(time.monotonic() - t0) * 1000,
-                )
+                ))
             return _make_result(
                 action="allow",
                 command=command_str,
@@ -1011,6 +1034,7 @@ class UnifiedToolGuardEngine:
                 final_action = _max_action(
                     *(_effective_rule_action(rule) for rule, _ in rule_matches),
                     path_action,
+                    content_action,
                 )
                 if final_action == "allow":
                     final_action = "audit"
@@ -1018,14 +1042,14 @@ class UnifiedToolGuardEngine:
                     final_action, cmd_name, command_str, level or "L0",
                     "global_rule_override", matched_rules, findings,
                 )
-                return _make_result(
+                return _apply_content(_make_result(
                     action=final_action,
                     level=level,
                     command=cmd_name or command_str,
                     reason="global_rule_override",
                     matched_rules=matched_rules,
                     duration_ms=(time.monotonic() - t0) * 1000,
-                )
+                ))
 
             # Path layer must not be bypassed by demotion either.
             if path_action != "allow":
@@ -1034,29 +1058,32 @@ class UnifiedToolGuardEngine:
                     path_action, cmd_name, command_str, level or "L0",
                     "path_layer", matched, [],
                 )
-                return _make_result(
+                return _apply_content(_make_result(
                     action=path_action,
                     level=level,
                     command=cmd_name or command_str,
                     matched_rules=matched,
                     reason="path_layer: sensitive file target",
                     duration_ms=(time.monotonic() - t0) * 1000,
-                )
+                ))
 
             # No global rule matched → safe to return demoted result
-            final_action = effective_action or "allow"
+            final_action = _max_action(
+                effective_action or "allow",
+                content_action,
+            )
             if final_action in ("audit", "confirm"):
                 self._audit_log_safely(
                     final_action, cmd_name, command_str, level or "L0",
                     demotion_reason, [], [],
                 )
-            return _make_result(
+            return _apply_content(_make_result(
                 action=final_action,
                 level=level,
                 command=cmd_name or command_str,
                 reason=demotion_reason,
                 duration_ms=(time.monotonic() - t0) * 1000,
-            )
+            ))
 
         # ── Layer 3: Pattern Rules (only for non-demoted commands) ──
         rule_matches = self.match_rules(command_str, cmd_name)
@@ -1093,6 +1120,7 @@ class UnifiedToolGuardEngine:
 
         final_action = _max_action(
             rule_action, evasion_action, path_action, default_action,
+            content_action,
         )
 
         if final_action == "allow":
@@ -1120,7 +1148,7 @@ class UnifiedToolGuardEngine:
             final_action, cmd_name, command_str, level or "L0",
             reason, matched_rules, evasion_flags,
         )
-        return _make_result(
+        return _apply_content(_make_result(
             action=final_action,
             level=level,
             command=cmd_name or command_str,
@@ -1128,7 +1156,7 @@ class UnifiedToolGuardEngine:
             evasion_flags=evasion_flags,
             reason=reason,
             duration_ms=(time.monotonic() - t0) * 1000,
-        )
+        ))
 
     # ------------------------------------------------------------------
     # Compatibility: old guard() interface
