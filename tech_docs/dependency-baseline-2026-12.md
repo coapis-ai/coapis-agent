@@ -238,6 +238,10 @@ runtime-base（`python-docx==1.1.0` + 厂商 wheel）→ full（playwright/brows
 - `tests/test_as2_import_gate.py`（读 requirements.txt 做依赖契约校验的那个）：**8 passed**。
 - 全量后端测试：改动前基线 **2595 passed / 16 skipped（729.91s）**；改动后复跑
   **2595 passed / 16 skipped（368.48s），FAILED/ERROR 计数 0** —— 与基线完全一致，本轮零回归。
+- **镜像 builder 那条命令本身**也验过了：`.[full,dev,channels,documents,search,matrix,sip,sip-livekit]`
+  在 py3.11 一次性解出 **236** 个包（rc=0）；再放宽到 `--all-extras`（含 browser/whisper）也能解出
+  **276** 个包（rc=0）。也就是说修好 `[full]` 之后，构建路径不会因为我们自己的声明而卡住。
+
 
 
 ---
@@ -263,5 +267,17 @@ runtime-base（`python-docx==1.1.0` + 厂商 wheel）→ full（playwright/brows
 - **D7**：要不要让镜像真装一次 `coapis-agent` 发行包（现在只有源码 `COPY`，没有 dist-info）。
   装上的好处是 `pip check` 从此能校验我们自己的声明、漂移当场暴露；
   代价是镜像多一层与 `/app/coapis` 的双份代码，需要想清楚以哪份为准。
+- **D8**：要不要把这份基线固化成回归测试（新文件 `server/tests/test_dependency_baseline.py`，纯读声明、
+  不装包、毫秒级）。想锁死的 6 条：
+  1. `requires-python` 下限不得低于 3.11；
+  2. extras 里的自引用必须用发布名 `coapis-agent`，且引用的 extra 必须真实存在（锁死本轮修的这类坏声明）；
+  3. `requirements.txt` 与 pyproject `[project] dependencies` 的顶层包集合必须一致；
+  4. Dockerfile 显式安装段的版本不得与 pyproject 同包约束互相矛盾（本轮的 python-docx 就是这种）；
+  5. `constraints.txt` 里那 5 条 CVE 安全下限不得被删或被调低；
+  6. 仓库内所有跟踪文件不得带 UTF-8 BOM（见 D9）。
+- **D9**：加一条"禁止 BOM"守卫。同类问题这是第二次（`f15e787` 修过 `requirements.txt` 的 BOM，
+  本轮又发现 `constraints.txt` 带 BOM），而且我已实测确认：**用编辑工具直接写文件时会被加上 BOM**，
+  所以只要没人拦，这个 bug 会周期性地自己长回来。最省事的落地就是 D8 的第 6 条断言。
+
 
 
