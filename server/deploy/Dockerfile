@@ -160,6 +160,7 @@ RUN pip install --no-cache-dir \
     "python-telegram-bot>=20.0" \
     "twilio>=9.10.2" \
     "matrix-nio>=0.24.0" \
+    "wecom-aibot-python-sdk>=1.0.0" \
     && echo "✅ channel SDKs installed"
 
 # as2: agentscope 2.0.12 硬要求 mcp>=2.0.0；browser-use 拉来的 mcp 2.3.0 正是所需。旧锁 1.29.0 是 agentscope 1.x 时代的产物，会把 2.x 打回不兼容状态。
@@ -182,12 +183,58 @@ RUN pip install --no-cache-dir \
     "xlrd>=2.0.1" \
     "xlwt>=1.3.0" \
     "pandas>=2.0.0" \
+    # Markdown → PDF 导出（utils/md_converter.py 懒加载）；缺它 "导出 PDF" 当场报错
+    "reportlab>=4.4.3" \
+    # browser-use 1.0.9 硬要 pillow==12.3.0；不钉住则 pip check 永久报冲突
+    "pillow==12.3.0" \
     "duckduckgo_search>=8.0.0" \
     "tavily-python>=0.5.0" \
     "markdown-it-py>=3.0.0" \
     "linkify-it-py>=2.0.0" \
-    && echo "✅ documents + search + matrix extras installed"
+    # ── 依赖体检闸门 ──────────────────────────────────────────────
+    # 上面这些在代码里都是"函数内 import"，装漏了不会让构建失败，只会让
+    # 功能在运行时静默失效（历史上 reportlab 就是这么漏的）。
+    # 这里把"声明了就必须可用"变成构建期硬约束：缺一个就中断构建。
+    && python -c "import importlib.util as u; mods='fitz pymupdf pymupdf4llm reportlab pptx docx openpyxl pandas pdfplumber PyPDF2 xlrd xlwt duckduckgo_search tavily markdown_it linkify_it PIL playwright mcp agentscope tree_sitter tree_sitter_bash httpx httpx2 uvicorn fastapi sqlalchemy apscheduler aibot bs4 yaml dotenv jinja2 json5 tiktoken aiohttp psutil'.split(); missing=[m for m in mods if u.find_spec(m) is None]; print('缺模块:', missing); raise SystemExit(1 if missing else 0)" \
+    && python -m pip check \
+    && rm -rf /root/.cache/pip \
+    && echo "✅ documents + search extras installed & import gate passed"
 
 ENV COAPIS_IMAGE_VARIANT=full
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+
+# ═══════════════════════════════════════════════════════════════════════
+#  Stage 5: test — 与运行时同一依赖闭包的测试环境（升级后的唯一尺子）
+# ═══════════════════════════════════════════════════════════════════════
+# 为什么必须有这一层：以前测试只在宿主机 venv 里跑，宿主机 venv 与镜像的依赖是
+# 两套（agentscope/mcp 版本都不一样），于是"测试全绿"和"容器里能跑"会同时成立
+# 又互相矛盾。升级之后必须消灭这种双尺子。
+#
+# 构建：  docker build -f server/deploy/Dockerfile --target test -t coapis-agent:test .
+# 跑全量：docker run --rm -v "$PWD:/repo" coapis-agent:test
+# 跑单测：docker run --rm -v "$PWD:/repo" coapis-agent:test python -m pytest tests/unit/xxx.py -q
+#
+# 源码走 bind mount（不 COPY 进镜像），保证跑的一定是当前工作树；
+# 镜像只负责一件事：依赖 == 运行时。
+FROM full AS test
+
+USER root
+
+# 测试期依赖；上下界与 pyproject [project.optional-dependencies].dev 对齐。
+# 不直接装 .[dev]：dev 里含 pre-commit（需要 node），测试容器用不上。
+RUN pip install --no-cache-dir \
+    "pytest>=8.4.2" \
+    "pytest-asyncio>=1.3.0" \
+    "pytest-cov>=7.0.0" \
+    "hypothesis>=6.0.0" \
+    && python -c "import importlib.util as u; mods='pytest pytest_asyncio hypothesis reportlab fitz agentscope mcp'.split(); missing=[m for m in mods if u.find_spec(m) is None]; print('测试环境缺模块:', missing); raise SystemExit(1 if missing else 0)" \
+    && python -m pip check \
+    && rm -rf /root/.cache/pip \
+    && echo "✅ test env ready"
+
+WORKDIR /repo/server
+
+# 覆盖运行时入口：测试容器不起服务，直接跑 pytest
+ENTRYPOINT []
+CMD ["python", "-m", "pytest", "tests", "-q", "-p", "no:warnings"]

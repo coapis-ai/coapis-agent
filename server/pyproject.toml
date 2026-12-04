@@ -148,9 +148,6 @@ dev = [
     "pytest-cov>=6.2.1",
     "hypothesis>=6.0.0",
 ]
-local = [
-    "huggingface_hub>=0.20.0",
-]
 browser = [
     "playwright>=1.49.0",
     # browser_use 是浏览器工具的运行时（agents/core.py 显式探测），缺失则浏览器工具不可用
