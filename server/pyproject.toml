@@ -220,7 +220,7 @@ sip = [
     # compat/_v1_impl/v1_agent_base.py 在函数内 import sounddevice 做音频输出
     # （语音回复播放）。此前 pyproject 里 sounddevice 零声明，等于这条能力路径
     # 只有镜像里恰好有、pip 装法永远装不出来。
-    "sounddevice>=0.24.0",
+    "sounddevice>=0.5.4",  # PyPI 从未发布过 0.24.0（幽灵下限，会让 .[sip]/.[local] 解析无解）
     "audioop-lts; python_version >= '3.13'",
 ]
 sip-livekit = [

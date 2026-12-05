@@ -1,0 +1,275 @@
+# CoApis 镜像依赖锁 —— 构建期由 PIP_CONSTRAINT 强制生效（Dockerfile builder / runtime-base 两处注入）
+#
+# 为什么需要它
+#   以前只有 server/constraints.txt 里的 5 个 CVE 包受约束，其余 240+ 个包全是裸 >=，
+#   每次 docker build 都按 PyPI 当时的最新版重新解析 —— 同一份代码，今天和下周构建出来的
+#   镜像不是同一个东西，出问题没法复现，也没法回答"这版到底装了什么"。
+#
+# 这份闭包怎么来的
+#   从 dev 运行镜像实测导出（245 个发行包，pip check 干净、全量测试与真流量都跑通），
+#   再逐个试升补丁版本，只保留不会打破上游硬钉的项。
+#
+# 本轮定向更新（6 项）
+#   SQLAlchemy: 2.1.9 -> 2.1.10
+#   dashscope: 2.1.4 -> 2.1.5
+#   fastapi: 0.165.0 -> 0.165.1
+#   google-auth: 2.63.2 -> 2.63.3
+#   python-docx: 1.1.0 -> 1.2.0
+#   wcwidth: 0.9.5 -> 0.9.6
+#
+# 想升但升不动的（上游硬钉，动了就解析无解，实测报 No solution found）
+#   pydantic    2.14.3   browser-use==1.0.9 钉死 pydantic==2.14.3
+#   tenacity    9.1.4    google-genai 要求 >=8.2.3,<9.2.0
+#   pdfplumber  0.11.10  自身依赖链要求保持此版本
+#   reportlab   5.1.0    同上
+#   idna        3.20     上游要求 <4.0.0 且与现有闭包互斥
+#   pillow      12.3.0   browser-use 钉死 ==12.3.0
+#   mcp         2.3.0    browser-use 钉死 ==2.3.0
+#   browser-harness 0.1.13  browser-use 钉死 ==0.1.13
+#
+# 怎么升级（别手滑）
+#   1) 只改本文件对应行；2) docker build --target test；3) 在 coapis-agent:as2lock-test 里跑全量测试；
+#   4) 绿了才允许部署 dev。测试红了就把这一行改回来，不要顺手改产品代码去迁就新版。
+#   注：c2a-protocol / c2a-tools 是仓内 vendored 包（PyPI 无此名），构建时走本地路径安装。
+a2a-sdk==0.3.26
+ag-ui-protocol==1.0.0
+agent-client-protocol==1.1.0
+agentscope==2.0.12
+agentscope-runtime==1.1.6.post2
+aiofiles==24.1.0
+aiohappyeyeballs==2.7.1
+aiohttp==3.14.5
+aiohttp-retry==2.9.1
+aiohttp_socks==0.12.0
+aioitertools==0.13.0
+aiosignal==1.4.0
+alembic==1.20.1
+alibabacloud-credentials==1.0.12
+alibabacloud-credentials-api==1.0.1
+alibabacloud-dingtalk==2.2.67
+alibabacloud-gateway-spi==0.0.4
+alibabacloud-openapi-util==0.2.4
+alibabacloud-tea==0.4.3
+alibabacloud-tea-openapi==0.4.8
+alibabacloud-tea-util==0.3.15
+alibabacloud_endpoint_util==0.0.4
+alibabacloud_gateway_dingtalk==1.0.2
+aliyun-python-sdk-core==2.16.1
+aliyun-python-sdk-kms==2.16.5
+amqp==5.4.2
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anthropic==2.16.0
+anyio==4.16.0
+APScheduler==3.11.3
+asgiref==3.13.0
+attrs==26.1.0
+backports.tarfile==1.2.0
+bcrypt==5.1.0
+beautifulsoup4==4.15.0
+bidict==0.24.1
+billiard==4.3.2
+bottle==0.13.5
+browser-harness==0.1.13
+browser-use==1.0.9
+c2a-protocol==1.0.0
+c2a-tools==1.0.0
+cached-property==2.0.1
+cdp-use==1.4.5
+celery==5.7.0
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+click-didyoumean==0.3.1
+click-plugins==1.1.1.2
+click-repl==0.4.1
+cobble==0.1.4
+crcmod==1.7
+cryptography==50.0.2
+darabonba-core==1.0.11
+dashscope==2.1.5
+defusedxml==0.7.1
+dingtalk-stream==0.24.3
+discord.py==2.7.1
+distro==1.9.0
+docker==7.2.0
+docstring_parser==0.18.0
+duckduckgo_search==8.1.1
+durationpy==0.12
+et_xmlfile==2.0.0
+fastapi==0.165.1
+fetch-use==0.4.0
+filetype==1.2.0
+flatbuffers==25.12.19
+frozenlist==1.8.0
+genai-prices==0.2.1
+google-api-core==2.45.0
+google-auth==2.63.3
+google-genai==2.34.0
+googleapis-common-protos==1.76.0
+greenlet==3.5.6
+griffelib==2.4.1
+grpcio==1.86.0
+h11==0.16.0
+h2==4.4.1
+hpack==4.2.0
+httpcore==1.0.9
+httpcore2==2.17.0
+httptools==0.9.0
+httpx==0.28.1
+httpx-sse==0.4.3
+httpx2==2.17.0
+hyperframe==6.1.0
+idna==3.20
+importlib_metadata==10.2.0
+jaraco.classes==3.4.0
+jaraco.context==6.1.2
+jaraco.functools==4.6.0
+jeepney==0.9.0
+jieba==0.42.1
+Jinja2==3.1.6
+jiter==0.19.0
+jmespath==1.1.0
+json5==0.17.3
+json_repair==0.64.10
+jsonref==1.1.0
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+keyring==25.7.0
+kombu==5.7.0
+kubernetes==37.0.3
+lark-oapi==1.9.0
+lazy-importer==0.1.0
+linkify-it-py==2.2.0
+logfire-api==6.1.0
+lxml==6.2.1
+magika==1.0.3
+Mako==1.4.3
+mammoth==1.13.0
+markdown-it-py==4.3.0
+markdownify==1.2.4
+markitdown==0.1.10
+MarkupSafe==3.0.4
+matrix-nio==0.26.0
+mcp==2.3.0
+mcp-types==2.3.0
+mdurl==0.1.2
+more-itertools==11.2.1
+mss==10.2.0
+multidict==7.2.1
+networkx==3.6.1
+numpy==2.4.6
+oauthlib==4.0.1
+onnxruntime==1.32.0
+openai==3.62.2
+openpyxl==3.1.5
+opentelemetry-api==1.45.3
+opentelemetry-exporter-http-transport==0.66b3
+opentelemetry-exporter-otlp==1.45.3
+opentelemetry-exporter-otlp-common==0.66b3
+opentelemetry-exporter-otlp-proto-common==1.45.3
+opentelemetry-exporter-otlp-proto-grpc==1.45.3
+opentelemetry-exporter-otlp-proto-http==1.45.3
+opentelemetry-proto==1.45.3
+opentelemetry-sdk==1.45.3
+opentelemetry-semantic-conventions==0.66b3
+orjson==3.13.0
+oss2==2.19.1
+packaging==26.3
+paho-mqtt==2.2.0
+pandas==3.1.2
+pdfminer.six==20260107
+pdfplumber==0.11.10
+pillow==12.3.0
+playwright==1.65.3
+primp==2.0.2
+prompt_toolkit==3.0.53
+propcache==0.5.4
+proto-plus==1.29.0
+protobuf==7.36.2
+proxy_tools==0.1.0
+psutil==7.2.2
+pyasn1==0.6.5
+pyasn1_modules==0.4.2
+pycparser==3.12
+pycryptodome==4.7.0
+pydantic==2.14.3
+pydantic-ai-slim==2.66.0
+pydantic-graph==2.66.0
+pydantic-settings==2.16.3
+pydantic_core==2.50.4
+pyee==13.0.1
+Pygments==2.21.0
+PyJWT==2.15.1
+pymupdf==2.2
+pymupdf4llm==2.2
+pymupdf_layout==2.2
+pypdf==7.2.0
+PyPDF2==3.0.1
+pypdfium2==5.15.2
+python-datauri==3.0.2
+python-dateutil==2.9.0.post0
+python-docx==1.2.0
+python-dotenv==1.2.4
+python-engineio==4.15.2
+python-frontmatter==1.3.0
+python-multipart==0.0.34
+python-pptx==1.0.2
+python-socketio==5.19.0
+python-socks==3.2.2
+python-telegram-bot==22.8
+pywebview==6.2.1
+PyYAML==6.0.4
+questionary==2.1.1
+redis==8.2.0
+referencing==0.37.0
+regex==2026.12.2
+reportlab==5.1.0
+requests==2.34.2
+requests-oauthlib==2.0.0
+requests-toolbelt==1.0.0
+rich==15.0.0
+rpds-py==2026.9.1
+SecretStorage==3.5.0
+segno==1.6.6
+shellingham==1.5.4
+shortuuid==1.0.13
+simple-websocket==1.1.0
+six==1.17.0
+sniffio==1.3.1
+soupsieve==4.1.4
+SQLAlchemy==2.1.10
+sse-starlette==3.7.1
+starlette==1.10.0
+tabulate==0.10.0
+tavily-python==0.8.5
+tenacity==9.1.4
+tiktoken==0.14.0
+tqdm==4.70.1
+tree-sitter==0.27.0
+tree-sitter-bash==0.25.1
+truststore==0.10.5
+twilio==9.14.0
+typer==0.29.3
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+tzdata==2026.6
+tzlocal==5.4.5
+unpaddedbase64==2.1.0
+urllib3==2.8.0
+uuid7==0.1.0
+uvicorn==0.55.0
+uvloop==0.23.0
+vine==5.1.0
+watchfiles==1.3.0
+wcwidth==0.9.6
+websocket-client==1.9.2
+websockets==15.0.1
+wecom-aibot-python-sdk==1.0.2
+wsproto==1.3.2
+xlrd==2.0.2
+xlsxwriter==3.3.5
+xlwt==1.3.0
+yarl==1.25.1
+zipp==4.1.2

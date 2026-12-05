@@ -17,9 +17,34 @@ import os
 
 from coapis.decision import ledger_contract
 
-_SERVER_ROOT = os.path.dirname(
-    os.path.dirname(os.path.dirname(os.path.abspath(ledger_contract.__file__)))
-)  # .../server（含 coapis/ 与 tests/，调用点两边都有）
+# 扫描根不能用"从包文件往上数几层"推导：镜像里包在 /app/coapis（源码树另在
+# /repo/server 且镜像不携带 tests/），层数一错就爬到别处，只剩生产代码那 5 个
+# 调用点，闸门会报假失败。这里按身份取根：
+#   根1 = 包（coapis/）的上一层 → 工作区是 server/，镜像是 /app/，生产调用点都在里面
+#   根2 = 本测试文件所在目录 → 测试调用点（镜像不带 tests/ 时自动缺席，不报错）
+_PKG_DIR = os.path.dirname(os.path.dirname(os.path.abspath(ledger_contract.__file__)))
+_SCAN_ROOTS = [os.path.dirname(_PKG_DIR)]
+_TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if os.path.isdir(_TESTS_DIR) and not os.path.realpath(_TESTS_DIR).startswith(
+    os.path.realpath(_SCAN_ROOTS[0]) + os.sep
+):
+    _SCAN_ROOTS.append(_TESTS_DIR)
+
+# 下限只锁生产代码：实测生产调用点 5 处（工作区 server/coapis 与镜像 /app 一致），
+# 工作区还扫到 tests/ 时合计 29 处。低于 5 说明根本没扫到包，才是路径推导错了。
+_MIN_CALL_SITES = 5
+
+
+def _iter_scan_files():
+    """跨扫描根遍历 .py，按 realpath 去重，返回 (文件路径, 所属根)。"""
+    seen = set()
+    for base in _SCAN_ROOTS:
+        for path in _iter_py_files(base):
+            real = os.path.realpath(path)
+            if real in seen:
+                continue
+            seen.add(real)
+            yield path, base
 
 
 def _iter_py_files(root: str):
@@ -45,7 +70,7 @@ def test_all_write_ledger_call_sites_match_signature():
     offenders: list[str] = []
     scanned = 0
 
-    for path in _iter_py_files(_SERVER_ROOT):
+    for path, base in _iter_scan_files():
         try:
             tree = ast.parse(open(path, encoding="utf-8").read())
         except (SyntaxError, UnicodeDecodeError):
@@ -60,7 +85,7 @@ def test_all_write_ledger_call_sites_match_signature():
             if name != "write_ledger":
                 continue
             scanned += 1
-            rel = os.path.relpath(path, _SERVER_ROOT)
+            rel = os.path.relpath(path, base)
             for kw in node.keywords:
                 if kw.arg is None:
                     continue  # **dict 展开：交给运行时 bind 校验
@@ -70,7 +95,7 @@ def test_all_write_ledger_call_sites_match_signature():
                         % (rel, node.lineno, kw.arg)
                     )
 
-    assert scanned >= 10, "扫描到的调用点过少（%d），可能路径推导错了" % scanned
+    assert scanned >= _MIN_CALL_SITES, "扫描到的调用点过少（%d），可能路径推导错了" % scanned
     assert not offenders, "write_ledger 调用点存在签名外参数：\n" + "\n".join(
         offenders
     )

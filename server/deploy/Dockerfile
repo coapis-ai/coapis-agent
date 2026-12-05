@@ -32,6 +32,11 @@ COPY server/pyproject.toml ./pyproject.toml
 COPY server/setup.py ./setup.py
 # 安全约束（CVE 锁定版本，2026-05-08 pip-audit）— 之前全仓库无引用，此处生效
 COPY server/constraints.txt ./constraints.txt
+# 全量依赖锁：此前只有 constraints.txt 的 5 个 CVE 包受约束，其余 240+ 个包
+# 每次构建都跟着 PyPI latest 飘（同一份代码不同日期构建出不同镜像）。
+# 现在整棵树用 PIP_CONSTRAINT 定死，升级必须显式改锁文件并跑全量测试。
+COPY server/deploy/requirements.lock.txt /opt/coapis/requirements.lock.txt
+ENV PIP_CONSTRAINT=/opt/coapis/requirements.lock.txt
 
 # 创建最小包结构，让 pip install 能读取动态版本号
 # 版本号为临时值，仅用于安装依赖；运行时使用 COPY 的完整源码
@@ -40,6 +45,11 @@ RUN mkdir -p coapis && \
     echo "" > coapis/__init__.py
 
 # 安装依赖到独立前缀（改源码不触发重新安装）
+# pip 源可配置，默认公共 PyPI（行为不变）。构建机到 files.pythonhosted.org 被
+# 限速到 ~12 kB/s 时，一次依赖安装要跑 2 小时以上，可用下面方式覆盖：
+#   docker compose build --build-arg PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+ARG PIP_INDEX_URL=https://pypi.org/simple
+ENV PIP_INDEX_URL=${PIP_INDEX_URL}
 RUN pip install --prefix=/install --no-cache-dir -c constraints.txt . && \
     rm -rf /install/lib/python3.11/site-packages/coapis*
 
@@ -51,6 +61,9 @@ FROM python:3.11-slim AS runtime-base
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONPATH=/app
+# min/full/test 阶段从这里继承同一把依赖锁（builder 是另一条根，单独 COPY）
+COPY server/deploy/requirements.lock.txt /opt/coapis/requirements.lock.txt
+ENV PIP_CONSTRAINT=/opt/coapis/requirements.lock.txt
 
 # 只装运行时必需的系统库（不装 build-essential/gcc/g++）
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -89,7 +102,10 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
     rm -rf /var/lib/apt/lists/*
 
 # 预装文档处理库（python-docx 用于生成 Word 文档，免 L2 审批阻塞）
-RUN pip install --no-cache-dir python-docx==1.1.0 && \
+# pip 源可配置（同 builder 段说明）；ENV 会被 full / asr / browser / test 继承
+ARG PIP_INDEX_URL=https://pypi.org/simple
+ENV PIP_INDEX_URL=${PIP_INDEX_URL}
+RUN pip install --no-cache-dir "python-docx>=1.1.0" && \
     rm -rf /root/.cache/pip
 
 # 从 builder 阶段复制编译好的 Python 包
