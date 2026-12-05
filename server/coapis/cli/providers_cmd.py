@@ -43,7 +43,9 @@ def _get_local_model_manager():
         click.echo(
             click.style(
                 "Local model dependencies not installed. "
-                "Install with: pip install 'coapis[local]'",
+                "Install the package with: pip install -e ./server "
+                "(model downloads additionally need a backend: "
+                "pip install huggingface_hub, or 'modelscope' for the mirror)",
                 fg="red",
             ),
         )

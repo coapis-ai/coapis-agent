@@ -219,7 +219,7 @@ runtime-base（`python-docx==1.1.0` + 厂商 wheel）→ full（playwright/brows
 | 文件 | 改动 | 为什么 |
 |---|---|---|
 | `server/pyproject.toml` | `requires-python` → `>=3.11,<3.14` | 3.10 不可解（agentscope 2.0.12 元数据） |
-| `server/pyproject.toml` | `[full]` → `coapis-agent[channels,documents,search,matrix]` | 原自引用包名+不存在的 extra，等于空 extra |
+| `server/pyproject.toml` | `[full]` extras **整块删除**（含 rationale 注释 13 行） | 2026-12-05 用户拍板：不要可选捆绑包。它历史上就是空 extra，镜像依赖一直是 Dockerfile 显式安装，删除零影响 |
 | `server/pyproject.toml` | `[sip-livekit]` 里 `coapis[sip]` → `coapis-agent[sip]` | 同一处坏引用 |
 | `server/constraints.txt` | 剥离 UTF-8 BOM（563→560 B） | 与 `f15e787` 修的 requirements.txt BOM 同病 |
 | `server/requirements.txt` | 头部说明改准确（Python 下限、真实内容口径、构建走 pyproject） | 原文写"逐项镜像"，实际是"核心+文档/搜索"；且写着 3.10 |
@@ -258,7 +258,7 @@ runtime-base（`python-docx==1.1.0` + 厂商 wheel）→ full（playwright/brows
 - **D4**：`requirements.txt` 里几条与实测矛盾的上界（如 `numpy>=1.24.0,<2.4.0`，而镜像实测 2.4.6 已跑通
   全量测试）是否放开？放开方式：改成 `>=1.26.0,<3.0.0`。这类"声明比现实保守"的条目我不会自己动，
   因为它们是唯一的"人工维护清单"，改错了没人拦得住。
-- **D5**：`[full]` 修好后语义变了（以前是空的，现在真的会装 channels/documents/search/matrix）。
+- **D5**（已结案 2026-12-05）：`[full]` 不修，直接删除，见 §九。当时的顾虑原文：（以前是空的，现在真的会装 channels/documents/search/matrix）。
   如果有外部脚本靠 `.[full]` "啥也不装"的旧行为，需要通知；仓内没有这种用法（已 grep）。
 - **D6**：`python-docx` 自己打架：`pyproject` 的 documents extra 要 `>=1.2.0`，
   而 Dockerfile runtime-base 钉 `==1.1.0`，镜像里实测就是 1.1.0 —— 等于镜像违反自己的下限
@@ -279,5 +279,166 @@ runtime-base（`python-docx==1.1.0` + 厂商 wheel）→ full（playwright/brows
   本轮又发现 `constraints.txt` 带 BOM），而且我已实测确认：**用编辑工具直接写文件时会被加上 BOM**，
   所以只要没人拦，这个 bug 会周期性地自己长回来。最省事的落地就是 D8 的第 6 条断言。
 
+---
 
+## 九、追加（2026-12-05 拍板）：删掉 `[full]`，不做可选捆绑包
 
+用户拍板原话口径："**我完全不需要啊，只是以最新的版本为准**"。
+
+**动作**：`server/pyproject.toml` 里的 `full` extra 整块删除（13 行，含 rationale 注释）。
+
+**为什么删而不是修**：
+- 全仓 grep 证实**没有任何地方**执行 `pip install .[full]` / `.[full]`：Dockerfile 各阶段是
+  `pip install .`（核心依赖）+ 显式逐条安装；文档里也没有这种用法。
+- 它历史上是坏自引用（`coapis[local,whisper]`），pip 静默丢弃 → 长期等于空 extra；
+  本轮先修好它、又发现"修好之后反而没人用"，那就是多余的表面积，删。
+- 其余 extras（`channels` / `wecom` / `dev` / `browser` / `documents` / `search` /
+  `matrix` / `whisper` / `sip` / `sip-livekit`）**保留**：它们是"某功能需要哪些可选包"的
+  声明位（Dockerfile 注释直接引用 documents/search/matrix），不进默认安装，也不构成捆绑包。
+
+**影响面（实测）**：`tomllib` 解析通过，extras 键剩 10 个、`full` 不在其中；核心依赖仍 45 条；
+`server/deploy/Dockerfile` 与 `server/requirements.txt` 内 `[full]` 命中 0 次；
+`server/coapis_agent.egg-info/requires.txt` 里的 `[full]` 是构建产物（未纳入 git），下次构建自动刷新。
+§七 那次联合解析实测发生在删除之前；删除后集合只是它的子集（少了 full），解析难度只降不升。
+
+**顺手澄清（同一个词引起的误会）**：`agentscope[full]` **从来没有**进过我们的依赖图 ——
+`server/pyproject.toml` 里一直是裸的 `agentscope==2.0.12`，dev 镜像实测同为 2.0.12。
+第四节讲 browser-use 与 `agentscope[full]` 互斥，只是在解释"为什么不能那么装"；
+§五 里"若走 B3 显式列 extras"的选项随本次拍板一并作废：**以实测在用的最新为准，不造 extras**。
+
+---
+
+## 十、追加（2026-12-05）：代码 import ↔ 声明清单 全量对账
+
+起因是同一轮追问「还有类似的坑吗」。这次不靠人肉逐条撞，写脚本把
+`server/coapis/**/*.py` 里所有 `import` 的顶层模块抽出来，做 PEP 503 名称规范化后
+与 `server/requirements.txt` + `server/pyproject.toml` 的声明集比对，再用
+`importlib.util.find_spec` 区分「本地模块 / site-packages / 未安装」，最后逐个
+用 AST 判定该 import 是否落在 `try` 块内（= 有降级路径）。
+
+### 先更正本轮我自己说错的三句
+
+| 说法 | 实测真值 |
+|---|---|
+| 「README 里有 `coapis-agent[dev,full]`」 | 仓库内 **0 命中**（`grep -rn "coapis-agent\[" --include="*.md"` 等），该说法作废 |
+| 「requirements.txt 写 `websockets==12.0` 与 pyproject 矛盾、aiohttp 等重复」 | 真文件 `websockets>=13.0` 与 pyproject 一致；去重扫描**无任何重复项** |
+| 「`func_timeout` 15 处按 stdlib 处理」 | 源码 `grep func_timeout` **0 命中**，纯属误读 |
+
+教训与 AGENTS.md 第 5、6 条同源：**折叠恢复出来的文件全文不可信**。本轮我一次
+`cat server/requirements.txt` 拿到的是 163 行的旧内容（含 `dashscope>=1.24.0`），
+而真文件 180 行、`dashscope` 早已注释掉（as2 移除了直连）。判据只认
+`git diff` 与 `wc -l` 这类可复核输出。
+
+### 真正查出来的缺陷：3 个「用了但没声明」的运行时硬依赖
+
+| 包 | 被谁 import | 此前靠谁兜着 | 缺了会怎样 |
+|---|---|---|---|
+| `pycryptodome` | `app/channels/weixin/utils.py`（函数内 `from Crypto.Cipher import AES`，缺则**显式 raise**） | lark-oapi / matrix-nio / oss2（`Required-by` 里没有 coapis-agent） | 微信渠道媒体解密直接坏 |
+| `websocket-client` | `app/channels/qq/channel.py:1820`（缺则 log error 后 `return`） | dashscope / kubernetes | QQ 渠道连不上且只有一行日志 |
+| `numpy` | `compat/_v1_impl/v1_agent_base.py:13`（**模块级**） | pandas / agentscope / onnxruntime / pymupdf | 实测 `import coapis.compat.plan` → `numpy loaded: True`，上游一撤 numpy 主链 import 即崩 |
+
+**动作**：三者写进 `server/pyproject.toml` 主依赖与 `server/requirements.txt`
+（下限 `pycryptodome>=3.20.0` / `websocket-client>=1.7.0` / `numpy>=1.24.0`，均低于
+dev 实测值 4.7.0 / 1.9.2 / 2.2.6，不改安装结果——容器本来就装着，只是此前是"别人的依赖"）。
+
+### 修掉的误导性文案（纯文案，未动逻辑）
+
+- `server/coapis/cli/providers_cmd.py:46`：提示 `pip install 'coapis[local]'` —— 包名错
+  （真名 `coapis-agent`）且 `local` extra **从不存在**，照抄必然报错。改为指向
+  `pip install -e ./server` 加真实下载后端 `huggingface_hub` / `modelscope`。
+- `server/coapis/local_models/model_manager.py`：两处 `ImportError` 只说"需要 huggingface_hub /
+  ModelScope"却无安装指引，各补一句 `Install with: pip install ...`。
+  实测 dev 容器内两者**均未安装**，保持可选（不因此加依赖）。
+
+### 顺手清理
+
+`server/requirements.txt` 里 `python-docx>=1.1.0` 在 documents 块与「文档转换」块各写一次，
+删掉后者并在注释里说明「convert_file 复用上方那一条」；去重扫描确认重复项归零。
+
+### 判定为「可选 / 场景依赖」，刻意**不加**主依赖的项
+
+| 项 | 证据 | 结论 |
+|---|---|---|
+| `sounddevice` | 仅在 `compat/_v1_impl/v1_agent_base.py:314/348` 函数内 import（本地扬声器播放，桌面调试路径） | 需要 PortAudio 系统库，进主依赖会给服务器部署添噪音 |
+| `langfuse` | `agents/model_factory.py:43` 有前置开关判断，未开启不导入 | 观测集成，按需自装 |
+| `pymupdf`(`fitz`) | `agents/utils/doc_pages.py:27` 在 `try` 内，缺则回落 `pdfplumber` | 属 documents 场景 |
+| `linkify-it-py` | `agents/utils/token_counter.py:160` 在 `try` 内带 `except ImportError`，requirements 已注明当前版本不需要 | 无影响 |
+| `c2a-python` / `wecom-aibot-python-sdk` / `lark-oapi` / `matrix-nio` / `playwright` 等 | import 名与发行名不一致（`c2a_tools`→`c2a-python`、`aibot`→`wecom-aibot-python-sdk`），或已在 extras 声明 | 合法，非缺陷 |
+
+### 验证
+
+- `py_compile` 通过；`tomllib` 解析 `pyproject.toml` 通过
+- `tests/test_as2_import_gate.py` **8 passed**（依赖契约 / 导入闸测试）
+- 编辑工具会把 U+FEFF BOM 带进 `requirements.txt` 首行，已检出并清除（全文件 FEFF 计数归 0）
+
+---
+
+## 十一、第二轮运行态对账：文档 / 浏览器 / 工具链（2026-12-05 追加）
+
+第十节做的是"代码 import 了但没声明"；这一轮换成另外两把尺子：**平台向智能体
+承诺了什么**，以及**这些承诺用 pip 到底装不装得出来**。尺子是容器实测
+（容器 `coapis-server-dev` 实测：已安装发行包 246 个 + AST 全量绝对导入扫描）。
+
+### 1. 真缺陷：运行时承诺清单与安装口径脱节
+
+`utils/deps_check.py` 的 `PLATFORM_OPTIONAL_DEPS` 共 9 项（容器实测类型
+`dict[str, str]`），它的注释写得很明白——平台告诉智能体"这些库可用"，
+工作区知识条目列的也是这一组。但 `pyproject.toml` 的 `[documents]` 只有 5 项，
+**其中 5 项没有任何 extras 装得出来**：
+
+| 承诺给智能体 | pyproject 此前 | 容器实测 |
+|---|---|---|
+| `pandas` | 无（requirements 也只写在注释里） | 3.1.2 已随镜像就位 |
+| `PyPDF2` | 无 | 3.0.1 已就位 |
+| `pdfplumber` | 无 | 已就位 |
+| `xlrd` / `xlwt` | 无 | 已就位 |
+| 另外 4 项（python-pptx / openpyxl / python-docx / pymupdf4llm） | 已在 `[documents]` | 已就位 |
+
+也就是说：平台一边宣称"这些库可用"，一边只有 Docker 镜像里恰好有；
+用户按 README 走 `pip install -e ./server[documents]` 就装不出来，
+智能体照着承诺写的代码必然 `ModuleNotFound`。
+
+**修法**：把这 5 项补进 `[documents]`，并新增守卫测试
+`server/tests/test_dependency_declared.py` 把"承诺 = 可安装"这条不变量锁死
+（遍历 `PLATFORM_OPTIONAL_DEPS`，任一项不在 pyproject 核心或任一 extra 内即红）。
+
+### 2. 补齐的隐式依赖（代码真用、此前零声明）
+
+| 包 | 证据 | 落点 |
+|---|---|---|
+| `markitdown[docx,pptx,xlsx,pdf]` | `agents/tools/doc_reader.py:242` 函数内 import（library first、CLI last），此前只在 requirements 出现，pyproject 零声明；公共 PyPI 实测有 0.1.10 | `[documents]` |
+| `PyMuPDF` | 文档链直接 `import fitz`，此前只靠 `pymupdf4llm` 传递带入；容器实测 1.28.5 | `[documents]` |
+| `alibabacloud-tea` | `app/channels/dingtalk/channel.py:71` 是**模块级** `from Tea.exceptions import TeaException`，此前只靠 `alibabacloud-dingtalk` 传递带入 | `[channels]` |
+| `sounddevice` | `compat/_v1_impl/v1_agent_base.py` 函数内 import 做语音输出播放，此前 pyproject 零声明 | `[sip]` |
+
+### 3. 明确禁止：`c2a-protocol` / `c2a-tools` 不得写进 pyproject
+
+容器里装着 `c2a-protocol 1.0.0` / `c2a-tools 1.0.0`，代码里也有绝对导入
+（`agents/tools/_auto_register.py:37`、`tools/registry.py:39`，均带未安装降级路径），
+看上去像"漏声明"。但公共 PyPI 实测：
+
+```
+pip index versions c2a-protocol → ERROR: No matching distribution found for c2a-protocol
+```
+
+它们是私有分发。一旦误写进 `pyproject`，`pip install -e ./server` 会**整体失败**。
+守卫测试 `test_private_packages_not_declared` 锁住这一条，防止下一个人在同样的
+"代码 import 了却没声明"模式上再次踩坑。
+
+### 4. 口径对齐与清理
+
+- `[documents]` 的 `pymupdf4llm` 下限在两份文件里不同（pyproject 0.1.0 /
+  requirements 0.0.17），统一到 pyproject；requirements 补 `PyMuPDF`、`pandas`。
+- `requirements.txt` 首行又被写进了 BOM（`f15e787` 才修过一次）。本轮清除，并把
+  **D9「禁止 BOM」落地为守卫测试** `test_no_bom_in_tracked_text_files`：扫描
+  `server/` 与 `tech_docs/` 全部 `.py/.toml/.txt/.md/.json/.yaml/.yml`，
+  开头出现 BOM 即红。此前 D9 只是拍板记录，没有测试守着，所以才会复发。
+
+### 5. 结论与验证
+
+- `pyproject.toml`：`[documents]` 5 → 12 项，`[channels]` 9 → 10，`[sip]` 4 → 5；
+  extras 数量仍为 10，未新增 extra。
+- `tests/test_dependency_declared.py` 新增 7 条（承诺清单可安装性、requirements
+  子集、文档链显式声明、懒加载能力包有 extras、私有包禁令、空 extra 禁令、BOM 禁令）。
+- 全量回归：**2601 passed, 16 skipped**（`server/tests`，5 分 21 秒）。
+- 本轮改的是声明与测试，未动运行时代码，dev 容器无需重建。

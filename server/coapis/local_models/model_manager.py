@@ -397,7 +397,8 @@ class ModelManager:
             from huggingface_hub import snapshot_download
         except ImportError as exc:
             raise ImportError(
-                "huggingface_hub is required for Hugging Face downloads.",
+                "huggingface_hub is required for Hugging Face downloads. "
+                "Install with: pip install huggingface_hub",
             ) from exc
 
         return snapshot_download(

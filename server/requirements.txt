@@ -53,6 +53,13 @@ orjson>=3.9
 packaging>=24.0
 cryptography>=43.0.0
 bcrypt>=4.0.0
+# 渠道代码直接 import（weixin 媒体解密 / QQ WebSocket），此前仅靠上游传递依赖兜着，
+# 现显式声明以免"只装核心集"或上游改动后静默坏渠道。
+pycryptodome>=3.20.0
+websocket-client>=1.7.0
+# compat/_v1_impl（agentscope 1.x vendored）模块级 import numpy，实测 import coapis.compat.plan
+# 即连带加载；此前只靠 pandas/agentscope/onnxruntime 传递依赖兜着，故显式声明。
+numpy>=1.24.0
 
 # ── 数据层（统一 SQLAlchemy + Alembic，见 tech_docs/data-layer-sqlalchemy-unified-plan.md）──
 # 启动硬依赖：_app.py 启动时 RepositoryFactory.initialize() → db/migrate.py → alembic
@@ -137,8 +144,14 @@ tzdata>=2024.1
 # 与 pyproject.toml [documents] extras 全量对齐。
 python-pptx>=1.0.0
 python-docx>=1.1.0
+# deps_check.PLATFORM_OPTIONAL_DEPS 向智能体承诺的清单里就有 pandas，
+# 但此前 pyproject 与 requirements 都没声明它 —— 平台一边说"可用"一边装不出来。
+pandas>=2.0.0
 openpyxl>=3.1.0
-pymupdf4llm>=0.0.17
+# 代码文档处理链直接 import fitz；此前只靠 pymupdf4llm 的传递依赖兜着。
+PyMuPDF>=1.24.0
+# 下限与 pyproject.toml 对齐（原 0.0.17 是老基线，pyproject 写 0.1.0）。
+pymupdf4llm>=0.1.0
 # markitdown 兜底解析。基础 extras 不含各格式转换器（缺 [docx] 时 docx 兜底返回
 # None、缺 [pdf] 时抛 MissingDependency），必须显式声明四种格式转换器。
 markitdown[docx,pptx,xlsx,pdf]>=0.1.0
@@ -147,8 +160,8 @@ PyPDF2>=3.0.0
 pdfplumber>=0.11.0
 xlrd>=2.0.1
 xlwt>=1.3.0
-# 文档转换（convert_file: md -> docx/pdf）
-python-docx>=1.1.0
+# 文档转换（convert_file: md -> docx/pdf）需要 python-docx 与 reportlab；
+# python-docx 已在上方声明，此处不再重复。
 reportlab>=4.0.0
 
 # ── [search] 搜索后端（web_search 懒加载，缺失时该后端不可用）──
