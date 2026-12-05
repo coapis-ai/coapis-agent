@@ -173,7 +173,10 @@ browser = [
 ]
 documents = [
     # doc_reader 懒加载：缺失时对应格式读取不可用，不影响启动
-    "PyMuPDF>=1.24.0",  # 代码直接 import fitz；此前只靠 pymupdf4llm 传递依赖兜着
+    # 代码直接 import fitz；此前只靠 pymupdf4llm 传递依赖兜着。
+    # 下限对齐容器实测 1.28.5。pymupdf 2.2 实测仍保留 fitz.open / page.get_text
+    # （但已打 "fitz API is deprecated, use import pymupdf" 警告），故不钉上限。
+    "PyMuPDF>=1.28.0",
     "pymupdf4llm>=0.1.0",
     "python-pptx>=1.0.0",
     "openpyxl>=3.1.0",

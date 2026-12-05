@@ -442,3 +442,25 @@ pip index versions c2a-protocol → ERROR: No matching distribution found for c2
   子集、文档链显式声明、懒加载能力包有 extras、私有包禁令、空 extra 禁令、BOM 禁令）。
 - 全量回归：**2601 passed, 16 skipped**（`server/tests`，5 分 21 秒）。
 - 本轮改的是声明与测试，未动运行时代码，dev 容器无需重建。
+
+### 6. 安装口径的可执行验证（不靠口头对齐）
+
+把 `[documents]` 这 12 项单独喂给 resolver：
+
+```
+pip install --dry-run --ignore-installed -r <documents 12 项>
+→ Would install ... PyMuPDF-2.2 pdfplumber-0.11.11 PyPDF2-3.0.1 pandas-3.1.2
+  pymupdf4llm-2.2 pymupdf-2.2 reportlab-5.1.3 python-docx-1.2.2 python-pptx-1.0.2
+  openpyxl-3.1.5 markitdown-0.1.10 ...（40 个包，无解析冲突）
+```
+
+顺手实测了 PyMuPDF 2.2 对现有用法的兼容性：`agents/tools/doc_pages.py:418-422`
+只用到 `fitz.open(path)` → `page.get_text("text")` → `doc.page_count`，在 2.2 下
+**可用**，但会打 FutureWarning：`The fitz API is deprecated and will be removed in
+future. Use import pymupdf instead.` 因此 `PyMuPDF` 下限取容器实测的 1.28.0、
+不钉上限（钉 `<2` 会把镜像永久锁在旧线）。
+
+**待拍板（非现故障）**：`doc_pages.py` 那处 `import fitz` 要不要改成 `import pymupdf`。
+改了可消掉 FutureWarning、去掉"等上游删别名才坏"的隐患；不改则在 PyMuPDF 真删
+`fitz` 别名那天，文档分页读取会断。改法是一行加一条断言，风险极低，但属于运行时
+代码，按规矩等确认再动。
