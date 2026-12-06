@@ -38,15 +38,32 @@ from acp import (
     LoadSessionResponse,
     NewSessionResponse,
     PromptResponse,
-    SetSessionModelResponse,
     run_agent,
-    start_tool_call,
-    text_block,
-    tool_content,
-    update_agent_message,
-    update_agent_thought,
-    update_tool_call,
 )
+
+try:  # acp < 1.1：session/update 工厂由上游直接提供
+    from acp import (
+        start_tool_call,
+        text_block,
+        tool_content,
+        update_agent_message,
+        update_agent_thought,
+        update_tool_call,
+    )
+except ImportError:  # acp >= 1.1：上游移除工厂，走本仓等价实现
+    from coapis.compat.acp_updates import (
+        start_tool_call,
+        text_block,
+        tool_content,
+        update_agent_message,
+        update_agent_thought,
+        update_tool_call,
+    )
+try:  # acp < 1.1：存在 set-session-model 能力
+    from acp import SetSessionModelResponse
+except ImportError:  # acp >= 1.1：上游已移除该符号
+    SetSessionModelResponse = None  # type: ignore[assignment]
+
 from acp.interfaces import Client
 from acp.schema import (
     AgentCapabilities,
@@ -714,7 +731,8 @@ class CoApisACPAgent(Agent):
             model_id,
             self._resolve_agent_id(),
         )
-        return SetSessionModelResponse()
+        # acp>=1.1 无此响应类型：返回 None 表示"已接受但不支持该操作"
+        return SetSessionModelResponse() if SetSessionModelResponse else None
 
     async def set_config_option(  # pylint: disable=unused-argument
         self,

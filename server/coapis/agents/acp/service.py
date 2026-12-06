@@ -25,7 +25,12 @@ from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
-from acp import PROTOCOL_VERSION, spawn_agent_process, text_block
+from acp import PROTOCOL_VERSION, spawn_agent_process
+
+try:  # acp < 1.1：工厂由上游提供
+    from acp import text_block
+except ImportError:  # acp >= 1.1：等价实现见 compat/acp_updates
+    from coapis.compat.acp_updates import text_block
 from acp.schema import ClientCapabilities, Implementation
 
 from ...config.config import ACPAgentConfig, ACPConfig

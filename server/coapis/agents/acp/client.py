@@ -21,7 +21,12 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Awaitable, Callable, NoReturn
 
-from acp import RequestError, session_notification
+from acp import RequestError
+
+try:  # acp < 1.1：工厂由上游提供
+    from acp import session_notification
+except ImportError:  # acp >= 1.1：等价实现见 compat/acp_updates
+    from coapis.compat.acp_updates import session_notification
 from acp.contrib.session_state import SessionAccumulator, ToolCallView
 from acp.schema import (
     AgentMessageChunk,

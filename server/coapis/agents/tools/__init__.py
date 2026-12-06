@@ -30,6 +30,16 @@ try:
 except Exception:
     pass
 
+# ── 门面导出 ─────────────────────────────────────────────────────────
+# 调用方（memory/proactive/proactive_responder 等）按 `from ...tools import X`
+# 取用这些工具函数；此前门面缺失导致 `import coapis.agents.memory` 整链 ImportError。
+# 刻意放在 register_all_builtin_tools() 之后：_auto_register 只扫 sys.modules，
+# 提前导入会改变 registry 的注册集合，放在后面可保持既有注册行为不变。
+from .browser_control import browser_use
+from .desktop_screenshot import desktop_screenshot
+from .file_io import read_file
+from .shell import execute_shell_command
+
 __all__ = [
     "execute_python_code",
     "view_text_file",
@@ -37,4 +47,9 @@ __all__ = [
     "register_tool",
     "get_registered_tools",
     "get_tool_names",
+    # 门面导出（见上方注释）
+    "browser_use",
+    "desktop_screenshot",
+    "read_file",
+    "execute_shell_command",
 ]
