@@ -1,0 +1,52 @@
+# 依赖审计已接受风险基线（accepted-risk baseline）
+# 生成：2026-12-06 pip-audit 2.10.1 + OSV，审计对象 server/deploy/requirements.lock.txt
+# 规则：本文件列出的漏洞 ID 视为已接受风险，CI 不因它们失败；
+#       出现任何不在此处的新漏洞 ID => CI 失败（即新漏洞必须有人处置）。
+# 维护：升级依赖后重跑审计，把确认无解的条目追加进来并写明原因。
+
+# --- pillow 12.3.0：42 条，全部阻塞于 browser-use==1.0.9 硬钉 pillow==12.3.0 ---
+# 修复版 13.0.0 要求 Python>=3.11（容器 3.11.18 满足），但升 pillow 会与 browser-use 冲突；
+# browser-use 是真产品能力（server/coapis/agents/core.py 运行时探测、agents/tools/browser_control.py 提供 browser_use 工具）。
+# 解锁条件：browser-use 发布支持 pillow>=13 的版本。
+CVE-2026-112390
+CVE-2026-112391
+CVE-2026-112393
+CVE-2026-112395
+CVE-2026-112399
+CVE-2026-112400
+CVE-2026-112401
+CVE-2026-112404
+CVE-2026-112406
+CVE-2026-112891
+CVE-2026-112892
+CVE-2026-112893
+CVE-2026-112894
+CVE-2026-112895
+CVE-2026-112897
+CVE-2026-112899
+CVE-2026-112900
+CVE-2026-128066
+CVE-2026-128067
+CVE-2026-96638
+CVE-2026-96640
+CVE-2026-96778
+GHSA-78g4-xqwv-q3g8
+PYSEC-2026-4326
+PYSEC-2026-4327
+PYSEC-2026-4328
+PYSEC-2026-4329
+PYSEC-2026-4330
+PYSEC-2026-4331
+PYSEC-2026-4332
+PYSEC-2026-4333
+PYSEC-2026-4334
+PYSEC-2026-4335
+PYSEC-2026-4336
+PYSEC-2026-4337
+PYSEC-2026-4338
+PYSEC-2026-4339
+PYSEC-2026-4340
+PYSEC-2026-4341
+PYSEC-2026-4342
+PYSEC-2026-4343
+PYSEC-2026-4363

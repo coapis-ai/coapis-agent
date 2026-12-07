@@ -1,0 +1,77 @@
+# 依赖安全审计
+#
+# 为什么单独开一个工作流，而不是塞进 backend-ci.yml：
+#   backend-ci 每次 PR 都要跑，而依赖漏洞是"随时间变化"的 —— 同一个 commit
+#   今天干净、下周可能因为新披露的 CVE 变脏。把它绑在 PR 上会产生大量
+#   与本次改动无关的红色。所以这里按"定时 + 依赖文件变更"触发。
+#
+# 审计对象是 server/deploy/requirements.lock.txt（docker build 真正安装的内容），
+# 而不是开发机的环境 —— 开发机装了什么都和交付物无关。
+#
+# 判定规则见 .github/scripts/audit_lock.py 顶部 docstring：
+#   基线内的漏洞 = 已接受风险，放行；基线外的新漏洞 = 失败。
+#   基线文件 .github/dependency-audit-baseline.txt 每条都必须写明为什么无解。
+
+name: Dependency Audit
+
+on:
+  schedule:
+    # 每周一 03:17 UTC（避开整点，减少与他人工作流抢 runner）
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main, as2]
+    paths:
+      - "server/deploy/requirements.lock.txt"
+      - "server/pyproject.toml"
+      - "server/requirements.txt"
+      - "server/constraints.txt"
+      - ".github/dependency-audit-baseline.txt"
+      - ".github/scripts/audit_lock.py"
+      - ".github/workflows/dependency-audit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # 与容器保持一致（Dockerfile 基于 python:3.11-slim）。审计用哪个 Python
+  # 解析不影响 pip-audit 查 OSV 的结果，但保持同源少一个变量。
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  audit:
+    name: pip-audit against the dependency lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install pip-audit
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pip-audit>=2.7"
+
+      - name: Audit lock against accepted-risk baseline
+        run: python .github/scripts/audit_lock.py
+
+      - name: Upload audit report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-report
+          path: |
+            .github/dependency-audit-baseline.txt
+            server/deploy/requirements.lock.txt
+          if-no-files-found: warn
+          retention-days: 30

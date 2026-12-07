@@ -34,7 +34,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 # Libraries the platform tells agents are available. A knowledge entry in a
-# workspace lists exactly this set (python-docx, PyPDF2, pdfplumber, reportlab,
+# workspace lists exactly this set (python-docx, pypdf, pdfplumber, reportlab,
 # openpyxl, pandas, xlrd/xlwt, python-pptx); when one is absent the agent
 # writes code that fails at runtime because it believes the library exists.
 PLATFORM_OPTIONAL_DEPS = {
@@ -43,7 +43,11 @@ PLATFORM_OPTIONAL_DEPS = {
     "python-docx": "Word generation (docx)",
     "pandas": "tabular data processing (pandas)",
     "pymupdf4llm": "PDF parsing to Markdown (pymupdf4llm)",
-    "PyPDF2": "PDF merge/split (PyPDF2)",
+    # 2026-12-06：PyPDF2 → pypdf。PyPDF2 停更在 3.0.1 且带不可修复的
+    # CVE-2023-36464（畸形 PDF 注释致无限循环 DoS），修复版只存在于继任者
+    # pypdf。容器实测 pypdf==7.2.0 已就位。这条清单是"平台告诉智能体可用"
+    # 的唯一真相源，写错就会让智能体生成 import 不到的代码。
+    "pypdf": "PDF merge/split (pypdf)",
     "pdfplumber": "PDF text/table extraction (pdfplumber)",
     "xlrd": "legacy .xls reading (xlrd)",
     "xlwt": "legacy .xls writing (xlwt)",

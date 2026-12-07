@@ -205,8 +205,13 @@ PyJWT==2.15.1
 pymupdf==2.2
 pymupdf4llm==2.2
 pymupdf_layout==2.2
+# 2026-12-06 安全加固：PyPDF2 已移除。它停更在 3.0.1，带 CVE-2023-36464
+#   （畸形 PDF 注释触发无限循环 DoS，PYSEC-2026-1835），而该 CVE 的修复版 3.9.0
+#   只存在于继任者 pypdf —— PyPDF2 永远拿不到补丁。pypdf==7.2.0 本就在闭包里
+#   （markitdown[pdf] 链路带入），满足新声明 pypdf>=3.9.0，故替换零成本。
+#   兼容性：产品代码零引用；PDF 读取实际走 pymupdf(fitz)；工作区历史脚本以 fitz
+#   为主、PyPDF2 仅 fallback，缺失时走既有 try/except 降级。
 pypdf==7.2.0
-PyPDF2==3.0.1
 pypdfium2==5.15.2
 python-datauri==3.0.2
 python-dateutil==2.9.0.post0

@@ -88,6 +88,9 @@ python-dotenv>=1.0.0
 shortuuid>=1.0.0
 keyring>=25.0.0
 mss>=9.0.0
+# 2026-12-06 安全加固受阻：pip-audit(OSV) 实测 pillow 12.3.0 带 42 条 CVE，修复版 13.0.0
+# 要求 Python>=3.11（容器 3.11.18 满足）；但 browser-use==1.0.9 硬钉 pillow==12.3.0，
+# 而 browser-use 是真产品能力。故声明保持开放区间，实际版本由锁文件钉在 12.3.0。
 pillow>=10.0.0
 psutil>=6.0.0
 python-frontmatter>=1.3.0
@@ -156,7 +159,10 @@ pymupdf4llm>=0.1.0
 # None、缺 [pdf] 时抛 MissingDependency），必须显式声明四种格式转换器。
 markitdown[docx,pptx,xlsx,pdf]>=0.1.0
 # PDF/XLS 补充能力（与 PLATFORM_OPTIONAL_DEPS 声明对齐，避免运行时自检长期告警）
-PyPDF2>=3.0.0
+# 2026-12-06 安全加固：PyPDF2 停更在 3.0.1，带 CVE-2023-36464（畸形 PDF 注释
+# 致无限循环 DoS，PYSEC-2026-1835），修复版 3.9.0 只在继任者 pypdf 里 —— PyPDF2
+# 永远拿不到补丁，故整条替换。容器实测 pypdf==7.2.0 已就位。
+pypdf>=3.9.0
 pdfplumber>=0.11.0
 xlrd>=2.0.1
 xlwt>=1.3.0

@@ -195,7 +195,11 @@ RUN pip install --no-cache-dir \
     "openpyxl>=3.1.0" \
     "markitdown[docx,pptx,xlsx,pdf]>=0.1.0" \
     "pdfplumber>=0.11.0" \
-    "PyPDF2>=3.0.0" \
+    # 2026-12-06 安全加固：PyPDF2 停更在 3.0.1，带不可修复的 CVE-2023-36464
+    #（畸形 PDF 注释触发无限循环 DoS，PYSEC-2026-1835）；该 CVE 的修复版 3.9.0
+    # 只存在于继任者 pypdf，PyPDF2 永远拿不到补丁，故整条替换为 pypdf。
+    # 三处对齐：pyproject 的 documents extra、requirements.txt、PLATFORM_OPTIONAL_DEPS。
+    "pypdf>=3.9.0" \
     "xlrd>=2.0.1" \
     "xlwt>=1.3.0" \
     "pandas>=2.0.0" \
@@ -211,7 +215,7 @@ RUN pip install --no-cache-dir \
     # 上面这些在代码里都是"函数内 import"，装漏了不会让构建失败，只会让
     # 功能在运行时静默失效（历史上 reportlab 就是这么漏的）。
     # 这里把"声明了就必须可用"变成构建期硬约束：缺一个就中断构建。
-    && python -c "import importlib.util as u; mods='fitz pymupdf pymupdf4llm reportlab pptx docx openpyxl pandas pdfplumber PyPDF2 xlrd xlwt duckduckgo_search tavily markdown_it linkify_it PIL playwright mcp agentscope tree_sitter tree_sitter_bash httpx httpx2 uvicorn fastapi sqlalchemy apscheduler aibot bs4 yaml dotenv jinja2 json5 tiktoken aiohttp psutil'.split(); missing=[m for m in mods if u.find_spec(m) is None]; print('缺模块:', missing); raise SystemExit(1 if missing else 0)" \
+    && python -c "import importlib.util as u; mods='fitz pymupdf pymupdf4llm reportlab pptx docx openpyxl pandas pdfplumber pypdf xlrd xlwt duckduckgo_search tavily markdown_it linkify_it PIL playwright mcp agentscope tree_sitter tree_sitter_bash httpx httpx2 uvicorn fastapi sqlalchemy apscheduler aibot bs4 yaml dotenv jinja2 json5 tiktoken aiohttp psutil'.split(); missing=[m for m in mods if u.find_spec(m) is None]; print('缺模块:', missing); raise SystemExit(1 if missing else 0)" \
     && python -m pip check \
     && rm -rf /root/.cache/pip \
     && echo "✅ documents + search extras installed & import gate passed"
