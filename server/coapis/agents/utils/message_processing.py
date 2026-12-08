@@ -166,7 +166,7 @@ def _extract_source_and_filename(block: dict, block_type: str):
     return source, filename
 
 
-def _resolve_media_url(url: str) -> str:
+def _resolve_media_url(url: str, workspace_dir: Optional[Path] = None) -> str:
     """Resolve a relative URL to the user's workspace files directory.
     
     Chat attachments are uploaded to workspaces/{user}/files/media/ and the
@@ -176,8 +176,31 @@ def _resolve_media_url(url: str) -> str:
     Supported URL patterns:
       /media/{filename}  → workspaces/{user}/files/media/{filename}
       /{filename}        → workspaces/{user}/files/{filename}  (legacy)
+
+    Args:
+        url: The raw URL (possibly a bare relative path) to resolve.
+        workspace_dir: Optional explicit workspace directory.  The inbound
+            channel layer builds the request BEFORE the runner sets the
+            workspace contextvars, so callers there must pass this explicitly
+            (``WORKSPACES_DIR / sender_id``); otherwise the contextvars are
+            used, preserving the historical behaviour for in-runner callers.
     """
-    from ...config.context import get_current_workspace_dir, get_current_username
+    if workspace_dir is None:
+        from ...config.context import get_current_workspace_dir, get_current_username
+
+        workspace_dir = get_current_workspace_dir()
+        username = get_current_username()
+
+        # 从 workspace_dir 提取用户名（如果 username 未设置）
+        # workspace_dir 格式: {WORKSPACES_DIR}/{username}
+        if workspace_dir and not username:
+            username = Path(workspace_dir).name
+
+        if not workspace_dir or not username:
+            logger.debug("_resolve_media_url: no context, url=%s", url)
+            return url
+    else:
+        username = Path(workspace_dir).name
 
     # Already an absolute URL – nothing to resolve
     if url.startswith("http://") or url.startswith("https://"):
@@ -193,18 +216,6 @@ def _resolve_media_url(url: str) -> str:
         _uri_path = urllib.parse.urlparse(url).path
         if _uri_path.startswith("/") and os.path.basename(_uri_path):
             return url
-    
-    workspace_dir = get_current_workspace_dir()
-    username = get_current_username()
-    
-    # 从 workspace_dir 提取用户名（如果 username 未设置）
-    # workspace_dir 格式: {WORKSPACES_DIR}/{username}
-    if workspace_dir and not username:
-        username = Path(workspace_dir).name
-    
-    if not workspace_dir or not username:
-        logger.debug("_resolve_media_url: no context, url=%s", url)
-        return url
     
     parsed = urllib.parse.urlparse(url)
     # 关键：先解码 URL 编码（如 %E6%B5%8B%E8%AF%95 → 测试）
@@ -235,8 +246,6 @@ def _resolve_media_url(url: str) -> str:
     
     logger.warning("_resolve_media_url: file not found for url=%s, basename=%s, workspace_dir=%s", url, basename, workspace_dir)
     return url
-
-
 def _lookup_uploaded_file(filename: str) -> Optional[str]:
     """Locate an uploaded/selected file by bare name, returning an abs path.
 

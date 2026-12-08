@@ -13,6 +13,7 @@ import json
 import logging
 import time
 import threading
+import urllib.parse
 from abc import ABC
 from typing import (
     Optional,
@@ -25,6 +26,8 @@ from typing import (
     Callable,
     TYPE_CHECKING,
 )
+
+from pathlib import Path
 
 from agentscope_runtime.engine.schemas.agent_schemas import (
     RunStatus,
@@ -45,6 +48,101 @@ EnqueueCallback = Optional[Callable[[Any], None]]
 OnReplySent = Optional[Callable[[str, str, str], None]]
 
 logger = logging.getLogger(__name__)
+
+
+def _sanitize_inbound_media_urls(
+    content_parts: List[Any],
+    sender_id: str,
+) -> List[Any]:
+    """Normalize inbound media URLs before the runtime engine sees them.
+
+    The runtime adapter feeds every ``image_url`` / ``file_url`` /
+    ``video_url`` straight into ``URLSource`` (a pydantic ``AnyUrl`` that
+    requires an absolute URI) with no scheme check, so the bare backend
+    paths the web console sends (``/media/x.xlsx``, ``/files/media/x.png``)
+    raise ``ValidationError: relative URL without a base`` and kill the whole
+    turn.
+
+    The historical resolver ``_resolve_media_url`` already maps those paths to
+    ``file://`` URIs, but it reads the workspace from a contextvar that the
+    runner only sets later, during request handling -- at this point in the
+    inbound path the contextvar is still empty, so it returns the bare path
+    unchanged.  We therefore pass the workspace explicitly, derived from the
+    sender (which the console router pins to the authenticated username).
+
+    Anything that still cannot be resolved to a valid scheme is degraded to a
+    text placeholder: a single broken attachment must never take down the
+    conversation.
+    """
+    try:
+        from coapis.agents.utils.message_processing import _resolve_media_url
+        from coapis.constant import WORKSPACES_DIR
+    except Exception:  # pragma: no cover - defensive import guard
+        logger.exception("[InboundMedia] sanitizer deps unavailable")
+        return content_parts
+
+    workspace_dir: Optional[Path] = None
+    if sender_id:
+        workspace_dir = Path(WORKSPACES_DIR) / str(sender_id)
+
+    url_attrs = ("image_url", "file_url", "video_url")
+    safe_schemes = ("http", "https", "data", "file")
+    fixed: List[Any] = []
+    for part in content_parts:
+        if not isinstance(part, dict):
+            # TextContent / audio / anything else: not fed to URLSource.
+            fixed.append(part)
+            continue
+        ptype = str(part.get("type", "")).lower()
+        if ptype not in ("image", "file", "video"):
+            fixed.append(part)
+            continue
+
+        raw = None
+        raw_attr = None
+        for attr in url_attrs:
+            value = part.get(attr)
+            if isinstance(value, str) and value.strip():
+                raw, raw_attr = value, attr
+                break
+        if raw is None:
+            fixed.append(_degrade_media_part(part, ptype))
+            continue
+
+        resolved = _resolve_media_url(raw, workspace_dir=workspace_dir)
+        scheme = urllib.parse.urlparse(resolved).scheme.lower()
+        if scheme not in safe_schemes:
+            logger.warning(
+                "[InboundMedia] unresolvable %s=%r (workspace=%s) -> degrade",
+                raw_attr, raw, workspace_dir,
+            )
+            fixed.append(_degrade_media_part(part, ptype))
+            continue
+        if resolved == raw:
+            fixed.append(part)
+            continue
+        new_part = dict(part)
+        new_part[raw_attr] = resolved
+        logger.info(
+            "[InboundMedia] normalized %s %r -> %r", raw_attr, raw, resolved,
+        )
+        fixed.append(new_part)
+    return fixed
+
+
+def _degrade_media_part(part: Dict[str, Any], ptype: str) -> Dict[str, Any]:
+    """Turn an unresolvable media part into an informative text part."""
+    name = ""
+    for key in ("filename", "file_name", "name"):
+        value = part.get(key)
+        if isinstance(value, str) and value.strip():
+            name = value.strip()
+            break
+    label = name or ptype
+    return {
+        "type": "text",
+        "text": f"[附件不可用：{label}（文件路径无法解析，可能已删除或不存在）]",
+    }
 
 
 if TYPE_CHECKING:
@@ -327,6 +425,9 @@ class BaseChannel(ABC):
             content_parts = [
                 TextContent(type=ContentType.TEXT, text=" "),
             ]
+        # 入站媒体 URL 消毒：把前端发的裸路径解析成 file:// URI，
+        # 解析不了的降级为 text 占位符，保证永不炸整条会话。
+        content_parts = _sanitize_inbound_media_urls(content_parts, sender_id)
         msg = Message(
             type=MessageType.MESSAGE,
             role=Role.USER,
