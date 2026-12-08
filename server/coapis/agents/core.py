@@ -56,6 +56,29 @@ def _safe_import(module_name: str) -> bool:
         return False
 
 
+def _web_search_has_any_backend() -> bool:
+    """web_search availability probe (2026-12-08).
+
+    The old check only looked at TAVILY_API_KEY / EXA_API_KEY and reported
+    the tool unavailable even though the free HTML backends (browser/baidu/
+    sogou) need no key at all — the model was then told "do not attempt to
+    call" web_search while it actually worked. Probe the real backend table
+    instead; fall back to the old env probe only if the module is broken.
+    """
+    try:
+        import importlib
+
+        mod = importlib.import_module("coapis.agents.tools.web_search")
+        order = getattr(mod, "_BACKEND_ORDER", ())
+        return any(getattr(mod, "_backend_available")(name) for name in order)
+    except Exception:
+        import os
+
+        return bool(
+            os.environ.get("TAVILY_API_KEY") or os.environ.get("EXA_API_KEY")
+        )
+
+
 # ── Tool → Skill fallback mapping ──────────────────────────────────
 # When a tool fails, the LLM is hinted to read the related SKILL.md
 # for an alternative approach (e.g. using an external library).
@@ -761,8 +784,8 @@ class AgentCore:
             (
                 "web_search",
                 "网页搜索",
-                lambda: bool(os.environ.get("TAVILY_API_KEY") or os.environ.get("EXA_API_KEY")),
-                "在 docker-compose.yml 中设置 TAVILY_API_KEY（免费 100次/月，注册 https://tavily.com）",
+                lambda: _web_search_has_any_backend(),
+                "web_search 无需 API Key 即可使用（Bing/百度/搜狗免费后端）；如需更高质量结果，可在 docker-compose.yml 中设置 TAVILY_API_KEY（注册 https://tavily.com）",
             ),
             (
                 "browser_use",

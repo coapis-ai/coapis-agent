@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 _REQUIRED = object()
 
 # ── Config (env-driven) ─────────────────────────────────────────────
-_DEFAULT_BACKEND = os.environ.get("COAPIS_WEB_SEARCH_DEFAULT_BACKEND", "auto")
+_DEFAULT_BACKEND = os.environ.get("COAPIS_WEB_SEARCH_DEFAULT_BACKEND", "browser")
 _BACKEND_ORDER = [
     b.strip()
     for b in os.environ.get(
@@ -78,7 +78,7 @@ def _backend_available(name: str) -> bool:
             or os.environ.get("TAVILY_SEARCH_API_KEY")
         ) and _has_module("tavily")
     if name == "ddgs":
-        return _has_module("duckduckgo_search")
+        return _has_module("ddgs") or _has_module("duckduckgo_search")
     return True
 
 
@@ -114,124 +114,206 @@ def _set_cache(query: str, backend: str, results: list[dict]) -> None:
 # ── Backend: Browser (Playwright CDP → Bing) ─────────────────────────
 
 async def _search_browser(query: str, max_results: int = 5) -> list[dict] | None:
-    """Search via Playwright browser visiting Bing. Free, no API key."""
-    try:
-        import httpx
+    """Search via Bing (or fallback engine) by scraping the results page.
 
-        cdp_url = os.environ.get("BROWSER_CDP_URL", "")
-        if not cdp_url:
-            logger.debug("BROWSER_CDP_URL not set, skipping browser search")
-            return None
+    2026-12-08 rewrite — three fixes verified against live HTML in the dev
+    container:
 
-        search_urls = {
-            "bing": f"https://www.bing.com/search?q={quote(query)}&count={max_results}",
-            "baidu": f"https://www.baidu.com/s?wd={quote(query)}&rn={max_results}",
-            "google": f"https://www.google.com/search?q={quote(query)}&num={max_results}",
-        }
-        search_engine = os.environ.get("COAPIS_WEB_SEARCH_ENGINE", "bing")
-        url = search_urls.get(search_engine, search_urls["bing"])
+    1. No more ``BROWSER_CDP_URL`` precondition. The old code bailed out
+       with ``return None`` when the env var was unset, which silently
+       disabled the whole browser backend even though this function never
+       touched a browser — it just scrapes HTML with httpx. Measured:
+       BROWSER_CDP_URL is unset in the runtime container, so the backend
+       was a no-op on every call.
 
-        async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True, verify=False) as client:
-            resp = await client.get(url, headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-                "Accept": "text/html,application/xhtml+xml",
-                "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-            })
+    2. Bing result parsing now matches the real DOM. Old regex required
+       ``<h2>`` and ``<a>`` to be directly adjacent; the live page nests
+       them deeper inside ``<li class="b_algo">`` blocks. Measured on the
+       saved HTML: old pattern matched 0 results on cn.bing.com and only
+       ~half on www.bing.com. New strategy: split by the ``b_algo`` marker,
+       then take the first http(s) href + ``<h2>`` title inside each block.
+
+    3. Mirror fallback. If the primary Bing host yields 0 parseable results
+       (challenge page, regional empty page), try the other Bing mirror
+       before giving up. Measured: cn.bing.com intermittently returns a
+       page with zero ``b_algo`` blocks.
+
+    Still free / no API key. Returns an empty list (not None) when all
+    mirrors fail, so the race loop moves on to the next backend.
+    """
+    import httpx
+
+    engine = os.environ.get("COAPIS_WEB_SEARCH_ENGINE", "bing")
+    if engine not in ("bing", "baidu", "google"):
+        engine = "bing"
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+    }
+
+    async def _fetch(url: str) -> str | None:
+        try:
+            async with httpx.AsyncClient(
+                timeout=_TIMEOUT, follow_redirects=True, verify=False
+            ) as client:
+                resp = await client.get(url, headers=headers)
             if resp.status_code != 200:
-                logger.warning("Browser search returned status %d", resp.status_code)
+                logger.warning("Browser search %s returned status %d", url, resp.status_code)
                 return None
-
-            html = resp.text
-            results = []
-
-            if search_engine == "bing":
-                # Bing: split by result blocks, then extract title + snippet per block
-                blocks = re.split(r'(?=<li class="b_algo")', html)
-                for block in blocks[1:max_results + 1]:
-                    # Title + URL from <h2><a>
-                    title_m = re.search(
-                        r'<h2>\s*<a[^>]*href="(https?://[^"]*)"[^>]*>(.*?)</a>', block, re.DOTALL
-                    )
-                    if not title_m:
-                        continue
-                    url, title_html = title_m.group(1), title_m.group(2)
-                    title = re.sub(r'<[^>]+>', '', title_html).strip()
-                    if not title or len(title) <= 5:
-                        continue
-                    # Snippet: try multiple Bing DOM patterns
-                    snippet = ""
-                    for sp in [
-                        r'<p[^>]*>(.*?)</p>',
-                        r'<div[^>]*class="[^"]*b_caption[^"]*"[^>]*>.*?<p[^>]*>(.*?)</p>',
-                    ]:
-                        sm = re.search(sp, block, re.DOTALL)
-                        if sm:
-                            snippet = re.sub(r'<[^>]+>', '', sm.group(1)).strip()
-                            if len(snippet) > 10:
-                                break
-                            snippet = ""
-                    results.append({"title": title, "url": url, "snippet": snippet})
-
-            elif search_engine == "baidu":
-                # Extract title + snippet pairs: title from <h3><a>, snippet from nearby <span>/<div>
-                # Baidu wraps each result in <div class="result ..."> or <div class="c-container">
-                blocks = re.split(r'(?=<h3[^>]*>)', html)
-                for block in blocks[1:max_results + 1]:
-                    title_m = re.search(r'<h3[^>]*>\s*<a[^>]*href="([^"]*)"[^>]*>(.*?)</a>', block, re.DOTALL)
-                    if not title_m:
-                        continue
-                    title = re.sub(r'<[^>]+>', '', title_m.group(2)).strip()
-                    if not title or len(title) <= 2:
-                        continue
-                    # Snippet: try multiple Baidu DOM patterns
-                    snippet = ""
-                    for sp in [
-                        r'<span[^>]*class="[^"]*content-right[^"]*"[^>]*>(.*?)</span>',
-                        r'<div[^>]*class="[^"]*c-abstract[^"]*"[^>]*>(.*?)</div>',
-                        r'<span[^>]*class="[^"]*c-color-text[^"]*"[^>]*>(.*?)</span>',
-                        r'<div[^>]*class="[^"]*c-span-last[^"]*"[^>]*>(.*?)</div>',
-                    ]:
-                        sm = re.search(sp, block, re.DOTALL)
-                        if sm:
-                            snippet = re.sub(r'<[^>]+>', '', sm.group(1)).strip()
-                            if len(snippet) > 10:
-                                break
-                            snippet = ""
-                    results.append({"title": title, "url": title_m.group(1), "snippet": snippet})
-
-            elif search_engine == "google":
-                # Google: split by result blocks, extract title + snippet
-                blocks = re.split(r'(?=<a[^>]*href="/url\?q=)', html)
-                for block in blocks[1:max_results + 1]:
-                    title_m = re.search(r'<a[^>]*href="/url\?q=([^&"]*)"[^>]*><[^>]*>(.*?)</[^>]*></a>', block, re.DOTALL)
-                    if not title_m:
-                        continue
-                    title = re.sub(r'<[^>]+>', '', title_m.group(2)).strip()
-                    if not title or len(title) <= 2:
-                        continue
-                    # Snippet: look for <span> or <div> with text content
-                    snippet = ""
-                    for sp in [
-                        r'<span[^>]*>(.*?)</span>',
-                        r'<div[^>]*>(.*?)</div>',
-                    ]:
-                        sm = re.search(sp, block, re.DOTALL)
-                        if sm:
-                            snippet = re.sub(r'<[^>]+>', '', sm.group(1)).strip()
-                            if len(snippet) > 20:
-                                break
-                            snippet = ""
-                    results.append({"title": title, "url": title_m.group(1), "snippet": snippet})
-
-            if results:
-                logger.info("Browser search (%s) returned %d results for: %s", search_engine, len(results), query)
-                return results
-            logger.warning("Browser search parsed 0 results from %s (html len=%d)", search_engine, len(html))
+            return resp.text
+        except Exception as e:
+            logger.warning("Browser search fetch failed (%s): %s", url, e)
             return None
 
-    except Exception as e:
-        logger.warning("Browser search failed: %s", e)
-        return None
+    if engine == "bing":
+        # Mirror fallback: primary host first, then the other Bing mirror.
+        for host in ("www.bing.com", "cn.bing.com"):
+            html = await _fetch(f"https://{host}/search?q={quote(query)}&count={max_results}")
+            if not html:
+                continue
+            results = _parse_bing_results(html, max_results)
+            if results:
+                logger.info(
+                    "Browser search (bing via %s) returned %d results for: %s",
+                    host, len(results), query,
+                )
+                return results
+            logger.warning(
+                "Browser search bing via %s parsed 0 results (html len=%d)",
+                host, len(html),
+            )
+        return []
+
+    # baidu / google single-engine paths (unchanged behavior, shared fetch)
+    if engine == "baidu":
+        html = await _fetch(f"https://www.baidu.com/s?wd={quote(query)}&rn={max_results}")
+        if not html:
+            return []
+        results = _parse_baidu_results(html, max_results)
+    else:
+        html = await _fetch(
+            f"https://www.google.com/search?q={quote(query)}&num={max_results}"
+        )
+        if not html:
+            return []
+        results = _parse_google_results(html, max_results)
+
+    if results:
+        logger.info("Browser search (%s) returned %d results for: %s", engine, len(results), query)
+    else:
+        logger.warning("Browser search (%s) parsed 0 results", engine)
+    return results
+
+
+def _parse_bing_results(html: str, max_results: int) -> list[dict]:
+    """Extract results from a Bing search HTML page.
+
+    2026-12-08: the old pattern ``<h2>\\s*<a ...>`` requires the anchor to
+    sit immediately inside the ``<h2>``; the live DOM nests markup between
+    them (``<li class="b_algo">...<h2 ...>...<a ...>``), so it matched 0
+    results on cn.bing.com and roughly half on www.bing.com. We split by the
+    ``b_algo`` marker instead and pull the first http(s) href plus the h2
+    title out of each block. Ad/promo hosts are filtered out.
+    """
+    results: list[dict] = []
+    seen: set[str] = set()
+    ad_hints = (
+        "aihuushouliang", "huhufund", "huhufinance", "hupu", "bdstatic",
+        "baidu.com/baidu.php", "baidu.com/ad",
+    )
+    for block in re.split(r'(?=<li class="b_algo")', html)[1:max_results + 1]:
+        # 2026-12-08 post-patch fix: parse the <h2> title FIRST and take
+        # the href from INSIDE it. Measured on the saved www.bing.com
+        # page: each b_algo block starts with <link rel="stylesheet"
+        # href="...css"> tags, so a block-wide href search returned the
+        # CSS url as the result url (first result became
+        # s2.tc.bing.net/rp/*.css). Every h2 contains its own anchor.
+        title_m = re.search(r"<h2[^>]*>(.*?)</h2>", block, re.DOTALL)
+        if not title_m:
+            continue
+        title = re.sub(r"<[^>]+>", "", title_m.group(1)).strip()
+        if not title or len(title) <= 5:
+            continue
+        href_m = re.search(r'href="(https?://[^"]+)"', title_m.group(1))
+        if not href_m:
+            continue
+        url = href_m.group(1)
+        host_part = url.split("/")[2] if "/" in url else url
+        if host_part in seen:
+            continue
+        if any(hint in host_part or hint in url for hint in ad_hints):
+            continue
+        snippet = ""
+        for sp in (
+            r'<div class="b_caption"[^>]*>(.*?)</div>',
+            r"<p[^>]*>(.*?)</p>",
+        ):
+            sm = re.search(sp, block, re.DOTALL)
+            if sm:
+                text = re.sub(r"<[^>]+>", "", sm.group(1)).strip()
+                if len(text) > len(snippet):
+                    snippet = text
+        seen.add(host_part)
+        results.append({"title": title, "url": url, "snippet": snippet})
+    return results
+
+
+def _parse_baidu_results(html: str, max_results: int) -> list[dict]:
+    """Extract results from a Baidu search HTML page."""
+    results: list[dict] = []
+    for block in re.split(r'(?=<h3[^>]*>)', html)[1:max_results + 1]:
+        title_m = re.search(
+            r'<h3[^>]*>\s*<a[^>]*href="([^"]*)"[^>]*>(.*?)</a>', block, re.DOTALL
+        )
+        if not title_m:
+            continue
+        title = re.sub(r"<[^>]+>", "", title_m.group(2)).strip()
+        if not title or len(title) <= 2:
+            continue
+        snippet = ""
+        for sp in (
+            r'<span[^>]*class="[^"]*content-right[^"]*"[^>]*>(.*?)</span>',
+            r'<div[^>]*class="[^"]*c-abstract[^"]*"[^>]*>(.*?)</div>',
+            r'<span[^>]*class="[^"]*c-color-text[^"]*"[^>]*>(.*?)</span>',
+            r'<div[^>]*class="[^"]*c-span-last[^"]*"[^>]*>(.*?)</div>',
+        ):
+            sm = re.search(sp, block, re.DOTALL)
+            if sm:
+                text = re.sub(r"<[^>]+>", "", sm.group(1)).strip()
+                if len(text) > 10:
+                    snippet = text
+                    break
+        results.append({"title": title, "url": title_m.group(1), "snippet": snippet})
+    return results
+
+
+def _parse_google_results(html: str, max_results: int) -> list[dict]:
+    """Extract results from a Google search HTML page."""
+    results: list[dict] = []
+    for block in re.split(r'(?=<a[^>]*href="/url\?q=)', html)[1:max_results + 1]:
+        title_m = re.search(
+            r'<a[^>]*href="/url\?q=([^&"]*)"[^>]*>(.*?)</a>', block, re.DOTALL
+        )
+        if not title_m:
+            continue
+        title = re.sub(r"<[^>]+>", "", title_m.group(2)).strip()
+        if not title or len(title) <= 2:
+            continue
+        snippet = ""
+        for sp in (
+            r"<span[^>]*>(.*?)</span>",
+            r"<div[^>]*>(.*?)</div>",
+        ):
+            sm = re.search(sp, block, re.DOTALL)
+            if sm:
+                text = re.sub(r"<[^>]+>", "", sm.group(1)).strip()
+                if len(text) > 20:
+                    snippet = text
+                    break
+        results.append({"title": title, "url": title_m.group(1), "snippet": snippet})
+    return results
 
 
 # ── Backend: Baidu (httpx direct) ───────────────────────────────────
@@ -327,7 +409,10 @@ def _search_sogou(query: str, max_results: int = 5) -> list[dict] | None:
 def _search_ddgs(query: str, max_results: int = 5) -> list[dict] | None:
     """Search via DuckDuckGo (free, no API key)."""
     try:
-        from duckduckgo_search import DDGS
+        try:
+            from ddgs import DDGS
+        except ImportError:
+            from duckduckgo_search import DDGS
         with DDGS() as ddgs:
             items = list(ddgs.text(query, max_results=max_results))
         results = []
@@ -386,7 +471,7 @@ _BACKENDS = {
 
 @register_tool(
     name="web_search",
-    description="网络搜索工具，无需 API Key 即可使用。默认通过浏览器（Bing）搜索，自动 fallback 到其他后端。返回 results 数组含 title/url/snippet。参数 query 为必填项。",
+    description="网络搜索工具，无需 API Key 即可使用。默认直连 Bing 搜索页解析结果，自动 fallback 到百度/搜狗/ddgs。返回 results 数组含 title/url/snippet。参数 query 为必填项。",
     category="builtin",
     tags=["search", "web"],
     dependencies=[
@@ -398,7 +483,7 @@ async def web_search(
     backend: str = "",
     max_results: int = 5,
 ) -> dict[str, Any]:
-    """网络搜索，无需 API Key。默认通过浏览器访问 Bing 搜索。
+    """网络搜索，无需 API Key。默认直连 Bing HTML（免浏览器），可自动 fallback 到百度/搜狗。
 
     Args:
         query: 搜索关键词（必填）
@@ -483,7 +568,7 @@ async def web_search(
             "error": (
                 "没有可用的搜索后端（已跳过: "
                 + ", ".join(skipped)
-                + "）。请配置 TAVILY_API_KEY 或安装 duckduckgo-search。"
+                + "）。请配置 TAVILY_API_KEY 或安装 ddgs。"
             ),
             "query": query,
         }

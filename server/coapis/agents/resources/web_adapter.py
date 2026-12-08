@@ -48,7 +48,7 @@ class WebAdapter(ResourceAdapter):
                 ref="web",
                 title="实时网络检索",
                 summary=(
-                    "无固定清单，用 search 直接查。后端顺序 browser→baidu→sogou→ddgs→tavily，"
+                    "无固定清单，用 search 直接查。默认直连 Bing，后端顺序 browser→baidu→sogou→ddgs→tavily，"
                     "无需 API Key。fetch(ref=url) 取网页正文（需 JS 渲染的页面请用 browser 工具）。"
                 ),
                 status="capability",

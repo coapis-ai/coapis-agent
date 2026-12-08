@@ -213,7 +213,7 @@ documents = [
 ]
 search = [
     # web_search 懒加载后端：缺失时该后端不可用（默认后端 browser 不受影响）
-    "duckduckgo_search>=8.0.0",
+    "ddgs>=9.0.0",
     "tavily-python>=0.5.0",
 ]
 matrix = [
