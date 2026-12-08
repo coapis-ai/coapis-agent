@@ -3335,7 +3335,8 @@
     "completed": "Done",
     "stepProgress": "{{done}}/{{total}} steps",
     "collapseAria": "Collapse plan",
-    "expandAria": "Expand plan"
+    "expandAria": "Expand plan",
+    "sessionEnded": "Session ended"
   },
   "sceneHealth": {
     "title": "Scene readiness",

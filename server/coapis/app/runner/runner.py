@@ -3547,6 +3547,32 @@ class AgentRunner(Runner):
                         "plan persist drain failed",
                         exc_info=True,
                     )
+            # 2026-12-08 进度卡收尾兜底：收尾收口（_closeout_plan_progress）
+            # 可能绕过 _on_plan_change 钩子直接改 notebook（测试桩/回落路径），
+            # 那种改动不会触发落盘。会话关闭前主动补一次，把当前 notebook
+            # 状态（含收尾补勾）写进 session store 并刷新 _qp_saved_at，
+            # 避免前端进度条停在上一次落盘的旧状态。
+            if plan_notebook is not None and chat is not None:
+                try:
+                    from coapis.plan.lifecycle import notebook_state_payload
+
+                    _final_payload = notebook_state_payload(plan_notebook)
+                    if _final_payload:
+                        await self.session.update_session_state(
+                            session_id=chat.id,
+                            key="agent.plan_notebook",
+                            value=_final_payload,
+                            user_id=user_id,
+                            create_if_not_exist=True,
+                        )
+                        plan_notebook._qp_saved_at = _final_payload.get(
+                            "_qp_saved_at",
+                        )
+                except Exception:
+                    logger.debug(
+                        "final plan notebook persist skipped",
+                        exc_info=True,
+                    )
             if self.memory_manager is not None:
                 try:
                     await self.memory_manager.close()

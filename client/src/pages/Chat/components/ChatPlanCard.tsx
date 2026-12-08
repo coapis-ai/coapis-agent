@@ -380,6 +380,15 @@ export default function ChatPlanCard({
       // 一步没迈=还没开始（计划刚建好、这一步还没落到执行），走了一半停下=停在半路。
       // 勾没走完却说「都办完了」是撒谎，所以这里绝不返回 completed。
       const moved = (plan.subtasks || []).some((st) => st.state !== "todo");
+      // 2026-12-08 进度卡收尾：本轮已结束但还有步骤挂在 in_progress——
+      // 说明收尾收口没跑成（旧路径直写不落盘）。老实说「会话已结束」，
+      // 不再把停下的计划说成「进行中」。
+      const stillRunning = (plan.subtasks || []).some(
+        (st) => st.state === "in_progress",
+      );
+      if (moved && stillRunning) {
+        return t("planBoard.sessionEnded", "会话已结束");
+      }
       return moved
         ? t("planBoard.inProgress", "进行中")
         : t("planBoard.notStarted", "未开始");

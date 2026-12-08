@@ -144,3 +144,30 @@ def test_reply_calls_closeout_before_return():
     assert closeout_line is not None, "reply() 里没有调用 _closeout_plan_progress"
     assert return_line is not None
     assert closeout_line < return_line, "收口必须发生在 reply 返回之前"
+
+
+def test_closeout_prefers_notebook_channel():
+    """2026-12-08 进度卡收尾修复：收口必须走 notebook 正规通道。
+
+    手改 target.state/.outcome 会绕过 notebook._trigger_plan_change_hooks()，
+    runner._on_plan_change 不触发 → 不落盘不广播 → 前端进度条停在上一次落盘
+    的旧状态。notebook 有 finish_subtask 时必须用它，且不得再直写 state。
+    """
+    agent, steps = _agent(
+        ["execute_shell_command"],
+        ["in_progress", "todo"],
+    )
+    calls = []
+
+    async def fake_finish(idx, outcome):
+        calls.append((idx, outcome))
+        steps[idx].state = "done"
+        steps[idx].outcome = outcome
+
+    agent.plan_notebook.finish_subtask = fake_finish
+    asyncio.run(agent._closeout_plan_progress())
+    assert calls, "收口没走 notebook.finish_subtask 正规通道"
+    assert calls[0][0] == 0
+    assert "系统收口" in calls[0][1]
+    # 正规通道成功后不得再直写（避免双重记账）
+    assert steps[1].state == "todo"

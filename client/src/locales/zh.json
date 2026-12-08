@@ -3361,7 +3361,8 @@
     "completed": "完成",
     "stepProgress": "{{done}}/{{total}} 步",
     "collapseAria": "收起计划",
-    "expandAria": "展开计划"
+    "expandAria": "展开计划",
+    "sessionEnded": "会话已结束"
   },
   "sceneHealth": {
     "title": "场景健康度",

@@ -5541,20 +5541,43 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
             plan = current_plan_for_turn(notebook) if notebook else None
             if plan is None or not getattr(plan, "subtasks", None):
                 return
-            target = next(
+            subtasks = plan.subtasks
+            target_idx = next(
                 (
-                    st for st in plan.subtasks
+                    i for i, st in enumerate(subtasks)
                     if getattr(st, "state", "") in ("todo", "in_progress")
                 ),
                 None,
             )
-            if target is None:
+            if target_idx is None:
                 return
-            target.state = "done"
-            target.outcome = (
+            target = subtasks[target_idx]
+            outcome = (
                 f"已完成（系统收口自动核对：本轮执行了 {len(calls)} 次真实工具动作）"
             )
-            target.finished_at = datetime.now().isoformat(timespec="seconds")
+            # 2026-12-08 进度卡收尾修复：直写 target.state/.outcome 会绕过
+            # notebook._trigger_plan_change_hooks()，runner._on_plan_change
+            # 不触发 → 不落盘不广播 → 前端进度条停在上一次落盘的旧状态。
+            # 改走 notebook 正规方法：每次变更都触发 hooks → 落盘 + 广播。
+            closed_via_notebook = False
+            finish = getattr(notebook, "finish_subtask", None)
+            if callable(finish):
+                try:
+                    await finish(target_idx, outcome)
+                    closed_via_notebook = True
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug(
+                        "plan closeout: finish_subtask(%d) failed (%s); "
+                        "falling back to direct write",
+                        target_idx,
+                        exc,
+                    )
+            if not closed_via_notebook:
+                target.state = "done"
+                target.outcome = outcome
+                target.finished_at = (
+                    datetime.now().isoformat(timespec="seconds")
+                )
             logger.info(
                 "plan closeout: step '%s' auto-marked done (turn calls=%d)",
                 str(getattr(target, "name", ""))[:60],
