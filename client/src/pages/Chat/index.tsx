@@ -793,6 +793,8 @@ export default function ChatPage() {
   const { selectedAgent } = useAgentStore();
   const { toolRenderConfig } = usePlugins();
   const [refreshKey, setRefreshKey] = useState(0);
+  // 新建聊天时 +1：强制重挂库 UI 树，清空输入框附件残留（见 handleNewChat）
+  const [sessionKey, setSessionKey] = useState(0);
   const runtimeLoadingBridgeRef = useRef<RuntimeLoadingBridgeApi | null>(null);
   // 「+ 菜单」通道补缩略图用（见 ChatMessagesBridge / appendMediaToUserBubble）
   const chatMessagesBridgeRef = useRef<ChatMessagesBridgeApi | null>(null);
@@ -888,15 +890,6 @@ export default function ChatPage() {
     [isEmbeddedMode, openChat, navigate, message],
   );
 
-  // 顶部「新聊天」按钮：创建空会话（sessionApi 自动注册监听并导航）
-  const handleNewChat = useCallback(async () => {
-    try {
-      await sessionApi.createSession({ name: "" });
-    } catch (err) {
-      console.error("[Chat] 新建聊天失败:", err);
-    }
-  }, []);
-
   const openPicker = useCallback((mode: PickerMode, rootPath?: string) => {
     setPickerRoot(rootPath ?? null);
     setPickerMode(mode);
@@ -986,7 +979,33 @@ export default function ChatPage() {
     selectedKnowledge,
     setSelectedFiles,
     setSelectedKnowledge,
+    clearAllReferences,
   } = useToolbarState();
+
+  // 顶部「新聊天」按钮：创建空会话（sessionApi 自动注册监听并导航）。
+  // 2026-12-08 修复输入框残留：文本/附件在 @agentscope-ai/chat 库内部
+  // state（公开 ref 类型只有 messages/session，clearInput 未导出类型），
+  // 附件更无公开清空通道。故清空顺序 = ①clearInput 鸭子类型清文本
+  // ②空间文件/知识 chip clearAllReferences ③sessionKey+1 强制重挂库
+  // UI 树，附件 fileList 随重挂归零。
+  const handleNewChat = useCallback(async () => {
+    try {
+      await sessionApi.createSession({ name: "" });
+    } catch (err) {
+      console.error("[Chat] 新建聊天失败:", err);
+    }
+    const ref = chatRef.current as
+      | (IAgentScopeRuntimeWebUIRef & { clearInput?: () => void })
+      | null;
+    try {
+      ref?.clearInput?.();
+    } catch {
+      // 库未实现/未挂载时静默跳过，下方重挂兜底
+    }
+    clearAllReferences();
+    setSessionKey((k) => k + 1);
+  }, [clearAllReferences]);
+
 
   // D4：勾选即生效 —— 点一下加入会话引用，再点一下移出。
   // 勾选集合：文件用后端全路径，知识库用 `kb:<id>`（与 CascadeMenu 的 key 命名一致）
@@ -2771,7 +2790,7 @@ export default function ChatPage() {
             <ChatErrorBoundary>
               <AgentScopeRuntimeWebUI
                 ref={chatRef}
-                key={refreshKey}
+                key={`${refreshKey}-${sessionKey}`}
                 options={options}
               />
             </ChatErrorBoundary>
