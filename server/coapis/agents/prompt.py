@@ -657,7 +657,14 @@ def _get_active_model_info():
         if not provider:
             return None, None
 
-        for m in provider.models + provider.extra_models:
+        # agentscope>=2.0.11 模型配置合并：extra_models 属性已废弃（属性访问即抛
+        # AttributeError），模型统一在 models 列表、条目自带多模态字段。旧写法在
+        # for 头就炸、被 except 吞掉返回 (None, None) → 调用方 supports_multimodal
+        # 恒 False → 用户图片块被剥 → 附件图片"解析失败"（2026-12-09 实锤）。
+        candidates = list(provider.models)
+        _extra = getattr(provider, "extra_models", None) or []
+        candidates.extend(_extra)
+        for m in candidates:
             if m.id == model_id:
                 return m, model_id
         return None, None
