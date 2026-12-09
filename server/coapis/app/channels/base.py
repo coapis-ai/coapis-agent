@@ -118,6 +118,50 @@ def _sanitize_inbound_media_urls(
             )
             fixed.append(_degrade_media_part(part, ptype))
             continue
+        # ── file:// 图片转 data: URI（方案 B，2026-12-09）──
+        # agentscope 2.x 的 URLSource.media_type 是必填字段，file:// URI
+        # 进 URLSource 必崩 ValidationError（media_type Field required）。
+        # data: URI 走 runtime adapter 的 startswith("data:") 分支 →
+        # Base64Source，不碰 URLSource，天然兼容。仅对 image part 做转换；
+        # file/video 的 file_url/video_url 仍走原逻辑（它们不进多模态消息
+        # 的 URLSource 分支，各有 _convert_file/_convert_video 容错）。
+        if ptype == "image" and scheme == "file" and raw_attr == "image_url":
+            import base64 as _b64
+            import os as _os
+            try:
+                import urllib.request as _urlreq
+                img_path = _urlreq.url2pathname(
+                    urllib.parse.urlparse(resolved).path
+                )
+                if not _os.path.isfile(img_path):
+                    raise FileNotFoundError(img_path)
+                with open(img_path, "rb") as fh:
+                    img_bytes = fh.read()
+                ext = _os.path.splitext(img_path)[1].lstrip(".").lower()
+                mime = {
+                    "png": "image/png", "jpg": "image/jpeg",
+                    "jpeg": "image/jpeg", "gif": "image/gif",
+                    "webp": "image/webp", "bmp": "image/bmp",
+                    "svg": "image/svg+xml",
+                }.get(ext, "image/png")
+                data_uri = (
+                    f"data:{mime};base64,{_b64.b64encode(img_bytes).decode()}"
+                )
+                new_part = dict(part)
+                new_part[raw_attr] = data_uri
+                logger.info(
+                    "[InboundMedia] image file->data: %s (%d bytes, mime=%s)",
+                    img_path, len(img_bytes), mime,
+                )
+                fixed.append(new_part)
+                continue
+            except Exception:
+                logger.exception(
+                    "[InboundMedia] image file->data failed for %r -> degrade",
+                    resolved,
+                )
+                fixed.append(_degrade_media_part(part, ptype))
+                continue
         if resolved == raw:
             fixed.append(part)
             continue
