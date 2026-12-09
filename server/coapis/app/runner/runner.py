@@ -98,6 +98,33 @@ _TURN_ID_BY_CHAT: "OrderedDict[str, str]" = OrderedDict()
 _TURN_ID_CACHE_MAX = 512
 
 
+def _normalize_selected_files(selected_files: Any) -> list:
+    """把 selected_files 归一化成 [{"type", "name", "path"}, ...] 形态。
+
+    前端真实形态是 [{"type": "file"|"folder", "name": ..., "path": ...}]，
+    但外部 API / 异常客户端可能传字符串列表（如 ["files/x.xlsx"]）甚至单个
+    字符串。下游 dir_refs/file_refs 一律对元素调 f.get(...)，字符串元素会
+    AttributeError 炸掉整条会话（2026-12-09 实锤）。本函数把字符串元素
+    归一成同形态；非 str/dict 元素丢弃并告警，绝不让坏元素炸会话。
+    """
+    if isinstance(selected_files, str):
+        selected_files = [selected_files]
+    if not isinstance(selected_files, list):
+        return []
+    normalized: list = []
+    for item in selected_files:
+        if isinstance(item, dict):
+            normalized.append(item)
+        elif isinstance(item, str) and item.strip():
+            rel = item.strip().strip("/")
+            normalized.append(
+                {"type": "file", "name": rel.rsplit("/", 1)[-1], "path": rel}
+            )
+        else:
+            logger.warning(f"selected_files 元素非字符串/字典，已丢弃: {item!r}")
+    return normalized
+
+
 def _remember_turn_id(chat_id: str, turn_id: str) -> None:
     """记录会话当前轮号（FIFO 封顶）。"""
     key = str(chat_id or "")
@@ -2937,6 +2964,9 @@ class AgentRunner(Runner):
                     if selected_files:
                         logger.info(f"Found selected_files in msgs[0].metadata: {selected_files}")
             
+            # 归一化：外部 API 可能传字符串形态，先转成前端同形态再消费
+            selected_files = _normalize_selected_files(selected_files)
+
             if selected_files and isinstance(selected_files, list) and len(selected_files) > 0:
                 # 目录引用与文件引用分开（前端 type: "folder" | "file"）
                 dir_refs = [f for f in selected_files if f.get("type") == "folder"]

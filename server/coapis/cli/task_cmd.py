@@ -156,20 +156,24 @@ async def _run_task(
                 "response": "",
             }
 
+    # 2026-12-09: 旧实现读 model.monitor（不存在的属性，恒空）。真值在
+    # TokenRecordingModelWrapper 的会话级用量表；headless 任务固定用
+    # session_id="headless-task"，任务结束 pop 出来即本次用量。
     usage: dict = {}
     try:
-        model = getattr(agent, "model", None)
-        if model is not None:
-            monitor = getattr(model, "monitor", None)
-            if monitor is not None:
-                metrics = (
-                    monitor.get_metrics()
-                    if callable(getattr(monitor, "get_metrics", None))
-                    else {}
-                )
-                usage["input_tokens"] = metrics.get("prompt_tokens", 0)
-                usage["output_tokens"] = metrics.get("completion_tokens", 0)
-                usage["cost_usd"] = metrics.get("cost_usd")
+        from ..token_usage.model_wrapper import TokenRecordingModelWrapper
+
+        popped = TokenRecordingModelWrapper.pop_usage_for_session(
+            "headless-task",
+        )
+        if popped:
+            usage = {
+                "input_tokens": popped.get("input_tokens", 0),
+                "output_tokens": popped.get("output_tokens", 0),
+                "total_tokens": popped.get("total_tokens", 0),
+                "model_name": popped.get("model_name"),
+                "provider_id": popped.get("provider_id"),
+            }
     except Exception:
         logger.debug("Failed to extract token usage", exc_info=True)
     result["usage"] = usage

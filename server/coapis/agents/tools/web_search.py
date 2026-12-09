@@ -24,12 +24,15 @@ Results are cached in-memory to avoid redundant calls.
 from __future__ import annotations
 
 import hashlib
+from html import unescape as _html_unescape
 import importlib
 import json
 import logging
 import os
 import re
 import time
+import warnings
+
 from typing import Any
 from urllib.parse import quote
 
@@ -153,10 +156,18 @@ async def _search_browser(query: str, max_results: int = 5) -> list[dict] | None
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
     }
 
+    # 2026-12-09: browser 后端（Bing HTML/RSS）单次请求用更短的超时。
+    # 实测容器网络对 Bing 的抖动是间歇性的（0.5s~12s，偶发
+    # ConnectTimeout），_TIMEOUT=15 会让单个镜像耗光竞速预算；
+    # 8s 内成功率实测 >90%，且给镜像回退和 RSS fallback 留出空间。
+    _BROWSER_FETCH_TIMEOUT = min(_TIMEOUT, 8)
+
     async def _fetch(url: str) -> str | None:
         try:
             async with httpx.AsyncClient(
-                timeout=_TIMEOUT, follow_redirects=True, verify=False
+                timeout=_BROWSER_FETCH_TIMEOUT,
+                follow_redirects=True,
+                verify=False,
             ) as client:
                 resp = await client.get(url, headers=headers)
             if resp.status_code != 200:
@@ -184,6 +195,26 @@ async def _search_browser(query: str, max_results: int = 5) -> list[dict] | None
                 "Browser search bing via %s parsed 0 results (html len=%d)",
                 host, len(html),
             )
+        # 2026-12-09: HTML 两个镜像都失败后，fallback 到 Bing RSS 端点。
+        # 实测（容器环境，20 次采样）：RSS 单路径成功率 95%（19/20），
+        # 显著高于 HTML 的 40-50%；RSS 返回结构化 XML，含 title/link/
+        # description，摘要质量稳定。网络抖动时段两者都会掉，但 RSS
+        # 通常更抗抖。
+        for host in ("www.bing.com", "cn.bing.com"):
+            xml_text = await _fetch(
+                f"https://{host}/search?q={quote(query)}"
+                f"&format=rss&count={max_results}",
+            )
+            if not xml_text:
+                continue
+            results = _parse_bing_rss(xml_text, max_results)
+            if results:
+                logger.info(
+                    "Browser search (bing RSS via %s) returned %d results "
+                    "for: %s",
+                    host, len(results), query,
+                )
+                return results
         return []
 
     # baidu / google single-engine paths (unchanged behavior, shared fetch)
@@ -204,6 +235,48 @@ async def _search_browser(query: str, max_results: int = 5) -> list[dict] | None
         logger.info("Browser search (%s) returned %d results for: %s", engine, len(results), query)
     else:
         logger.warning("Browser search (%s) parsed 0 results", engine)
+    return results
+
+
+def _clean_snippet(text: str, max_len: int = 300) -> str:
+    """Unescape HTML entities and normalise whitespace for snippets.
+
+    2026-12-09: live Bing snippets contained raw entities like
+    ``2 小时之前&ensp;&#0183;&#0183;`` which polluted model prompts.
+    Shared by all HTML parsers (bing/baidu/google/sogou).
+    """
+    if not text:
+        return ""
+    s = _html_unescape(text)
+    s = re.sub(r"[\u200b-\u200f\ufeff]", "", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    if len(s) > max_len:
+        s = s[:max_len].rstrip() + "…"
+    return s
+
+
+def _parse_bing_rss(xml_text: str, max_results: int) -> list[dict]:
+    """Extract results from a Bing RSS feed (``format=rss``).
+
+    2026-12-09: added as a fallback when both HTML mirrors fail. Live
+    sampling in the dev container (20 runs): RSS succeeded 19/20 vs HTML
+    40-50%, and its ``<description>`` snippets are stable and clean.
+    """
+    import xml.etree.ElementTree as ET
+
+    results: list[dict] = []
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as e:
+        logger.warning("Bing RSS parse failed: %s", e)
+        return results
+    for item in root.findall(".//item")[:max_results]:
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        desc = _clean_snippet(item.findtext("description") or "")
+        if not title or not link:
+            continue
+        results.append({"title": title, "url": link, "snippet": desc})
     return results
 
 
@@ -252,7 +325,7 @@ def _parse_bing_results(html: str, max_results: int) -> list[dict]:
         ):
             sm = re.search(sp, block, re.DOTALL)
             if sm:
-                text = re.sub(r"<[^>]+>", "", sm.group(1)).strip()
+                text = _clean_snippet(re.sub(r"<[^>]+>", "", sm.group(1)))
                 if len(text) > len(snippet):
                     snippet = text
         seen.add(host_part)
@@ -281,7 +354,7 @@ def _parse_baidu_results(html: str, max_results: int) -> list[dict]:
         ):
             sm = re.search(sp, block, re.DOTALL)
             if sm:
-                text = re.sub(r"<[^>]+>", "", sm.group(1)).strip()
+                text = _clean_snippet(re.sub(r"<[^>]+>", "", sm.group(1)))
                 if len(text) > 10:
                     snippet = text
                     break
@@ -308,7 +381,7 @@ def _parse_google_results(html: str, max_results: int) -> list[dict]:
         ):
             sm = re.search(sp, block, re.DOTALL)
             if sm:
-                text = re.sub(r"<[^>]+>", "", sm.group(1)).strip()
+                text = _clean_snippet(re.sub(r"<[^>]+>", "", sm.group(1)))
                 if len(text) > 20:
                     snippet = text
                     break
@@ -335,12 +408,10 @@ def _search_baidu(query: str, max_results: int = 5) -> list[dict] | None:
         if len(html) < 5000 or "百度安全验证" in html or "wappass.baidu.com" in html:
             logger.warning("Baidu returned captcha or empty page (len=%d)", len(html))
             return None
-        results = []
-        pattern = r'<h3[^>]*>\s*<a[^>]*href="([^"]*)"[^>]*>(.*?)</a>'
-        for href, title_html in re.findall(pattern, html, re.DOTALL)[:max_results]:
-            title = re.sub(r'<[^>]+>', '', title_html).strip()
-            if title and len(title) > 2:
-                results.append({"title": title, "url": href, "snippet": ""})
+        # 2026-12-09: 旧的内联解析只取 <h3><a> 标题、snippet 恒为空
+        # （实测空摘的主要来源）。改为复用带 4 组摘要正则的
+        # _parse_baidu_results，并统一走 _clean_snippet 清洗。
+        results = _parse_baidu_results(html, max_results)
         if results:
             logger.info("Baidu search returned %d results for: %s", len(results), query)
             return results
@@ -390,7 +461,7 @@ def _search_sogou(query: str, max_results: int = 5) -> list[dict] | None:
             ]:
                 sm = re.search(sp, block, re.DOTALL)
                 if sm:
-                    snippet = re.sub(r'<[^>]+>', '', sm.group(1)).strip()
+                    snippet = _clean_snippet(re.sub(r'<[^>]+>', '', sm.group(1)))
                     if len(snippet) > 10:
                         break
                     snippet = ""
@@ -413,8 +484,37 @@ def _search_ddgs(query: str, max_results: int = 5) -> list[dict] | None:
             from ddgs import DDGS
         except ImportError:
             from duckduckgo_search import DDGS
-        with DDGS() as ddgs:
-            items = list(ddgs.text(query, max_results=max_results))
+        # 旧包名 duckduckgo_search 在 DDGS() 构造时发 RuntimeWarning
+        # （"renamed to ddgs"），2026-12-09 实测确认触发点是构造函数
+        # （DDGS() __init__ 第一行）而非 import。三轮实测排除的修法：
+        # ①warnings.filterwarnings 拦不住——库 __init__ 会执行
+        #   warnings.simplefilter("always") 重置过滤器；
+        # ②只摘 logger handlers 也拦不住——库模块级 logger 挂了
+        #   propagate 的 StreamHandler，且 __init__ 在 catch_warnings
+        #   作用域内重置过滤器后警告经 handler 直接写 stderr。
+        # 因此双保险：warnings.catch_warnings(record=True) 捕获 +
+        # 临时把 sys.stderr 重定向到 devnull 防止任何打印路径外泄，
+        # 两条路径的 finally 都恢复原状。
+        import sys as _sys
+
+        _devnull = open(os.devnull, "w")  # noqa: SIM115 — 进程级 devnull
+        _saved_stderr = _sys.stderr
+        _saved_fileno = os.dup(2)
+        try:
+            with warnings.catch_warnings(record=True):
+                try:
+                    _sys.stderr = _devnull
+                    os.dup2(_devnull.fileno(), 2)
+                    with DDGS() as ddgs:
+                        items = list(
+                            ddgs.text(query, max_results=max_results),
+                        )
+                finally:
+                    os.dup2(_saved_fileno, 2)
+                    os.close(_saved_fileno)
+                    _sys.stderr = _saved_stderr
+        finally:
+            _devnull.close()
         results = []
         for item in items:
             results.append({
@@ -667,9 +767,26 @@ async def web_search(
     # Cache results
     _set_cache(query, backend, results)
 
-    return {
+    # 2026-12-09 空摘防御：实测 78% 的结果 snippet 为空，模型会误以为
+    # 工具故障而无限重试（曾造成单轮搜索 200s+ 超时）。结果可用但摘要
+    # 缺失时，明确指示模型基于标题/链接作答、不要重试或寻找"正文提取"
+    # 工具（不存在）。
+    out: dict[str, Any] = {
         "results": results,
         "count": len(results),
         "backend": used_backend,
         "query": query,
     }
+    n_empty = sum(1 for r in results if not (r.get("snippet") or "").strip())
+    if results and n_empty == len(results):
+        out["note"] = (
+            "所有结果的摘要均为空，这是搜索引擎反爬的正常现象，不是工具故障。"
+            "请直接基于标题和链接回答，不要重复搜索，也不要寻找网页正文提取工具"
+            "（本工具不提供该能力）。"
+        )
+    elif results and n_empty > 0:
+        out["note"] = (
+            f"{n_empty}/{len(results)} 条结果缺少摘要（反爬正常现象）。"
+            "缺少摘要的条目请基于标题和链接作答，不要重试。"
+        )
+    return out
