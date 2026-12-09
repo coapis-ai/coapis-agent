@@ -179,5 +179,78 @@ class TestAgainstRealPlanNotebook(unittest.TestCase):
         self.assertEqual(nb.current_plan.name, before, "不能覆盖模型自己立的计划")
 
 
+
+# ── 方案 A（2026-12-09）：LLM 语义化步骤名 ──────────────────────────────
+
+
+def test_backfill_uses_llm_step_names_when_compose_succeeds(monkeypatch):
+    """compose_plan_steps 成功时，步骤名来自 LLM 而非硬编码模板。"""
+    from coapis.agents import react_agent as ra
+    from coapis.plan import compose as compose_mod
+
+    agent = _FakeAgent(["stub"])
+    agent._turn_tool_calls = ["web_search", "file_reader"]
+
+    # 模拟 compose_plan_steps 返回语义化步骤
+    async def fake_compose(goal, scope=None, chat_model=None):
+        return [
+            {"name": "查询天气信息", "description": "得到天气数据", "expected_outcome": "得到天气数据"},
+            {"name": "读取文件内容", "description": "得到文件文本", "expected_outcome": "得到文件文本"},
+        ]
+
+    monkeypatch.setattr(compose_mod, "compose_plan_steps", fake_compose)
+
+    asyncio.run(CoApisAgent._maybe_backfill_plan(agent))
+
+    names = [st.name for st in agent.plan_notebook.created[0]["subtasks"]]
+    assert names[0] == "查询天气信息", f"第一步应是 LLM 生成名，实际 {names[0]}"
+    assert names[1] == "读取文件内容", f"第二步应是 LLM 生成名，实际 {names[1]}"
+    assert names[-1] == "汇总结果并回答"
+    outcomes = [st.expected_outcome for st in agent.plan_notebook.created[0]["subtasks"]]
+    assert outcomes[0] == "得到天气数据"
+    assert outcomes[1] == "得到文件文本"
+
+
+def test_backfill_falls_back_to_template_when_compose_fails(monkeypatch):
+    """compose_plan_steps 抛异常时，退回模板路径（保底不依赖决策模型）。"""
+    from coapis.plan import compose as compose_mod
+
+    agent = _FakeAgent(["stub"])
+    agent._turn_tool_calls = ["memory_search", "web_search"]
+
+    async def failing_compose(goal, scope=None, chat_model=None):
+        raise RuntimeError("decision model unavailable")
+
+    monkeypatch.setattr(compose_mod, "compose_plan_steps", failing_compose)
+
+    asyncio.run(CoApisAgent._maybe_backfill_plan(agent))
+
+    names = [st.name for st in agent.plan_notebook.created[0]["subtasks"]]
+    # 保底路径：tool_action_cn 映射 + 收尾
+    assert "检索记忆" in names[0] or "memory_search" in names[0]
+    assert names[-1] == "汇总结果并回答"
+    # 保底路径的 expected_outcome 是旧模板
+    outcomes = [st.expected_outcome for st in agent.plan_notebook.created[0]["subtasks"]]
+    assert outcomes[0] == "拿到该步骤的结果"
+
+
+def test_backfill_falls_back_when_compose_returns_empty(monkeypatch):
+    """compose_plan_steps 返回空列表时（决策模型说简单、主模型也失败），退回模板。"""
+    from coapis.plan import compose as compose_mod
+
+    agent = _FakeAgent(["stub"])
+    agent._turn_tool_calls = ["web_search", "file_reader"]
+
+    async def empty_compose(goal, scope=None, chat_model=None):
+        return []
+
+    monkeypatch.setattr(compose_mod, "compose_plan_steps", empty_compose)
+
+    asyncio.run(CoApisAgent._maybe_backfill_plan(agent))
+
+    names = [st.name for st in agent.plan_notebook.created[0]["subtasks"]]
+    assert names[-1] == "汇总结果并回答"
+    assert len(names) == 3  # 2 done + 1 收尾
+
 if __name__ == "__main__":
     unittest.main()

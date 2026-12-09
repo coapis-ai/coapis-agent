@@ -214,6 +214,11 @@ def plan_expected_outcome(steps: list[dict[str, str]]) -> str:
 # 把回答拖死。网关那条路有自己的岗位超时，这里管的是直调。
 CHAT_FALLBACK_TIMEOUT_SECONDS = 15.0
 
+# 回填路径（_maybe_backfill_plan）的总预算：决策模型 + 主模型兜底都慢时
+# 整体不超过这个秒数，超时即放弃 LLM 命名、退回模板。回填发生在用户等答案的
+# 回合内，不能把回合拖长。
+BACKFILL_COMPOSE_TIMEOUT_SECONDS = 20.0
+
 
 def _text_from_response(res: Any) -> str:
     """把模型返回（ChatResponse / str / 内容块列表）拍平成纯文本。"""

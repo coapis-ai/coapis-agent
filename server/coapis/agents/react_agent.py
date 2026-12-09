@@ -5465,17 +5465,63 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         from .plan_gate import tool_action_cn
 
         now = _dt.now().isoformat(timespec="seconds")
-        subtasks = [
-            SubTask(
-                name=tool_action_cn(name),
-                description="已执行：%s" % tool_action_cn(name),
-                expected_outcome="拿到该步骤的结果",
-                created_at=now,
-                state="done",
-                outcome="已执行",
+
+        # 方案 A（2026-12-09）：用 LLM 从用户问题生成语义化步骤名，
+        # 替代硬编码模板。失败/超时则退回模板路径（保底不依赖决策模型）。
+        llm_subtask_items = []
+        try:
+            from ..plan.compose import (
+                BACKFILL_COMPOSE_TIMEOUT_SECONDS,
+                compose_plan_steps,
+                steps_to_plan_inputs,
             )
-            for name in calls
-        ]
+
+            raw_steps = await asyncio.wait_for(
+                compose_plan_steps(
+                    goal,
+                    scope=self._decision_scope(),
+                    chat_model=getattr(self, "model", None),
+                ),
+                timeout=BACKFILL_COMPOSE_TIMEOUT_SECONDS,
+            )
+            if raw_steps:
+                _, llm_subtask_items = steps_to_plan_inputs(raw_steps, goal)
+                logger.info(
+                    "[PlanBackfill] LLM 生成 %d 步语义名：%s",
+                    len(llm_subtask_items),
+                    "、".join(item["name"] for item in llm_subtask_items[:6]),
+                )
+        except Exception:  # noqa: BLE001
+            logger.debug("[PlanBackfill] LLM 步骤命名失败，退回模板", exc_info=True)
+            llm_subtask_items = []
+
+        if llm_subtask_items:
+            # LLM 成功：用生成的 name/expected_outcome，description 保留"已执行"语义
+            subtasks = [
+                SubTask(
+                    name=item["name"],
+                    description="已执行：%s" % item["name"],
+                    expected_outcome=item["expected_outcome"],
+                    created_at=now,
+                    state="done",
+                    outcome="已执行",
+                )
+                for item in llm_subtask_items
+            ]
+        else:
+            # 保底路径：退回模板（决策模型 100% 不可用时功能仍成立）
+            subtasks = [
+                SubTask(
+                    name=tool_action_cn(name),
+                    description="已执行：%s" % tool_action_cn(name),
+                    expected_outcome="拿到该步骤的结果",
+                    created_at=now,
+                    state="done",
+                    outcome="已执行",
+                )
+                for name in calls
+            ]
+
         subtasks.append(
             SubTask(
                 name="汇总结果并回答",
