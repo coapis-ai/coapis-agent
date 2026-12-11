@@ -229,9 +229,9 @@ def test_backfill_falls_back_to_template_when_compose_fails(monkeypatch):
     # 保底路径：tool_action_cn 映射 + 收尾
     assert "检索记忆" in names[0] or "memory_search" in names[0]
     assert names[-1] == "汇总结果并回答"
-    # 保底路径的 expected_outcome 是旧模板
+    # 保底路径（2026-12-10）：expected_outcome 挂用户问题短语，不再是通用废话
     outcomes = [st.expected_outcome for st in agent.plan_notebook.created[0]["subtasks"]]
-    assert outcomes[0] == "拿到该步骤的结果"
+    assert outcomes[0] == "为「今天有哪些热点」拿到第1步的结果"
 
 
 def test_backfill_falls_back_when_compose_returns_empty(monkeypatch):
@@ -251,6 +251,28 @@ def test_backfill_falls_back_when_compose_returns_empty(monkeypatch):
     names = [st.name for st in agent.plan_notebook.created[0]["subtasks"]]
     assert names[-1] == "汇总结果并回答"
     assert len(names) == 3  # 2 done + 1 收尾
+
+def test_backfill_unmapped_tool_does_not_leak_english_name(monkeypatch):
+    """保底路径（2026-12-10）：未映射工具不得把英文工具名端给用户。"""
+    from coapis.plan import compose as compose_mod
+
+    agent = _FakeAgent(["stub"], goal="这张图里是什么")
+    agent._turn_tool_calls = ["some_unknown_tool", "another_mystery_tool"]
+
+    async def failing_compose(goal, scope=None, chat_model=None):
+        raise RuntimeError("决策模型不可用")
+
+    monkeypatch.setattr(compose_mod, "compose_plan_steps", failing_compose)
+
+    asyncio.run(CoApisAgent._maybe_backfill_plan(agent))
+
+    subtasks = agent.plan_notebook.created[0]["subtasks"]
+    names = [st.name for st in subtasks]
+    assert "some_unknown_tool" not in names  # 英文工具名不外露
+    assert "处理" in names                    # 未映射兜底为可读中文
+    outcomes = [st.expected_outcome for st in subtasks]
+    assert outcomes[0] == "为「这张图里是什么」拿到第1步的结果"
+
 
 if __name__ == "__main__":
     unittest.main()

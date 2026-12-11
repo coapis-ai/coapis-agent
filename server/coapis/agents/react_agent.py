@@ -5464,6 +5464,8 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
 
         from .plan_gate import tool_action_cn
 
+        from ..plan.naming import derive_goal_phrase
+
         now = _dt.now().isoformat(timespec="seconds")
 
         # 方案 A（2026-12-09）：用 LLM 从用户问题生成语义化步骤名，
@@ -5509,18 +5511,33 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
                 for item in llm_subtask_items
             ]
         else:
-            # 保底路径：退回模板（决策模型 100% 不可用时功能仍成立）
-            subtasks = [
-                SubTask(
-                    name=tool_action_cn(name),
-                    description="已执行：%s" % tool_action_cn(name),
-                    expected_outcome="拿到该步骤的结果",
-                    created_at=now,
-                    state="done",
-                    outcome="已执行",
+            # 保底路径：退回模板（决策模型 100% 不可用时功能仍成立）。
+            # 名称同样"按照用户的问题"拟定（2026-12-10 用户要求）：
+            # - 未映射工具不漏英文工具名（否则用户看到 task_cmd 这种天书）；
+            # - expected_outcome 挂用户问题短语，清洗层 clean_subtask_names 会把
+            #   工具味名字改写成"和问题相关"的句子，而不是通用的"拿到该步骤的结果"。
+            #   该句刻意不含工具词、且 phrase 截到 12 字——否则整句被 _is_bad_name
+            #   判坏或被截断，退化成"第 N 步"。
+            goal_phrase = derive_goal_phrase(goal, max_len=12)
+            subtasks = []
+            for idx, name in enumerate(calls, 1):
+                action = tool_action_cn(name)
+                if action == name:  # 未映射：别把英文工具名端给用户
+                    action = "处理"
+                subtasks.append(
+                    SubTask(
+                        name=action,
+                        description="已执行：%s" % action,
+                        expected_outcome=(
+                            "为「%s」拿到第%d步的结果" % (goal_phrase, idx)
+                            if goal_phrase
+                            else "拿到该步骤的结果"
+                        ),
+                        created_at=now,
+                        state="done",
+                        outcome="已执行",
+                    )
                 )
-                for name in calls
-            ]
 
         subtasks.append(
             SubTask(

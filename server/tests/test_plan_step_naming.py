@@ -10,7 +10,7 @@
 """
 from types import SimpleNamespace
 
-from coapis.plan.naming import clean_subtask_names
+from coapis.plan.naming import clean_subtask_names, derive_goal_phrase
 
 
 def _step(name, outcome="", description=""):
@@ -64,3 +64,16 @@ def test_兜底名过长会截断且不加怪符号():
     out = clean_subtask_names([_step("处理", outcome=long_outcome)])
     assert len(out[0].name) <= 25
     assert out[0].name.endswith("…")
+def test_derive_goal_phrase_提取问题核心():
+    assert derive_goal_phrase("这张图里是什么", max_len=12) == "这张图里是什么"
+    assert derive_goal_phrase("帮我看下这张图片", max_len=12) == "看下这张图片"
+    assert derive_goal_phrase("请查询北京明天的天气", max_len=12) == "查询北京明天的天气"
+    assert derive_goal_phrase("", max_len=12) == ""
+    assert derive_goal_phrase(None, max_len=12) == ""
+    assert derive_goal_phrase("帮我", max_len=12) == ""  # 纯寒暄无实义
+
+
+def test_derive_goal_phrase_超长截断带省略号():
+    out = derive_goal_phrase("分析这段代码的bug并给出修复建议越详细越好", max_len=12)
+    assert len(out) <= 12
+    assert out.endswith("…")

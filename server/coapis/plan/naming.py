@@ -126,6 +126,41 @@ def _better_name(step: object, index: int) -> str:
     return f"第 {index} 步"
 
 
+_GOAL_PREFIX_NOISE = (
+    "帮我", "帮忙", "麻烦", "请问", "请", "能不能", "我想", "我要",
+    "给我", "你帮",
+)
+
+
+def derive_goal_phrase(goal: object, max_len: int = MAX_NAME_LEN) -> str:
+    """从用户问题里提取核心短语（去寒暄、去首尾标点、截断到 max_len）。
+
+    2026-12-10 用户要求：进度卡任务名称要"按照用户的问题"拟定。决策模型
+    不可用时的保底路径用它给步骤挂"用户看得懂、和问题相关"的文案。纯规则、
+    不走 LLM。提取不出（太短/纯噪声）时返回 ""，调用方自行退回通用文案。
+    """
+    text = _norm(goal)
+    if not text:
+        return ""
+    text = text.strip(_PUNCT_TAIL)
+    # 最多剥两层前缀噪声，避免误伤正文（如"请查询天气"剥掉"请"）。
+    for _ in range(2):
+        hit = False
+        for noise in _GOAL_PREFIX_NOISE:
+            if text.startswith(noise) and len(text) > len(noise) + 2:
+                text = text[len(noise):].strip()
+                hit = True
+                break
+        if not hit:
+            break
+        text = text.strip(_PUNCT_TAIL)
+    if len(text) < 3:
+        return ""
+    if len(text) > max_len:
+        text = text[: max_len - 1].rstrip(_PUNCT_TAIL) + "…"
+    return text
+
+
 def clean_subtask_names(subtasks):
     """返回清洗过名字的步骤列表；数量、顺序、状态都不变。"""
     cleaned = []
@@ -145,4 +180,5 @@ def clean_subtask_names(subtasks):
     return cleaned
 
 
-__all__ = ["clean_subtask_names", "TOOLISH_WORDS", "VAGUE_WORDS"]
+__all__ = ["clean_subtask_names", "TOOLISH_WORDS", "VAGUE_WORDS",
+           "derive_goal_phrase"]
