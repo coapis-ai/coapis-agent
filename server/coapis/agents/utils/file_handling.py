@@ -288,9 +288,23 @@ async def download_file_from_base64(
             file_hash = hashlib.md5(file_content).hexdigest()
             filename = f"file_{file_hash}"
 
+        # Write first, then magic-byte suffix fallback: base64 blocks
+        # typically carry no filename, and tools like view_image validate
+        # format by extension. Without a suffix they reject the file
+        # ("not a supported image format") and the agent loops trying to
+        # work around it. Sniffing requires the bytes on disk, so the
+        # rename happens after the write (same pattern as
+        # download_file_from_url).
         local_file_path = download_path / filename
         with open(local_file_path, "wb") as f:
             f.write(file_content)
+
+        if not local_file_path.suffix:
+            guessed = _guess_suffix_from_file_content(local_file_path)
+            if guessed:
+                filename = filename + guessed
+                local_file_path = download_path / filename
+                local_file_path.write_bytes(file_content)
 
         logger.debug("Downloaded file to: %s", local_file_path)
         return str(local_file_path.absolute())
