@@ -49,7 +49,7 @@ forcing a download):
 
 import logging
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from starlette.responses import FileResponse, Response
@@ -162,7 +162,22 @@ def _content_disposition(mode: str, name: str) -> dict:
         # No Content-Disposition at all → the browser renders the resource
         # (images/PDF in an <img>/<iframe>, text in the drawer).
         return {}
-    return {"Content-Disposition": f'attachment; filename="{name}"'}
+    # HTTP headers must be latin-1 encodable (RFC 9110). A raw CJK filename
+    # like "AI_Agent技术总结报告.docx" crashes starlette's init_headers with
+    # UnicodeEncodeError -> 500. RFC 5987/6266: keep an ASCII fallback in
+    # filename= and carry the real name, percent-encoded, in filename*=utf-8''.
+    quoted = quote(name)
+    if quoted == name:
+        # Pure-ASCII name: plain form is enough and maximally compatible.
+        return {"Content-Disposition": f'attachment; filename="{name}"'}
+    fallback = name.encode("ascii", "replace").decode("ascii")
+    return {
+        "Content-Disposition": (
+            "attachment; "
+            f'filename="{fallback}"; '
+            f"filename*=utf-8''{quoted}"
+        )
+    }
 
 
 def _cache_headers(v: str | None) -> dict:
