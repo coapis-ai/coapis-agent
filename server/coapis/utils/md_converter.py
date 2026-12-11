@@ -21,7 +21,7 @@ Conversion is a one-shot step at delivery, and only when the user explicitly
 asked for another format. So the converter has to be reachable without the
 agent shelling out to a tool that is not installed.
 
-Supported target today: ``docx``. ``pdf`` / ``xlsx`` / ``html`` are
+Supported targets: ``docx`` and ``pdf``. ``xlsx`` / ``html`` are
 deliberately reported as unavailable instead of failing silently — the image
 has no pandoc/libreoffice, and pretending otherwise produces empty files.
 """
@@ -591,6 +591,24 @@ def convert_file(md_path: Path, target: str, out_path: Path | None = None) -> Pa
         raise MdConversionError(f"源文件不存在：{md_path}")
     if not md_path.is_file():
         raise MdConversionError(f"源文件不是普通文件：{md_path}")
+
+    # Binary-source guard: docx/xlsx/pptx are ZIP archives (PK\x03\x04), PDFs
+    # start with %PDF, legacy .doc/.xls are OLE2 (D0 CF 11 E0). Reading those
+    # as text silently produced a garbled "converted" file instead of failing —
+    # refuse up front and point the caller at the working path (read the
+    # document's content, write it as markdown, then convert).
+    with md_path.open("rb") as fh:
+        head = fh.read(8)
+    if (
+        b"\x00" in head
+        or head.startswith(b"PK\x03\x04")
+        or head.startswith(b"%PDF")
+        or head.startswith(b"\xd0\xcf\x11\xe0")
+    ):
+        raise MdConversionError(
+            f"源文件 {md_path.name} 是二进制文档而非 markdown/文本，不能直接转换。"
+            "请先用文档阅读工具读出内容，写成 markdown 文件后再转换。",
+        )
 
     md_text = md_path.read_text(encoding="utf-8", errors="replace")
     dest = out_path or md_path.with_suffix(f".{target}")

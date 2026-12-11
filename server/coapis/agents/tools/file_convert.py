@@ -46,7 +46,7 @@ def _text(msg: str) -> ToolResponse:
     name="convert_file",
     description=(
         "把已写好的 markdown 文件转换成用户明确要求的格式"
-        "（当前支持 docx 与 pdf，中文可直接渲染）。"
+        "（当前支持 docx 与 pdf，中文可直接渲染；源文件须为 markdown/文本，docx/xlsx/pptx 等二进制文档不能直接转换）。"
         "必需参数：path（源文件）、target_format（目标格式，docx/pdf）。"
         "仅在用户明确指定格式时使用；过程中不要调用。"
         "生成 docx/pdf 一律用本工具，不要用 python3 -c 内联脚本"
