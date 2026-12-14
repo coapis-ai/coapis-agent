@@ -289,3 +289,14 @@ def test_empty_inputs_are_safe():
     assert recall.filter_by_intent([], "代码") == ([], set())
     rows = [_iexp("语言偏好", "preference", "preference")]
     assert recall.filter_by_intent(rows, "")[1] == set()
+
+
+def test_relevance_score_ignores_importance_after_removal():
+    # 2026-12-14 执行计划步骤6：importance 项已移除（实测全池恒 0.5 零区分度），
+    # 不同 importance 不得再影响排序；置信度×新鲜度语义不变。
+    now = datetime.datetime.now()
+    base = {"confidence": 0.9, "saved_at": _iso(0, now.tzinfo)}
+    hi = dict(base, importance_score=1.0)
+    lo = dict(base, importance_score=0.01)
+    assert recall.relevance_score(hi, now=now) == recall.relevance_score(lo, now=now)
+    assert recall.relevance_score(base, now=now) == pytest.approx(0.9, abs=0.01)

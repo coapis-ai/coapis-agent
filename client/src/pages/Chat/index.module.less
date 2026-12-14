@@ -402,6 +402,16 @@
   .ant-sender-actions-btn-loading-button {
     color: #ff4d4f !important;
   }
+
+  /* 摁死库 SenderHeader 的"附件列表"面板（2026-12-13 图片上传重弹修复）。
+     库内该面板展开开关写死为 fileList.length > 0（useAttachments.js:207，
+     app 无法通过 props 覆盖），选图上传成功瞬间 fileList 由空变有，
+     面板被程序性撑开盖住输入区 —— 用户误以为第一次上传失败而反复重选。
+     本 app 从不使用该面板（上传入口是自定义 resourceTrigger + 受控菜单），
+     故整面板强制收起。仅命中 sender-header 面板自身，不影响输入框与按钮。 */
+  .ant-sender-header {
+    display: none !important;
+  }
 }
 
 /* Settings button in header */

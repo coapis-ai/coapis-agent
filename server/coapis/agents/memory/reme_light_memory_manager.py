@@ -1031,8 +1031,41 @@ class ReMeLightMemoryManager(BaseMemoryManager):
             return False
 
         if len(note) < 40:
-            logger.info("[Dream] %sDaily note too short, skipping", label)
-            return False
+            # 2026-12-14（执行计划步骤3）：短输出不再无声丢弃——先打全尺寸
+            # （素材多少、LLM 输出多少可观测），再强化 prompt 重试一次
+            # （素材仍是当日轨迹摘要 joined），仍不足则跳过（不无限重试）。
+            logger.info(
+                "[Dream] %sDaily note too short (%d chars; %d sessions, "
+                "%d digest chars), retrying once",
+                label, len(note), len(blocks), len(joined),
+            )
+            retry_prompt = (
+                prompt
+                + "\n\n注意：上一次生成结果过短（不足 40 字符）已被丢弃。"
+                + "请基于上述会话记录输出完整的每日笔记正文，覆盖实际完成"
+                + "的主题与结论，不少于 200 字符，只输出正文。"
+            )
+            try:
+                msg_retry = Msg(role="user", name="dream", content=retry_prompt)
+                note_retry = (await _call_llm(chat_model, formatter, msg_retry)).strip()
+            except Exception as exc_retry:  # noqa: BLE001
+                logger.warning(
+                    "[Dream] %sDaily note retry failed: %s", label, exc_retry,
+                )
+                note_retry = ""
+            if len(note_retry) >= 40:
+                note = note_retry
+                logger.info(
+                    "[Dream] %sDaily note retry ok (%d chars)",
+                    label, len(note_retry),
+                )
+            else:
+                logger.info(
+                    "[Dream] %sDaily note still too short after retry "
+                    "(%d chars), skipping",
+                    label, len(note_retry),
+                )
+                return False
 
         try:
             today.write_text(note + "\n", encoding="utf-8")
@@ -1159,7 +1192,10 @@ class ReMeLightMemoryManager(BaseMemoryManager):
             new_memory = (await _call_llm(chat_model, formatter, msg)).strip()
 
             if not new_memory or len(new_memory) < 20:
-                logger.info("[Dream] %sLLM returned insufficient content, skipping", label)
+                logger.info(
+                    "[Dream] %sLLM returned insufficient content (%d chars), skipping",
+                    label, len(new_memory or ""),
+                )
                 return RESULT_SKIPPED
 
             with open(memory_file, "w", encoding="utf-8") as f:

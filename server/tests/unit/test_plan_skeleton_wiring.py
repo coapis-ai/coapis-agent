@@ -66,6 +66,10 @@ def _stub(notebook, memory):
     stub._prefetch_tasks = {}
     stub._prefetch_wait_ms = {}
     stub._prefetch_plan_level = None
+    # 2026-12-12 批次1：意图锚点刷新是新链路的一环，桩要绑上真实实现。
+    stub._refresh_intent_anchor = lambda text: CoPawAgent._refresh_intent_anchor(
+        stub, text
+    )
     stub._prepare_plan_gate = lambda msg: CoPawAgent._prepare_plan_gate(stub, msg)
     stub._classify_plan_level = lambda text: CoPawAgent._classify_plan_level(stub, text)
     stub._await_prefetch = lambda key, fb: CoPawAgent._await_prefetch(stub, key, fb)

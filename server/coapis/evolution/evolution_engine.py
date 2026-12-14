@@ -1105,6 +1105,50 @@ class EvolutionEngine:
         except Exception as e:
             logger.warning("Failed to append to MEMORY.md: %s", e)
 
+    def _exp_dedup_enabled(self) -> bool:
+        """写入判重开关（2026-12-14 执行计划步骤5）：COAPIS_EXP_DEDUP=0 回退旧行为。"""
+        import os
+
+        return os.environ.get("COAPIS_EXP_DEDUP", "1") != "0"
+
+    def _merge_into_recent(self, exp_file, record: dict):
+        """同主题判重：近 200 条内命中 cluster_key → 该条计数+1，不新增。
+
+        返回：命中并已合并 → 被合并条目 id 前 8 位（无 id 字段时为空串）；
+        未命中或任何异常 → None（调用方照常 append——宁可重复不可丢失）。
+        读写同步完成、无 await 点，asyncio 单事件循环内原子；临时文件+rename。
+        """
+        try:
+            import json as _json
+            from datetime import datetime as _dt
+            from .recall import cluster_key
+
+            lines = exp_file.read_text(encoding="utf-8").splitlines()
+            new_key = cluster_key(record)
+            lo = max(0, len(lines) - 200)
+            hit_idx = -1
+            for i in range(len(lines) - 1, lo - 1, -1):
+                try:
+                    if cluster_key(_json.loads(lines[i])) == new_key:
+                        hit_idx = i
+                        break
+                except (ValueError, TypeError):
+                    continue
+            if hit_idx < 0:
+                return None
+            target = _json.loads(lines[hit_idx])
+            target["merge_count"] = int(target.get("merge_count") or 1) + 1
+            target["merged_at"] = _dt.now().isoformat()
+            lines[hit_idx] = _json.dumps(target, ensure_ascii=False)
+            tmp = exp_file.with_name(exp_file.name + ".tmp")
+            tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            tmp.replace(exp_file)
+            return str(target.get("experience_id") or target.get("id") or "")[:8]
+        except Exception:  # noqa: BLE001 - 判重失败回退 append，绝不丢经验
+            logger.warning("Experience dedup check failed; falling back to append",
+                           exc_info=True)
+            return None
+
     async def _save_experience(self, exp: "ExtractedExperience") -> None:
         """保存已通过的经验到经验库（JSONL 文件）。"""
         exp_dir = self.data_dir / "evolution" / "experiences"
@@ -1131,6 +1175,16 @@ class EvolutionEngine:
             if not record.get("created_at"):
                 record["created_at"] = datetime.now().isoformat()
             record.setdefault("status", getattr(exp, "status", "approved"))
+            # 2026-12-14（执行计划步骤5）：写入判重——同 cluster_key（同主题）
+            # 不再新增条目，改为在近 200 条内命中的条目上 merge_count+1。
+            if self._exp_dedup_enabled():
+                _merged_id = self._merge_into_recent(exp_file, record)
+                if _merged_id is not None:
+                    logger.info(
+                        "Experience deduped: merged into %s (title=%s)",
+                        _merged_id or "?", str(record.get("title", ""))[:30],
+                    )
+                    return
             safe_append_jsonl(exp_file, record)
             logger.info(
                 "Experience auto-approved: id=%s, confidence=%.2f, title=%s",

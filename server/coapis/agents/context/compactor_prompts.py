@@ -47,7 +47,8 @@ Create a structured summary from the conversation above.
 
 # Rules:
 - Keep each section concise
-- Preserve exact file paths, function names, and error messages
+
+- When the user states requirements, corrections, or decisions, preserve the user's original wording verbatim as short quotes; never paraphrase them away
 
 # Output Format:
 
@@ -128,7 +129,8 @@ Update the structured summary with new conversation messages.
 - ADD new progress, decisions, and context from the new messages
 - UPDATE the Progress section: move items from "In Progress" to "Done" when completed
 - UPDATE "Next Steps" based on what was accomplished
-- PRESERVE exact file paths, function names, and error messages
+
+- When the user states requirements, corrections, or decisions, preserve the user's original wording verbatim as short quotes; never paraphrase them away
 - If something is no longer relevant, you may remove it
 
 # Output Format:
@@ -169,8 +171,10 @@ UPDATE_USER_MESSAGE_ZH = """\
 - 从新消息中添加新的进展、决策和上下文
 - 更新进度部分：当完成时将项目从"进行中"移到"已完成"
 - 根据已完成的内容更新"下一步"
+- 用户提出需求、纠正或决定时，保留用户原话作为短引用，不得转述抹平
 - 保留确切的文件路径、函数名称和错误消息
 - 如果某些内容不再相关，您可以删除它
+- 用户提出需求、纠正或决定时，保留用户原话作为短引用，不得转述抹平
 
 # 输出示例：
 

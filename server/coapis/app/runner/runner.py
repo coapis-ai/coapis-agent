@@ -367,29 +367,41 @@ def _resource_match_key(row: dict) -> str:
 
 
 
-def _evolution_collect_text(msg: Any, buf: list[str]) -> None:
-    """Append text content from a message to a buffer list.
-    
+def _evolution_collect_text(msg: Any, buf: dict[str, str]) -> None:
+    """Upsert text content from a message into an id-keyed dict buffer.
+
+    Streaming yields CUMULATIVE snapshots of the same Msg repeatedly
+    (every chunk carries the full content so far, plus a final
+    last=True repeat).  Appending each snapshot nested-duplicated the
+    turn text (2026-12-12 measured: 566/626 entries duplicated, same
+    answer x3).  Keying by msg.id keeps only the newest (hence most
+    complete) snapshot; dict insertion order preserves turn sequence.
     Handles both AgentScope Msg objects and plain text.
     """
     try:
+        parts: list[str] = []
         text = getattr(msg, "get_text_content", None)
         if callable(text):
             t = text()
             if t:
-                buf.append(t)
+                parts.append(t)
         else:
             # Fallback: try content attribute
             content = getattr(msg, "content", None)
             if isinstance(content, str) and content:
-                buf.append(content)
+                parts.append(content)
             elif isinstance(content, list):
                 for block in content:
                     if isinstance(block, str):
-                        buf.append(block)
+                        parts.append(block)
                     elif hasattr(block, "type") and hasattr(block, "text"):
                         if getattr(block, "type") == "text":
-                            buf.append(getattr(block, "text", ""))
+                            parts.append(getattr(block, "text", ""))
+        joined = "".join(p for p in parts if p)
+        if not joined:
+            return
+        key = str(getattr(msg, "id", "") or "") or f"__anon_{id(msg)}"
+        buf[key] = joined
     except Exception:
         # Never let evolution collection break the main flow
         pass
@@ -1770,7 +1782,9 @@ class AgentRunner(Runner):
         session_state_loaded = False
         _qp_persist_tasks: list = []  # plan writes pending at turn close
         # Initialize variables before try block so they're available in finally
-        _evolution_full_response: list[str] = []
+        # id -> latest text snapshot (dedupe: streaming yields cumulative
+        # snapshots of the same msg repeatedly; 2026-12-12 measured 90% dup)
+        _evolution_full_response: dict[str, str] = {}
         _evolution_full_reasoning: list[str] = []
         _memory_snapshot_len = 0
         plan_notebook = None  # 建 agent 时才赋值；finally 里要读，先占位
@@ -2480,6 +2494,20 @@ class AgentRunner(Runner):
                                 exc_info=True,
                             )
                             return
+                        # 任务意图锚点随计划本落盘（2026-12-12 批次1）：
+                        # 锚点与计划本生死绑定，恢复侧在计划恢复时一起装回。
+                        try:
+                            from coapis.plan.anchor import attach_to_payload
+
+                            payload = attach_to_payload(
+                                payload,
+                                getattr(agent, "_intent_anchor", None),
+                            )
+                        except Exception:
+                            logger.debug(
+                                "intent anchor attach skipped",
+                                exc_info=True,
+                            )
                         if not payload:
                             return
 
@@ -2883,6 +2911,27 @@ class AgentRunner(Runner):
                             plan_notebook,
                             _saved_nb,
                         ):
+                            # 任务意图锚点随计划本一起恢复（2026-12-12 批次1）。
+                            # 新话题时 plan_resume_allowed 已判不续，锚点也不装回
+                            # ——新任务从头建锚点，避免旧目标污染本轮。
+                            try:
+                                from coapis.plan.anchor import anchor_from_payload
+
+                                _saved_anchor = anchor_from_payload(_saved_nb)
+                                if _saved_anchor is not None:
+                                    agent._intent_anchor = _saved_anchor
+                                    agent._hub_goal = _saved_anchor.as_goal_text()
+                                    logger.info(
+                                        "intent anchor restored across turns: "
+                                        "turns=%s corrections=%d",
+                                        _saved_anchor.turn_count,
+                                        len(_saved_anchor.corrections),
+                                    )
+                            except Exception:
+                                logger.debug(
+                                    "intent anchor restore skipped",
+                                    exc_info=True,
+                                )
                             _restored = plan_notebook.current_plan
                             logger.info(
                                 "plan_notebook restored across turns: "
@@ -3320,7 +3369,7 @@ class AgentRunner(Runner):
                         attempt=next_attempt,
                         language=language,
                     )
-                    _evolution_full_response.append(bootstrap_text)
+                    _evolution_full_response[f"__bootstrap_{next_attempt}"] = bootstrap_text
                     # Send bootstrap message to user
                     bootstrap_msg = Msg(
                         name="assistant",
@@ -3343,7 +3392,7 @@ class AgentRunner(Runner):
             if engine:
                 _evolution_trigger_turn_end(
                     engine,
-                    assistant_message="".join(_evolution_full_response),
+                    assistant_message="".join(_evolution_full_response.values()),
                 )
             # -------------------------------------------------------
 
@@ -3416,7 +3465,7 @@ class AgentRunner(Runner):
                         )
 
                 if _evolution_full_response:
-                    partial_text = "".join(_evolution_full_response).strip()
+                    partial_text = "".join(_evolution_full_response.values()).strip()
                     if partial_text:
                         try:
                             await agent.memory.add(
@@ -3585,8 +3634,13 @@ class AgentRunner(Runner):
             if plan_notebook is not None and chat is not None:
                 try:
                     from coapis.plan.lifecycle import notebook_state_payload
+                    from coapis.plan.anchor import attach_to_payload
 
                     _final_payload = notebook_state_payload(plan_notebook)
+                    _final_payload = attach_to_payload(
+                        _final_payload,
+                        getattr(agent, "_intent_anchor", None),
+                    )
                     if _final_payload:
                         await self.session.update_session_state(
                             session_id=chat.id,
@@ -3646,7 +3700,7 @@ class AgentRunner(Runner):
                         user_id=user_id,
                         channel=channel,
                         msgs=msgs,
-                        assistant_text="".join(_evolution_full_response),
+                        assistant_text="".join(_evolution_full_response.values()),
                         name=name,
                         full_reasoning=getattr(self._workspace, 'last_full_reasoning', None),
                         user_text_override=query,

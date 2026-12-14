@@ -103,6 +103,9 @@ def is_global(exp: dict) -> bool:
     return False
 
 
+# 2026-12-14（执行计划步骤4c）：user_id 参数有意不接入——跨用户/跨 agent 的
+# 组织共享是有意设计（2026-12-14 拍板：治理靠清垃圾+泛化诚实化，不做物理隔离）。
+# 将来如需按用户严格隔离，在此接入 user_id 加匹配，并同步改召回调用方。
 def is_visible(exp: dict, agent_id: str = "", user_id: str = "") -> bool:
     """可见性判定。
 
@@ -123,20 +126,17 @@ def relevance_score(
     now: datetime.datetime | None = None,
     hl: float | None = None,
 ) -> float:
-    """综合权重 = 置信度 × 新鲜度 × 轻微重要度。
+    """综合权重 = 置信度 × 新鲜度。
 
-    importance_score 只给 0.8~1.2 的窄带调制，避免它压过时间与置信度。
+    2026-12-14（执行计划步骤6）：移除重要度项——实测池内 2197 条 effective imp
+    恒 0.5（importance_score/score 回退字段 0 命中），imp_factor 恒 1.0
+    零区分度纯噪声。数据字段保留不删，将来引入真实打分再在此恢复。
     """
     try:
         conf = float(exp.get("confidence") or 0.0)
     except (TypeError, ValueError):
         conf = 0.0
-    try:
-        imp = float(exp.get("importance_score") or exp.get("score") or 0.5)
-    except (TypeError, ValueError):
-        imp = 0.5
-    imp_factor = 0.8 + min(max(imp, 0.0), 1.0) * 0.4
-    return max(conf, 0.01) * freshness(exp, now=now, hl=hl) * imp_factor
+    return max(conf, 0.01) * freshness(exp, now=now, hl=hl)
 
 
 def cluster_key(exp: dict[str, Any]) -> str:

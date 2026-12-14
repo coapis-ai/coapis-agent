@@ -395,11 +395,15 @@ function useMultimodalCapabilities(
   isChatActive: () => boolean,
   selectedAgent: string,
 ) {
+  // 多模态能力未知态：undefined = 模型信息还在加载。上传闸门（handleFileUpload）
+  // 只拦"明确不支持"的模型，未知时放行——此前初始值 false 造成竞态：会话恢复/
+  // 模型列表尚未返回时点上传，图片被静默拒绝、连 warning 都不弹，用户只能重选。
+  // 2026-12-11 图片上传"第一次选图必失败"根因，用户拍板修复。
   const [multimodalCaps, setMultimodalCaps] = useState<{
     supportsMultimodal: boolean;
     supportsImage: boolean;
     supportsVideo: boolean;
-  }>({ supportsMultimodal: false, supportsImage: false, supportsVideo: false });
+  } | undefined>(undefined);
 
   const fetchMultimodalCaps = useCallback(async () => {
     try {
@@ -1975,9 +1979,11 @@ export default function ChatPage() {
         
         if (isImage || isVideo) {
           // Warn when model has no multimodal support for image/video
-          if (!multimodalCaps.supportsMultimodal) {
+          // caps 未知（undefined=加载竞态中）不告警、不拦截，照常放行上传
+          if (multimodalCaps && !multimodalCaps.supportsMultimodal) {
             message.warning(t("chat.attachments.multimodalWarning"));
           } else if (
+            multimodalCaps &&
             isVideo &&
             multimodalCaps.supportsImage &&
             !multimodalCaps.supportsVideo
@@ -2027,6 +2033,11 @@ export default function ChatPage() {
           onError?.(new Error("File already exists"));
         } else {
           onError?.(e instanceof Error ? e : new Error(String(e)));
+          // 非 409 失败原来只有 console，界面无感知，用户会以为
+          // "第一次没传上"而反复重选 —— 给明确提示。
+          message.error(
+            t("chat.uploadFailed", "文件上传失败，请重试"),
+          );
         }
       }
     },
@@ -2042,11 +2053,13 @@ export default function ChatPage() {
     () => <React.Fragment />,
   );
   resourceTriggerRender.current = (props: any) => {
-    const tooltipKey = multimodalCaps.supportsMultimodal
-      ? multimodalCaps.supportsImage && !multimodalCaps.supportsVideo
-        ? "chat.attachments.tooltipImageOnly"
-        : "chat.attachments.tooltip"
-      : "chat.attachments.tooltipNoMultimodal";
+    const tooltipKey = multimodalCaps === undefined
+      ? "chat.attachments.tooltip"
+      : multimodalCaps.supportsMultimodal
+        ? multimodalCaps.supportsImage && !multimodalCaps.supportsVideo
+          ? "chat.attachments.tooltipImageOnly"
+          : "chat.attachments.tooltip"
+        : "chat.attachments.tooltipNoMultimodal";
     return (
       <Tooltip title={t(tooltipKey, { limit: CHAT_ATTACHMENT_MAX_MB })}>
         <ResourcePlusMenu

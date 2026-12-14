@@ -194,6 +194,24 @@ def schedule_background_compaction(
     return task
 
 
+def _search_query_for(query: str) -> str:
+    """检索用 query 改写（2026-12-14 执行计划步骤2）。
+
+    实测 55% 检索空手，主因是用户原话直喂（寒暄/多轮碎片污染语义匹配）。
+    用 derive_goal_phrase（纯规则、不走 LLM）提取意图短语；提取不出
+    （空串/纯噪声）或任何异常 → 保底返回原话。决策模型 0% 可用时链路照常。
+    """
+    try:
+        from ..plan.naming import derive_goal_phrase
+
+        phrase = (derive_goal_phrase(query) or "").strip()
+        if phrase and phrase != query.strip():
+            return phrase
+    except Exception:  # noqa: BLE001 - 改写失败绝不阻断检索
+        pass
+    return query
+
+
 def _read_compressed_summary(agent: Any) -> str:
     """The memory's running summary, or "" when there is none."""
     memory = getattr(agent, "memory", None)
@@ -241,6 +259,8 @@ async def _run_background_compaction(
     agent._compaction_due = False
     try:
         before = _read_compressed_summary(agent)
+        _mem0 = getattr(agent, "memory", None)
+        ctx_before = len(_mem0.content) if _mem0 is not None else -1
         await asyncio.wait_for(
             ReActAgent._compress_memory_if_needed(agent),
             timeout=budget,
@@ -264,6 +284,18 @@ async def _run_background_compaction(
                     exc_info=True,
                 )
         folded = await fold_pruned_history(agent)
+        # 2026-12-14（执行计划步骤1）：压缩观测——"压没压、压了多少"必须可见。
+        _mem1 = getattr(agent, "memory", None)
+        logger.info(
+            "[Compaction] %s hit=%s summary_chars %d->%d ctx_rows %d->%d folded=%d",
+            name,
+            bool(folded) or bool(before and after and after != before),
+            len(before or ""),
+            len(after or ""),
+            ctx_before,
+            len(_mem1.content) if _mem1 is not None else -1,
+            folded,
+        )
         elapsed = time.monotonic() - started
         logger.info(
             "Background compaction for %s finished in %.1fs (budget %.0fs), "
@@ -2609,8 +2641,9 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
                     ),
                 )
             logger.info(
-                "[TriggerDebug] LLM classification result: matched=%s",
+                "[TriggerDebug] LLM classification result: matched=%s reason=%s",
                 llm_matched_names if llm_matched_names else "[]",
+                getattr(self, "_skill_trigger_reason", "") or "not_run",
             )
 
             for skill_name in llm_matched_names:
@@ -2932,8 +2965,9 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         # 分支（下方 `if not self._skill_trigger_reason`）要在写入之前读它。
         # 属性缺失时读取会抛 AttributeError，被上层翻译成"模型执行失败"，
         # 表现为聊天直接失败——这里先给一个空值兜底。
-        if not getattr(self, "_skill_trigger_reason", None):
-            self._skill_trigger_reason = ""
+        # 2026-12-14: 无条件重置——旧条件重置（falsy才写空）会让上一轮
+        # judge_ok 残留泄漏进本轮 judge_empty（守卫见truthy跳过写入），日志谎报触发原因。
+        self._skill_trigger_reason = ""
         if not hub.enabled:
             self._skill_trigger_reason = "disabled: 判断中枢总开关关闭"
             return []
@@ -5661,16 +5695,53 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
             # 每轮重置「建议先立计划」标记：只在规则判档判为多步时点亮。
             notebook._plan_auto_hint = False
 
+        text = self._gate_text(msg)
+        # 任务意图锚点每轮都刷（2026-12-12 批次1）：旧实现在「已有活动计划」
+        # 时直接 return，用户中途纠正永远到不了 _hub_goal，验收岗一直拿
+        # 第一轮旧目标干活。现在锚点每轮刷新并同步 _hub_goal（目标+验收口径
+        # +纠正记录），但返回值语义不变（None = 不注入计划骨架）。
+        goal_text = self._refresh_intent_anchor(text)
         if notebook is None or getattr(notebook, "plan", None) is not None:
             return None
-        text = self._gate_text(msg)
         if not text:
             return None
-        # 事中改道与验收都拿它当「用户要的东西」（v14 §3.4/§3.5）
-        self._hub_goal = text
+        # 事中改道与验收都拿它当「用户要的东西」（v14 §3.4/§3.5）；
+        # 锚点不可用时退回旧行为：直接用本轮原话。
+        self._hub_goal = goal_text or text
         # 本轮工具闸记账清零：每轮独立预算，判断本身不能变成循环（v14 §4.4④）
         self._hub_tool_calls = []
         return text
+
+    def _refresh_intent_anchor(self, text: str) -> str | None:
+        """维护任务意图锚点：首见即建，续轮叠加纠正。
+
+        返回刷新后的目标文本（供 ``_hub_goal`` 消费）；锚点不可用时
+        返回 ``None``，调用方退回旧行为（用当前消息原话）——纯规则层
+        零模型调用，决策模型 100% 不可用时链路照样成立。
+        """
+        text = (text or "").strip()
+        if not text:
+            return None
+        try:
+            from coapis.plan.anchor import IntentAnchor
+
+            # 幂等：_prepare_plan_gate 每轮会被预判+发起调用两次，
+            # 同一文本重复刷新会把 turn_count 记重、纠正条目记两遍。
+            if getattr(self, "_anchor_refresh_text", None) != text:
+                anchor = getattr(self, "_intent_anchor", None)
+                if anchor is None:
+                    anchor = IntentAnchor.new(text)
+                    self._intent_anchor = anchor
+                else:
+                    anchor.refresh(text)
+                self._anchor_refresh_text = text
+            anchor = getattr(self, "_intent_anchor", None)
+            if anchor is not None and anchor.goal:
+                self._hub_goal = anchor.as_goal_text()
+                return anchor.as_goal_text()
+        except Exception:
+            logger.warning("intent anchor refresh failed", exc_info=True)
+        return None
 
     async def _classify_plan_level(self, text: str) -> str:
         """判档一次（判则技能随工作区走，必须走 classify_smart）。"""
@@ -5970,7 +6041,13 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
         # ── Semantic search: pre-fetch long-term memories ──
         semantic_memories: list[str] = []
         if query and self.memory_manager is not None:
-            semantic_memories = await self._async_reme_search(query)
+            _sq = _search_query_for(query)
+            if _sq != query:
+                logger.info(
+                    "[MemorySearch] query rewritten: %r -> %r",
+                    query[:60], _sq[:60],
+                )
+            semantic_memories = await self._async_reme_search(_sq)
         # Store for _build_sys_prompt to consume
         self._pre_fetched_memories = semantic_memories
 

@@ -1869,6 +1869,10 @@ def _merge_manifests(
     return merged
 
 
+# 2026-12-14: “清单启用但目录缺失”告警去重（每进程一次，防每消息刷屏）
+_phantom_skill_warned: set = set()
+
+
 def resolve_effective_skills(
     workspace_dir: Path,
     channel_name: str,
@@ -1949,6 +1953,14 @@ def resolve_effective_skills(
         )
         if skill_found:
             resolved.append(skill_name)
+        elif skill_name not in _phantom_skill_warned:
+            # 2026-12-14: 静默跳过掩盖“装了不触发”盲区（池清单5个builtin条目
+            # 目录长期缺失零日志）。每进程WARNING一次去重，零行为变更。
+            _phantom_skill_warned.add(skill_name)
+            logger.warning(
+                "[SkillPool] 技能 '%s' 清单启用但目录缺失，本轮跳过（检查是否已删除或未导入）",
+                skill_name,
+            )
     return resolved
 
 
