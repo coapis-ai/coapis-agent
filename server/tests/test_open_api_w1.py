@@ -33,6 +33,12 @@ class _FakeKey:
 def client():
     app = FastAPI()
     app.include_router(router)
+    # 与 _app.py 同一 handler（单一来源）：open 错误顶层 {"error": ...}
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    from coapis.app.open_api.deps import shaped_http_exception_handler
+
+    app.add_exception_handler(StarletteHTTPException, shaped_http_exception_handler)
     return TestClient(app)
 
 
@@ -46,14 +52,14 @@ def _stub_store(monkeypatch):
 def test_missing_key_401(client):
     r = client.get("/open/v1/scene")
     assert r.status_code == 401
-    assert r.json()["detail"]["code"] == "invalid_api_key"
+    assert r.json()["error"]["code"] == "invalid_api_key"
 
 
 def test_invalid_key_401(client, monkeypatch):
     monkeypatch.setattr(keys_mod, "get_by_plain", lambda plain: None)
     r = client.get("/open/v1/scene", headers={"X-API-Key": "cak-deadbeef"})
     assert r.status_code == 401
-    assert r.json()["detail"]["code"] == "invalid_api_key"
+    assert r.json()["error"]["code"] == "invalid_api_key"
 
 
 def test_disabled_key_401(client, monkeypatch):

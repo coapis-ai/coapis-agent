@@ -1,0 +1,543 @@
+# -*- coding: utf-8 -*-
+"""W2 聊天核心：OpenAI 兼容 ``/open/v1/chat/completions`` + ``/open/v1/usage``.
+
+设计要点（社区版执行方案 §3 W2，逐条对账）：
+- **复用 console_chat 全链路**（TaskTracker / ChatManager / SSE / 场景注入），
+  不另起 runner；open 路由预置 ``request.state.user_info`` 后直接调用。
+- **场景锁定**：``biz_params.scene_id = key.scene_id``；agent_id 一律不传，
+  由 console 回落到执行者自己的 ``user:{username}``——请求方无法切能力。
+- **身份两模式**：模式 A = key.owner_user（缺号时 create_local_user 兜底建号）；
+  模式 B（map_users）= ``user`` 字段经 external_bindings(provider=openapi)
+  映射/建号；map_users 关闭时传 user → 400。
+- **会话分治与归属**：open 会话预建 ChatSpec(channel=openapi,
+  meta.open_key_id=key.id)；续接别人/别的 key 的会话一律 404（不泄漏存在性）。
+- **context[] 唯一外部输入通道**：拼接在最后一条 user 消息前，带明确分隔符；
+  system 角色消息同样并入该前缀（console input 契约无 system 语义保证）。
+- **限流/配额**：每密钥滑动窗口限流（429）；token_quota_monthly 对当月
+  token_usage 汇总校验（402 quota_exceeded）。
+- SSE 转译：只透传 ``type=message`` 的 text 增量（reasoning 不出网），
+  结束补 finish_reason=stop 与 ``[DONE]``；stream=false 聚合为单个
+  chat.completion，usage 从逐轮台账（token_usage.chat_id）回查。
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Tuple
+
+from fastapi import Depends, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from ...foundation.db.engine import get_session_factory
+from ...foundation.db.models.external import ExternalBinding
+from ...foundation.db.models.open_api_key import OpenApiKey
+from ...foundation.db.models.usage import TokenUsage
+from ...foundation.db.models.user import AuditLog, User
+from .deps import check_rate_limit, open_error, require_open_api_key
+
+logger = logging.getLogger(__name__)
+
+OPEN_API_PROVIDER = "openapi"
+_CONTEXT_MAX_BYTES = 32 * 1024
+_USERNAME_SAFE = re.compile(r"[^A-Za-z0-9_-]+")
+
+
+# ── 请求模型 ────────────────────────────────────────────────────
+class ChatCompletionRequest(BaseModel):
+    """OpenAI 兼容请求体（社区版子集：无 tools/functions）。"""
+
+    model: str = Field(default="", description="可忽略；模型由场景锁定")
+    messages: List[Dict[str, Any]] = Field(default_factory=list)
+    stream: bool = True
+    user: str = Field(default="", description="终端用户标识（map_users 模式必填）")
+    session_id: str = Field(default="", description="续接会话；缺省按 key 独立建会话")
+    context: List[Dict[str, Any]] = Field(
+        default_factory=list, description="外部上下文（唯一外部输入通道）"
+    )
+    files: List[str] = Field(
+        default_factory=list, description="文件引用（/open/v1/files 返回的 file_ref）"
+    )
+
+
+# ── 身份解析 ────────────────────────────────────────────────────
+def _ensure_local_user(username: str, display_name: str) -> bool:
+    from ..external_login_core import create_local_user
+
+    return create_local_user(username, display_name, role="user")
+
+
+def _user_row(username: str) -> Optional[User]:
+    from ..user_store import get_user
+
+    return get_user(username)
+
+
+def _sanitize_ext_user(ext: str) -> str:
+    return _USERNAME_SAFE.sub("_", ext).strip("_")[:48] or "user"
+
+
+def resolve_identity(
+    key: OpenApiKey, user_field: str
+) -> Tuple[str, Dict[str, Any]]:
+    """返回 (username, user_info)。模式 B 走绑定表；异常一律 4xx/5xx 显式。"""
+    ext = (user_field or "").strip()
+    if not key.map_users:
+        if ext:
+            raise open_error(
+                400,
+                "invalid_request",
+                "This API key does not enable map_users; remove the 'user' field",
+            )
+        owner = (key.owner_user or "").strip()
+        if not owner:
+            raise open_error(
+                500, "server_error", "API key has no owner_user configured"
+            )
+        if _user_row(owner) is None and not _ensure_local_user(
+            owner, key.name or owner
+        ):
+            raise open_error(500, "server_error", f"Failed to provision user {owner}")
+        return owner, {"username": owner, "role": "user"}
+
+    # 模式 B：map_users 开启，user 字段必填
+    if not ext:
+        raise open_error(
+            400, "invalid_request", "map_users API key requires the 'user' field"
+        )
+    factory = get_session_factory()
+    with factory() as session:
+        binding = (
+            session.query(ExternalBinding)
+            .filter(
+                ExternalBinding.external_system == OPEN_API_PROVIDER,
+                ExternalBinding.external_user_id == ext,
+            )
+            .one_or_none()
+        )
+        if binding is not None:
+            user = session.get(User, binding.user_id)
+            if user is not None:
+                return user.username, {"username": user.username, "role": "user"}
+            # 绑定悬空（用户被删）→ 按原 external_id 重建账号并修复绑定
+            username = f"openapi_{_sanitize_ext_user(ext)}"
+        else:
+            username = f"openapi_{_sanitize_ext_user(ext)}"
+    if _user_row(username) is None and not _ensure_local_user(
+        username, f"OpenAPI {ext}"
+    ):
+        raise open_error(500, "server_error", f"Failed to provision user {username}")
+    # 写入/修复绑定（增量 add，勿用 save_bindings 全量替换——会清掉其他 provider）
+    user = _user_row(username)
+    with factory() as session:
+        exists = (
+            session.query(ExternalBinding)
+            .filter(
+                ExternalBinding.external_system == OPEN_API_PROVIDER,
+                ExternalBinding.external_user_id == ext,
+            )
+            .one_or_none()
+        )
+        if exists is None and user is not None:
+            session.add(
+                ExternalBinding(
+                    user_id=str(user.id),
+                    external_system=OPEN_API_PROVIDER,
+                    external_user_id=ext,
+                    display_name=ext,
+                    created_at=time.strftime("%Y-%m-%dT%H:%M:%S"),
+                )
+            )
+            session.commit()
+    return username, {"username": username, "role": "user"}
+
+
+# ── 输入归一 ────────────────────────────────────────────────────
+def _message_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict) and item.get("type") == "text":
+                parts.append(str(item.get("text", "")))
+        return "\n".join(parts)
+    return ""
+
+
+def _to_console_input(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """OpenAI messages → console input 契约；校验角色与末条角色。"""
+    if not messages:
+        raise open_error(400, "invalid_request", "'messages' must not be empty")
+    out: List[Dict[str, Any]] = []
+    system_parts: List[str] = []
+    for msg in messages:
+        role = msg.get("role")
+        text = _message_text(msg.get("content"))
+        if role == "system":
+            if text.strip():
+                system_parts.append(text.strip())
+            continue
+        if role not in ("user", "assistant"):
+            raise open_error(
+                400, "invalid_request", f"Unsupported role: {role!r}"
+            )
+        if not text.strip():
+            continue
+        out.append({"role": role, "content": [{"type": "text", "text": text}]})
+    if not out or out[-1]["role"] != "user":
+        raise open_error(
+            400,
+            "invalid_request",
+            "The last message must be role='user' with non-empty content",
+        )
+    if system_parts:
+        _prepend_prefix(out, "\n\n".join(system_parts))
+    return out
+
+
+def _prepend_prefix(console_msgs: List[Dict[str, Any]], prefix: str) -> None:
+    last = console_msgs[-1]
+    first = last["content"][0]
+    first["text"] = prefix + "\n\n" + first["text"]
+
+
+def _inject_context(console_msgs: List[Dict[str, Any]], context: List[Dict[str, Any]]) -> None:
+    if not context:
+        return
+    try:
+        blob = json.dumps(context, ensure_ascii=False)
+    except (TypeError, ValueError):
+        raise open_error(400, "invalid_request", "'context' must be JSON-serializable")
+    if len(blob.encode("utf-8")) > _CONTEXT_MAX_BYTES:
+        raise open_error(
+            400, "invalid_request", f"'context' exceeds {_CONTEXT_MAX_BYTES} bytes"
+        )
+    _prepend_prefix(
+        console_msgs,
+        "[外部上下文 External Context]\n" + blob + "\n[/外部上下文]",
+    )
+
+
+# ── 会话归属 ────────────────────────────────────────────────────
+async def resolve_session(
+    request: Request,
+    key: OpenApiKey,
+    username: str,
+    session_id: str,
+) -> Tuple[str, str]:
+    """返回 (chat_id, session_id)。续接会话必须属于本 key，否则 404。"""
+    manager = request.app.state.multi_agent_manager
+    if not manager:
+        raise open_error(503, "server_error", "Service temporarily unavailable")
+    user_cm = manager.get_user_chat_manager(username)
+    if not user_cm:
+        raise open_error(503, "server_error", "Chat manager not available")
+
+    if session_id:
+        chat = await user_cm.get_chat(session_id)
+        meta = getattr(chat, "meta", None) or {} if chat is not None else {}
+        if chat is None or meta.get("open_key_id") != key.id:
+            # 不泄漏存在性：别人/别 key/控制台会话一律 404
+            raise open_error(404, "not_found", "Session not found for this API key")
+        return chat.id, session_id
+
+    chat_id = uuid.uuid4().hex
+    default_session = f"openapi:{key.id}"
+    if key.map_users:
+        default_session += f":{username}"
+
+    # 场景锁定必须落 ChatSpec.scene_config 快照（runner 优先读快照，
+    # meta["scene_id"] 只是向后兼容且转换中可能丢失——scenes.py:362 惯例）。
+    from ..routers.scenes import get_scene_service
+
+    snapshot = get_scene_service().build_snapshot(key.scene_id)
+    if not snapshot:
+        raise open_error(
+            404,
+            "not_found",
+            f"Scene not found for this API key: {key.scene_id}",
+        )
+
+    from ..runner.models import ChatSpec
+
+    spec = ChatSpec(
+        id=chat_id,
+        session_id=default_session,
+        user_id=username,
+        channel="openapi",
+        name=(key.name or "OpenAPI")[:20],
+        scene_id=key.scene_id,
+        scene_config=snapshot,
+        meta={
+            "open_key_id": key.id,
+            "scene_id": key.scene_id,
+            "scene_name": snapshot.get("name", ""),
+        },
+    )
+    await user_cm.create_chat(spec)
+    return chat_id, default_session
+
+
+# ── 配额与审计 ──────────────────────────────────────────────────
+def _month_start_epoch() -> float:
+    now = datetime.now(timezone.utc)
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return start.timestamp()
+
+
+def check_monthly_quota(key: OpenApiKey, username: str) -> None:
+    """token_quota_monthly：当月（UTC）token_usage 汇总超限 → 402。"""
+    quota = key.token_quota_monthly
+    if not quota or quota <= 0:
+        return
+    factory = get_session_factory()
+    with factory() as session:
+        row = (
+            session.query(
+                TokenUsage.input_tokens, TokenUsage.output_tokens
+            )
+            .filter(
+                TokenUsage.username == username,
+                TokenUsage.created_at >= _month_start_epoch(),
+            )
+            .all()
+        )
+    used = sum(int(r[0] or 0) + int(r[1] or 0) for r in row)
+    if used >= quota:
+        raise open_error(
+            402, "quota_exceeded", f"Monthly token quota {quota} exceeded"
+        )
+
+
+def write_audit(
+    key: OpenApiKey,
+    username: str,
+    chat_id: str,
+    session_id: str,
+    stream: bool,
+) -> None:
+    factory = get_session_factory()
+    with factory() as session:
+        session.add(
+            AuditLog(
+                user_id=str(username),
+                username=username,
+                action="openapi_chat",
+                resource_type="open_api_key",
+                resource_id=key.id,
+                details=json.dumps(
+                    {
+                        "chat_id": chat_id,
+                        "session_id": session_id,
+                        "stream": stream,
+                        "scene_id": key.scene_id,
+                    },
+                    ensure_ascii=False,
+                ),
+                created_at=time.time(),
+            )
+        )
+        session.commit()
+
+
+# ── SSE 转译 ────────────────────────────────────────────────────
+def _openai_chunk(chat_id: str, delta: Dict[str, Any], finish: Optional[str] = None) -> str:
+    payload = {
+        "id": f"chatcmpl-{chat_id}",
+        "object": "chat.completion.chunk",
+        "created": int(time.time()),
+        "model": "coapis-scene",
+        "choices": [
+            {"index": 0, "delta": delta, "finish_reason": finish}
+        ],
+    }
+    return "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
+
+
+async def _translate_sse(raw, chat_id: str):
+    """console SSE → OpenAI chunk 流；只放行 type=message 的 text 增量。"""
+    msg_type_by_id: Dict[str, str] = {}
+    try:
+        async for line in raw:
+            text_line = line.decode("utf-8") if isinstance(line, bytes) else line
+            if not text_line.startswith("data:"):
+                continue
+            body = text_line[len("data:"):].strip()
+            if not body or body == "[DONE]":
+                continue
+            try:
+                event = json.loads(body)
+            except json.JSONDecodeError:
+                continue
+            obj = event.get("object")
+            if obj == "message":
+                msg_type_by_id[event.get("id")] = event.get("type") or ""
+            elif obj == "content":
+                if event.get("type") != "text":
+                    continue
+                if msg_type_by_id.get(event.get("msg_id"), "message") != "message":
+                    continue  # reasoning 不出网
+                delta_text = event.get("text")
+                if delta_text:
+                    yield _openai_chunk(chat_id, {"content": delta_text})
+        yield _openai_chunk(chat_id, {}, finish="stop")
+        yield "data: [DONE]\n\n"
+    except Exception:
+        logger.exception("open api SSE translation failed")
+        yield _openai_chunk(chat_id, {}, finish="stop")
+        yield "data: [DONE]\n\n"
+
+
+def _query_usage(chat_id: str) -> Dict[str, int]:
+    factory = get_session_factory()
+    with factory() as session:
+        rows = (
+            session.query(TokenUsage)
+            .filter(TokenUsage.chat_id == chat_id)
+            .all()
+        )
+    return {
+        "prompt_tokens": sum(int(r.input_tokens or 0) for r in rows),
+        "completion_tokens": sum(int(r.output_tokens or 0) for r in rows),
+        "total_tokens": sum(int(r.total_tokens or 0) for r in rows),
+        "cached_tokens": sum(int(getattr(r, "cached_tokens", 0) or 0) for r in rows),
+    }
+
+
+# ── 主端点 ──────────────────────────────────────────────────────
+async def open_chat_completions(
+    request: Request,
+    payload: ChatCompletionRequest,
+    key: OpenApiKey = Depends(require_open_api_key),
+):
+    check_rate_limit(key)
+    username, user_info = resolve_identity(key, payload.user)
+    check_monthly_quota(key, username)
+
+    console_msgs = _to_console_input(payload.messages)
+    if payload.context:
+        _inject_context(console_msgs, payload.context)
+    chat_id, session_id = await resolve_session(request, key, username, payload.session_id)
+
+    files = [str(f).strip() for f in (payload.files or []) if str(f).strip()]
+    biz_params: Dict[str, Any] = {"scene_id": key.scene_id}
+    if files:
+        biz_params["selected_files"] = files
+
+    # 预置身份：console_chat 内部 get_current_user / state.username 均读这里
+    request.state.user_info = user_info
+    request.state.username = username
+    request.state.role = user_info.get("role", "user")
+
+    from ..routers.console import console_chat
+
+    console_payload = {
+        "input": console_msgs,
+        "session_id": session_id,
+        "chat_id": chat_id,
+        "channel": "openapi",
+        "biz_params": biz_params,
+    }
+    write_audit(key, username, chat_id, session_id, payload.stream)
+
+    if not payload.stream:
+        result = await console_chat(request, console_payload)
+        # console_chat 非流式分支返回聚合 JSON（dict）或 StreamingResponse
+        text, usage = await _aggregate_non_stream(result, chat_id)
+        return {
+            "id": f"chatcmpl-{chat_id}",
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": "coapis-scene",
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": text},
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": usage,
+        }
+
+    raw = await console_chat(request, console_payload)
+    body = getattr(raw, "body_iterator", None)
+    if body is None:
+        raise open_error(500, "server_error", "Upstream chat did not stream")
+    return StreamingResponse(
+        _translate_sse(body, chat_id),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+async def _aggregate_non_stream(result: Any, chat_id: str) -> Tuple[str, Dict[str, int]]:
+    """stream=false：聚合 console 返回（SSE 流则就地转译收集，dict 直取）。"""
+    if isinstance(result, dict):
+        return _extract_text_from_console_dict(result), _query_usage(chat_id)
+    body = getattr(result, "body_iterator", None)
+    if body is None:
+        raise open_error(500, "server_error", "Upstream chat returned no body")
+    chunks: List[str] = []
+    msg_type_by_id: Dict[str, str] = {}
+    async for line in body:
+        text_line = line.decode("utf-8") if isinstance(line, bytes) else line
+        if not text_line.startswith("data:"):
+            continue
+        body_str = text_line[len("data:"):].strip()
+        if not body_str or body_str == "[DONE]":
+            continue
+        try:
+            event = json.loads(body_str)
+        except json.JSONDecodeError:
+            continue
+        obj = event.get("object")
+        if obj == "message":
+            msg_type_by_id[event.get("id")] = event.get("type") or ""
+        elif obj == "content" and event.get("type") == "text":
+            if msg_type_by_id.get(event.get("msg_id"), "message") != "message":
+                continue
+            if event.get("text"):
+                chunks.append(event["text"])
+    return "".join(chunks), _query_usage(chat_id)
+
+
+def _extract_text_from_console_dict(result: Dict[str, Any]) -> str:
+    for choice in result.get("choices") or []:
+        msg = choice.get("message") or {}
+        if msg.get("content"):
+            return str(msg["content"])
+    return json.dumps(result, ensure_ascii=False)
+
+
+# ── usage 端点 ──────────────────────────────────────────────────
+async def open_usage(
+    key: OpenApiKey = Depends(require_open_api_key),
+    user: str = "",
+) -> Dict[str, Any]:
+    """当月用量（模式 B 需 user 字段对应终端账号；模式 A 为属主账号）。"""
+    username, _ = resolve_identity(key, user)
+    factory = get_session_factory()
+    with factory() as session:
+        rows = (
+            session.query(TokenUsage)
+            .filter(
+                TokenUsage.username == username,
+                TokenUsage.created_at >= _month_start_epoch(),
+            )
+            .all()
+        )
+    return {
+        "username": username,
+        "period": "month",
+        "input_tokens": sum(int(r.input_tokens or 0) for r in rows),
+        "output_tokens": sum(int(r.output_tokens or 0) for r in rows),
+        "total_tokens": sum(int(r.total_tokens or 0) for r in rows),
+        "cached_tokens": sum(int(getattr(r, "cached_tokens", 0) or 0) for r in rows),
+        "quota_monthly": key.token_quota_monthly,
+    }

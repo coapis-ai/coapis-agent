@@ -66,6 +66,7 @@ def _db_insert(
     latency_ms: int | None = None,
     stream_interrupted: bool | None = None,
     source: str | None = None,
+    cached_tokens: int | None = None,
 ) -> None:
     from sqlalchemy import text
     engine = _engine()
@@ -81,9 +82,10 @@ def _db_insert(
                 "INSERT INTO token_usage "
                 "(user_id, username, agent_id, model, input_tokens, output_tokens, "
                 " total_tokens, cost_cents, created_at, provider_id, session_id, "
-                " chat_id, turn_index, latency_ms, stream_interrupted, source) "
+                " chat_id, turn_index, latency_ms, stream_interrupted, source, "
+                " cached_tokens) "
                 "VALUES (:uid, :uname, :aid, :model, :in_t, :out_t, :total, :cost, :ts, "
-                " :pid, :sid, :cid, :tidx, :lat, :intr, :source)"
+                " :pid, :sid, :cid, :tidx, :lat, :intr, :source, :cached)"
             ),
             {
                 "uid": str(user_id) if user_id is not None else None,
@@ -102,6 +104,8 @@ def _db_insert(
                 "lat": latency_ms,
                 "intr": (1 if stream_interrupted else 0) if stream_interrupted is not None else None,
                 "source": (str(source)[:32] if source else None),
+                # 0033：缓存读命中；None=未知（存量/旧调用点诚实缺项）
+                "cached": (int(cached_tokens) if cached_tokens is not None else None),
             },
         )
 
@@ -123,6 +127,7 @@ def save_token_usage(
     latency_ms: int | None = None,
     stream_interrupted: bool | None = None,
     source: str | None = None,
+    cached_tokens: int | None = None,
 ) -> None:
     """每次 LLM 调用后记录明细（model_wrapper._record_usage_to_db 调用）。
 
@@ -148,6 +153,7 @@ def save_token_usage(
                 turn_index=turn_index, latency_ms=latency_ms,
                 stream_interrupted=stream_interrupted,
                 source=source,
+                cached_tokens=cached_tokens,
             )
         else:
             _file_append(

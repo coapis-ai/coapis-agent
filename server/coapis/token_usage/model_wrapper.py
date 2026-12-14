@@ -139,6 +139,7 @@ class TokenRecordingModelWrapper(ChatModelBase):
         *,
         latency_ms: int | None = None,
         stream_interrupted: bool | None = None,
+        cached_tokens: int | None = None,
     ) -> None:
         """Enqueue a usage event synchronously — never blocks the caller.
 
@@ -194,6 +195,7 @@ class TokenRecordingModelWrapper(ChatModelBase):
             turn_index=turn_index,
             latency_ms=int(latency_ms),
             stream_interrupted=bool(stream_interrupted),
+            cached_tokens=int(getattr(usage, "cache_input_tokens", 0) or 0),
         )
 
         usage_data = {
@@ -254,6 +256,7 @@ class TokenRecordingModelWrapper(ChatModelBase):
         turn_index: int | None = None,
         latency_ms: int | None = None,
         stream_interrupted: bool | None = None,
+        cached_tokens: int | None = None,
     ) -> None:
         """Save token usage to SQLite database for per-user, per-agent tracking.
 
@@ -320,6 +323,7 @@ class TokenRecordingModelWrapper(ChatModelBase):
                 latency_ms=latency_ms,
                 stream_interrupted=stream_interrupted,
                 source=self._source,
+                cached_tokens=cached_tokens,
             )
             
         except Exception as e:

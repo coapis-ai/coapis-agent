@@ -67,6 +67,9 @@ class TokenUsage(BaseRow):
     # 调用来源（0030）：哪条链路烧的 token。旧行 NULL = 诚实缺项，
     # 读面只按相等值过滤，未知不等于零。
     source: Mapped[Optional[str]] = mapped_column(Text)
+    # 缓存读命中（ChatUsage.cache_input_tokens，0033）；仅对账拆分，
+    # 不参与 total 口径（input_tokens 本身已含缓存读写）。存量 NULL。
+    cached_tokens: Mapped[Optional[int]] = mapped_column(Integer)
 
     __table_args__ = (
         Index("idx_token_usage_user", "user_id"),

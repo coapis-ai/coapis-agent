@@ -27,7 +27,8 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from agentscope_runtime.engine.app import AgentApp
 from coapis.compat.runtime_exceptions import (
     AppBaseException,
@@ -892,6 +893,13 @@ app = FastAPI(
     redoc_url="/redoc" if DOCS_ENABLED else None,
     openapi_url="/openapi.json" if DOCS_ENABLED else None,
 )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _shaped_http_exception_handler(request, exc: StarletteHTTPException):
+    from .open_api.deps import shaped_http_exception_handler
+
+    return await shaped_http_exception_handler(request, exc)
 
 # ── X-Agent-Id decode middleware (runs before all others) ──
 # Frontend encodes X-Agent-Id with encodeURIComponent() for ISO-8859-1 safety.
