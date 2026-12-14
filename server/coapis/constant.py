@@ -891,6 +891,8 @@ PUBLIC_PATHS: frozenset = frozenset({
 
 # Public prefixes (static assets + frontend)
 PUBLIC_PREFIXES: tuple = (
+    # Open API v1（外部接入；认证走 X-API-Key 路由依赖注入，不进中间件）
+    "/api/open/v1",
     # Frontend SPA routes
     "/console",
     "/app/",

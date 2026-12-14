@@ -32,6 +32,7 @@ from ...features import flags
 
 logger = logging.getLogger(__name__)
 
+from ..open_api.router import router as open_api_router
 from .agents import router as agents_router
 from .agent import router as agent_router
 # Disabled: config.py (CoApis original) depends on get_agent_for_request which fails in CoApis single-agent mode.
@@ -123,6 +124,7 @@ router = APIRouter()
 
 # Core routers
 router.include_router(agents_router)
+router.include_router(open_api_router)  # Open API v1（对外，X-API-Key 验 key）
 router.include_router(agent_router)  # Agent identity file management
 # router.include_router(config_router_internal)  # Disabled: see above
 router.include_router(console_router)

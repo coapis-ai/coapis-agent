@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Unified data-layer models (all 18 community tables).
+"""Unified data-layer models (all 19 community tables).
 
 Importing this package registers every model on ``Base.metadata`` —
 required by Alembic autogenerate and ``create_all``.
@@ -18,6 +18,7 @@ from .external import ExternalBinding, ExternalSystem
 from .files import FileRecord
 from .memory import Memory
 from .memory_timeline import MemoryTimeline
+from .open_api_key import OpenApiKey
 from .runtime import PermissionsConfig, TokenUsageDaily
 from .resources import Resource, ResourceRef
 from .scene import Scene, Tag, UserSceneSettings
@@ -38,6 +39,7 @@ __all__ = [
     "Memory",
     "MemoryTimeline",
     "MigrationState",
+    "OpenApiKey",
     "PermissionsConfig",
     "PointTransaction",
     "Resource",
