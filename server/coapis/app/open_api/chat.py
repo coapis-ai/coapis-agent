@@ -144,9 +144,11 @@ def resolve_identity(
             .one_or_none()
         )
         if exists is None and user is not None:
+            # get_user 返回 dict（_normalize_row），ORM 路径返回 User——两者都取 id
+            user_pk = user["id"] if isinstance(user, dict) else user.id
             session.add(
                 ExternalBinding(
-                    user_id=str(user.id),
+                    user_id=str(user_pk),
                     external_system=OPEN_API_PROVIDER,
                     external_user_id=ext,
                     display_name=ext,
