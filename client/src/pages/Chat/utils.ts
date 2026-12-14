@@ -354,7 +354,23 @@ export function toDisplayUrl(url: string | undefined): string {
   if (!url) return "";
   if (url.startsWith("http://") || url.startsWith("https://")) return url;
   if (url.startsWith("file://")) url = url.replace("file://", "");
-  if (url.startsWith("/api/")) return getApiUrl(url.slice(3));
+  if (url.startsWith("/api/")) {
+    // 消息块持久化的 image_url 是发送时拼好的 preview 直链形态
+    // （`/api/files/preview/<绝对路径>?token=<发送时token>`，见 Chat/index.tsx
+    // 发送侧注释），重载历史会再进本分支。旧代码 `slice(3)` 只削掉 `/ap`
+    // 留下 `i`，拼出 `/api/i/files/preview/...` 必 404（2026-12-14 真实浏览器
+    // 复现 + 产物栈实证）。修：slice 按 `/api` 长度削；preview 形态交
+    // filePreviewUrl 用**当前** token 重建（旧 token 24h 过期）；其余 /api
+    // 形态保留原 query 只修前缀。
+    const q = url.indexOf("?");
+    const bare = q === -1 ? url : url.slice(0, q);
+    const rest = bare.slice("/api".length);
+    if (rest.startsWith("/files/preview/")) {
+      return chatApi.filePreviewUrl("/" + rest.slice("/files/preview/".length));
+    }
+    const query = q === -1 ? "" : url.slice(q);
+    return getApiUrl(rest + query);
+  }
   // 真实绝对路径：preview 端点能直接取到
   if (url.startsWith("/") && url.includes("/workspaces/")) {
     return chatApi.filePreviewUrl(url);
