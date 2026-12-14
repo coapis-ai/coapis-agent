@@ -581,6 +581,14 @@ class ToolGuardMixin:
             # 签名），所以不挂在 result_text 的 if 里。
             if tool_name:
                 self._observe_loop_failure(tool_name, result_text, result)
+                # 进展信号接线：喂 ReasoningLoopDetector（空结果也要喂——
+                # "连续空/重复结果"正是停滞判据的输入）。观察件纪律：
+                # 不改控制流，异常由外层 try 吞掉。
+                det = getattr(self, "_reasoning_loop_detector", None)
+                if det is None:
+                    from .utils.tool_call_guard import ReasoningLoopDetector
+                    det = self._reasoning_loop_detector = ReasoningLoopDetector()
+                det.observe_result(tool_name, tool_input, result_text or "")
         except Exception:
             pass  # Non-blocking
 

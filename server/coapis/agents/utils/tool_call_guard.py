@@ -191,107 +191,192 @@ class ToolCallGuard:
 
 
 # ── Reasoning Loop Detector ──
-# Detects when the model produces nearly identical reasoning output
-# (thinking + tool_use pattern) across consecutive iterations.
-# This catches loops that ToolCallGuard misses because the tool calls
-# may have different params but the overall reasoning is stuck.
+# Progress-aware stuck-loop monitor.
+#
+# History: the original detector fingerprinted only the first 500 chars of
+# *text* blocks plus sorted tool names. Since agentscope 2.x carries model
+# reasoning in a separate ``ThinkingBlock`` type, the fingerprint was blind
+# to thinking content (reasoning_text was effectively empty), degenerating
+# into a tool-name sequence counter: legitimate alternating tool rhythms
+# (grep -> read -> grep -> read) tripped the blind A-B-A-B oscillation
+# force-exit after 4 iterations, and long same-tool runs tripped the
+# "identical reasoning" exit regardless of what the calls actually did.
+#
+# The replacement requires BOTH repetition AND absence of progress before
+# escalating; pure surface similarity is log-only.
 
-_REASONING_SIMILAR_THRESHOLD = 5
-_REASONING_FORCE_EXIT = 15
+_REASONING_STAGNANT_HINT = 6     # consecutive no-progress tool calls -> hint
+_REASONING_STAGNANT_EXIT = 10    # consecutive no-progress tool calls -> force_exit
+_REASONING_CYCLE_HINT_HITS = 2   # no-progress repeat cycles -> hint
+_REASONING_CYCLE_EXIT_HITS = 4   # no-progress repeat cycles -> force_exit
+_RESULT_WINDOW = 8               # rolling window for the "new info" judgement
+_CYCLE_LOOKBACK = 6              # kept (tool, params) entries for cycle check
+_SURFACE_LOG_AT = 5              # pure-similarity streak: log only, never act
 
 
 class ReasoningLoopDetector:
-    """Detects reasoning-level loops in the ReAct agent.
+    """Progress-aware stuck-loop monitor (one instance per session).
 
-    While ToolCallGuard catches duplicate *tool calls*, this detector
-    catches the broader pattern where the model produces nearly identical
-    reasoning output (same thinking content + same tool_use names) across
-    consecutive iterations — a sign the model is stuck.
+    Two feeds, interleaved by the ReAct loop:
 
-    Lifecycle: one instance per session (created alongside ToolCallGuard).
+    * ``observe_result(tool_name, params, result_text)`` after every tool
+      execution — the progress signal. A result counts as *no progress*
+      when it is empty, says "no output", or repeats a result hash already
+      inside the rolling window (the call added no new information).
+    * ``check_and_detect(reasoning_content, tool_names)`` at the top of
+      every reasoning iteration — the surface fingerprint, kept for
+      diagnostics and for the ``_consecutive_same`` attribute only.
+
+    Escalation (verdict contract unchanged: ``None`` / ``"hint"`` /
+    ``"force_exit"``):
+
+    * stagnation — ``_REASONING_STAGNANT_HINT`` / ``_EXIT`` consecutive
+      no-progress tool calls;
+    * cycling — the same ``(tool, params)`` pair repeats with period 2 or 3
+      while nothing inside the repeated span produced new information;
+    * exact same-params repeats stay with :class:`ToolCallGuard` dedup, and
+      pure reasoning-text similarity is demoted to a log line. The old
+      blind A-B-A-B oscillation force-exit is gone.
     """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        # Hash of the last reasoning output (text + tool_use names)
+        self._total_iterations: int = 0
+        # surface fingerprint bookkeeping (diagnostics only)
         self._last_reasoning_hash: str = ""
         self._consecutive_same: int = 0
-        # Track the last few reasoning hashes for pattern detection
         self._recent_hashes: list[str] = []
-        # Total iterations tracked
-        self._total_iterations: int = 0
+        # progress signal
+        self._result_hashes: list[str] = []
+        self._hash_counts: dict[str, int] = {}
+        self._consecutive_noinfo: int = 0
+        self._recent_calls: list[tuple[str, str, bool]] = []
+        self._cycle_hits: int = 0
+
+    @staticmethod
+    def _params_hash(params: Any) -> str:
+        """Stable hash of tool parameters (same recipe as ToolCallGuard)."""
+        try:
+            raw = json.dumps(params or {}, sort_keys=True, default=str)[:2048]
+        except Exception:
+            raw = str(params)[:2048]
+        return hashlib.md5(raw.encode()).hexdigest()[:16]
 
     @staticmethod
     def _compute_reasoning_hash(reasoning_content: str, tool_names: list[str]) -> str:
-        """Compute a stable hash of reasoning output.
-
-        Uses the text content (truncated) combined with sorted tool names
-        to create a fingerprint of the reasoning step.
-        """
-        # Truncate text to first 500 chars to focus on the core reasoning
+        """Surface fingerprint: reasoning head + sorted tool names."""
         text_part = reasoning_content[:500] if reasoning_content else ""
         tools_part = ",".join(sorted(tool_names)) if tool_names else ""
         combined = f"{text_part}|||{tools_part}"
         return hashlib.md5(combined.encode()).hexdigest()[:16]
+
+    def observe_result(
+        self,
+        tool_name: str,
+        params: Any,
+        result_text: str,
+    ) -> None:
+        """Record one executed tool call — the progress signal.
+
+        Never raises into the caller's control flow by contract; callers
+        wrap it in their own try/except anyway.
+        """
+        rh = hashlib.md5((result_text or "")[:2048].encode()).hexdigest()[:16]
+        text_lower = (result_text or "").lower()
+        empty = not (result_text or "").strip() or "no output" in text_lower
+        with self._lock:
+            no_progress = empty or rh in self._hash_counts
+            self._result_hashes.append(rh)
+            self._hash_counts[rh] = self._hash_counts.get(rh, 0) + 1
+            while len(self._result_hashes) > _RESULT_WINDOW:
+                old = self._result_hashes.pop(0)
+                self._hash_counts[old] -= 1
+                if self._hash_counts[old] <= 0:
+                    del self._hash_counts[old]
+            self._consecutive_noinfo = (
+                self._consecutive_noinfo + 1 if no_progress else 0
+            )
+            self._recent_calls.append(
+                (tool_name, self._params_hash(params), no_progress),
+            )
+            if len(self._recent_calls) > _CYCLE_LOOKBACK:
+                self._recent_calls = self._recent_calls[-_CYCLE_LOOKBACK:]
+            # Cycle check: period 2 or 3, span entirely without new info.
+            # Cumulative: +1 per confirming observation, reset on break.
+            _cycle_confirmed = False
+            n = len(self._recent_calls)
+            for period in (2, 3):
+                if n >= 2 * period:
+                    span = self._recent_calls[-2 * period:]
+                    tail = [c[:2] for c in span[period:]]
+                    head = [c[:2] for c in span[:period]]
+                    if tail == head and all(c[2] for c in span):
+                        _cycle_confirmed = True
+                        break
+            self._cycle_hits = (
+                self._cycle_hits + 1 if _cycle_confirmed else 0
+            )
 
     def check_and_detect(
         self,
         reasoning_content: str,
         tool_names: list[str],
     ) -> str | None:
-        """Check if the current reasoning is stuck in a loop.
-
-        Args:
-            reasoning_content: The text/thinking content from _reasoning.
-            tool_names: List of tool names from the reasoning output's tool_use blocks.
+        """Check for a stuck loop; verdict contract unchanged.
 
         Returns:
-            None → reasoning looks fresh, proceed normally.
-            "hint" → inject a hint to try something different.
-            "force_exit" → force text-only mode (tool_choice="none").
+            None → proceed normally; "hint" → nudge; "force_exit" →
+            force text-only mode (tool_choice="none").
         """
         rhash = self._compute_reasoning_hash(reasoning_content, tool_names)
-
         with self._lock:
             self._total_iterations += 1
             self._recent_hashes.append(rhash)
-            # Keep only last 5 hashes
             if len(self._recent_hashes) > 5:
                 self._recent_hashes = self._recent_hashes[-5:]
-
             if rhash == self._last_reasoning_hash:
                 self._consecutive_same += 1
             else:
                 self._consecutive_same = 0
                 self._last_reasoning_hash = rhash
-
-            # ── Check 1: Consecutive identical reasoning ──
-            if self._consecutive_same >= _REASONING_FORCE_EXIT:
-                logger.warning(
-                    "ReasoningLoopDetector: FORCE EXIT — identical reasoning "
-                    "for %d consecutive iterations",
+            if (
+                self._consecutive_same >= _SURFACE_LOG_AT
+                and (self._consecutive_same - _SURFACE_LOG_AT) % 5 == 0
+            ):
+                logger.info(
+                    "ReasoningLoopDetector: surface similarity streak %d "
+                    "(log-only; no-progress gate not met)",
                     self._consecutive_same,
+                )
+
+            if self._consecutive_noinfo >= _REASONING_STAGNANT_EXIT:
+                logger.warning(
+                    "ReasoningLoopDetector: stagnation FORCE EXIT — %d "
+                    "consecutive no-progress tool calls",
+                    self._consecutive_noinfo,
                 )
                 return "force_exit"
-
-            if self._consecutive_same >= _REASONING_SIMILAR_THRESHOLD:
+            if self._consecutive_noinfo >= _REASONING_STAGNANT_HINT:
                 logger.info(
-                    "ReasoningLoopDetector: HINT — identical reasoning "
-                    "for %d consecutive iterations",
-                    self._consecutive_same,
+                    "ReasoningLoopDetector: stagnation hint — %d "
+                    "consecutive no-progress tool calls",
+                    self._consecutive_noinfo,
                 )
                 return "hint"
-
-            # ── Check 2: Oscillation pattern (A-B-A-B) ──
-            recent = self._recent_hashes
-            if len(recent) >= 4:
-                if (recent[-1] == recent[-3] and recent[-2] == recent[-4]
-                        and recent[-1] != recent[-2]):
-                    logger.warning(
-                        "ReasoningLoopDetector: oscillation detected (A-B-A-B pattern)"
-                    )
-                    return "force_exit"
-
+            if self._cycle_hits >= _REASONING_CYCLE_EXIT_HITS:
+                logger.warning(
+                    "ReasoningLoopDetector: no-progress cycle FORCE EXIT "
+                    "(%d cycle hits)",
+                    self._cycle_hits,
+                )
+                return "force_exit"
+            if self._cycle_hits >= _REASONING_CYCLE_HINT_HITS:
+                logger.info(
+                    "ReasoningLoopDetector: no-progress cycle hint "
+                    "(%d cycle hits)",
+                    self._cycle_hits,
+                )
+                return "hint"
         return None
 
     def reset(self) -> None:
@@ -301,3 +386,15 @@ class ReasoningLoopDetector:
             self._consecutive_same = 0
             self._recent_hashes.clear()
             self._total_iterations = 0
+            self._result_hashes.clear()
+            self._hash_counts.clear()
+            self._consecutive_noinfo = 0
+            self._recent_calls.clear()
+            self._cycle_hits = 0
+
+
+# Deprecated aliases (kept so existing imports / the D9 threshold-parity
+# test keep working): the old similarity-streak knobs now map onto the
+# stagnation (no-progress) thresholds, their semantic successor.
+_REASONING_SIMILAR_THRESHOLD = _REASONING_STAGNANT_HINT
+_REASONING_FORCE_EXIT = _REASONING_STAGNANT_EXIT

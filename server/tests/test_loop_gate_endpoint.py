@@ -160,7 +160,7 @@ def test_threshold_flag_visible(client):
     flags = c.get("/api/decisions/loop-gates").json()["enabled"]
     assert flags["round_budget"] == 0, "默认不拦（只计数）"
     assert flags["stop_phrase"] is False, "停止句门默认关"
-    assert flags["dedup"] == 2 and flags["stagnation_similarity"] == 5
+    assert flags["dedup"] == 2 and flags["stagnation_similarity"] == 6
 
 
 def test_threshold_flag_follows_env(client, monkeypatch):

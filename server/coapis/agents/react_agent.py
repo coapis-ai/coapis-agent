@@ -4868,7 +4868,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
             reasoning_text = ""
             tool_names = []
             if msg and hasattr(msg, "get_content_blocks"):
-                for block in msg.get_content_blocks("text"):
+                for block in msg.get_content_blocks(["text", "thinking"]):
                     if hasattr(block, "text"):
                         reasoning_text += block.text
                     elif isinstance(block, dict):

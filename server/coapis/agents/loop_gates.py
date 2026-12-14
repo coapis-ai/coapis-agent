@@ -183,8 +183,8 @@ class GateThresholds:
     dup_global: int = 3
     empty_streak: int = 2
     session_warn: int = 10
-    stagnation_similarity: int = 5
-    stagnation_force_exit: int = 15
+    stagnation_similarity: int = 6
+    stagnation_force_exit: int = 10
     round_budget: int = 0  # 0 = 不拦（只计数）
     # 完成度哨兵三态（A2 灰度）：off 熄火 / shadow 命中只入账不拦 / enforce 禁写。
     # 取代原 stop_phrase_enabled 布尔：一个旋钮一件事，不留"开关说开、档位说关"
@@ -207,8 +207,8 @@ class GateThresholds:
             dup_global=_env_int("COAPIS_LOOP_GATE_DUP_GLOBAL", 3),
             empty_streak=_env_int("COAPIS_LOOP_GATE_EMPTY", 2),
             session_warn=_env_int("COAPIS_LOOP_GATE_SESSION_WARN", 10),
-            stagnation_similarity=_env_int("COAPIS_LOOP_GATE_STAGNANT", 5),
-            stagnation_force_exit=_env_int("COAPIS_LOOP_GATE_FORCE_EXIT", 15),
+            stagnation_similarity=_env_int("COAPIS_LOOP_GATE_STAGNANT", 6),
+            stagnation_force_exit=_env_int("COAPIS_LOOP_GATE_FORCE_EXIT", 10),
             round_budget=_env_int("COAPIS_LOOP_GATE_ROUND_BUDGET", _ROUND_BUDGET),
             stop_phrase_mode=_env_stop_mode(),
             fail_gate_enabled=_env_flag("COAPIS_LOOP_GATE_FAIL", True),
