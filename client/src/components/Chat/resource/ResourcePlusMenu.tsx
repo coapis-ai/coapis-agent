@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Popover } from "antd";
 import { IconButton } from "@agentscope-ai/design";
 import {
@@ -66,8 +66,6 @@ export default function ResourcePlusMenu(props: ResourcePlusMenuProps) {
   const { t } = useTranslation();
   const narrow = useNarrow();
   const [open, setOpen] = useState(false);
-  // 「上传」入口的包装节点：菜单里的上传行通过程序化点击它来触发原生上传
-  const attachRef = useRef<HTMLSpanElement>(null);
   const showKnowledge = isEnterpriseEdition();
 
   const stop = (e: React.MouseEvent) => e.stopPropagation();
@@ -120,7 +118,6 @@ export default function ResourcePlusMenu(props: ResourcePlusMenuProps) {
       bubble: true,
       onAction: () => {
         setOpen(false);
-        attachRef.current?.click();
       },
     });
     rows.push({
@@ -177,7 +174,7 @@ export default function ResourcePlusMenu(props: ResourcePlusMenuProps) {
           data-testid="chat-resource-plus"
         />
       </Popover>
-      <span ref={attachRef}>
+      <span>
         <IconButton
           bordered={false}
           size="small"
