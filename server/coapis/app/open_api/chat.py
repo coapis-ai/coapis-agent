@@ -287,10 +287,16 @@ async def resolve_session(
 
 
 # ── 配额与审计 ──────────────────────────────────────────────────
-def _month_start_epoch() -> float:
+def _month_start_utc() -> datetime:
+    """当月起点（UTC 带时区 datetime）。
+
+    token_usage.created_at 在 PostgreSQL 是 timestamp with time zone，
+    比较必须绑 datetime；绑裸浮点纪元会抛
+    ``operator does not exist: timestamptz >= numeric``（2026-12-15 dev 实测，
+    与 token_usage/db_writer.py 的绑定约定一致）。
+    """
     now = datetime.now(timezone.utc)
-    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    return start.timestamp()
+    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
 def check_monthly_quota(key: OpenApiKey, username: str) -> None:
@@ -306,7 +312,7 @@ def check_monthly_quota(key: OpenApiKey, username: str) -> None:
             )
             .filter(
                 TokenUsage.username == username,
-                TokenUsage.created_at >= _month_start_epoch(),
+                TokenUsage.created_at >= _month_start_utc(),
             )
             .all()
         )
@@ -324,11 +330,25 @@ def write_audit(
     session_id: str,
     stream: bool,
 ) -> None:
+    # audit_logs 存在两套方言 schema（2026-12-15 dev 实测），按 bind.dialect.name
+    # 分支——沿用 0031 迁移已确立的约定：
+    # - PostgreSQL（企业版）：id/user_id 是 uuid、created_at 是 timestamptz。
+    #   user_id 必须放 users.id 的 uuid（放用户名抛 invalid input syntax for type
+    #   uuid）；created_at 必须绑 datetime（绑浮点纪元抛 DatatypeMismatch）。
+    #   不能省略 created_at 靠库默认——ORM 会把未赋值列显式插 NULL 顶掉 DEFAULT。
+    # - SQLite（社区独立部署）：created_at 是 REAL，绑浮点纪元。
+    uid = None
+    # get_user 走社区契约返回 dict（不是 ORM 对象），必须字典取值；
+    # 用 getattr 取 .id 永远拿不到，审计行 user_id 会静默落空（2026-12-15 dev 实测）
+    urow = _user_row(username)
+    if isinstance(urow, dict) and urow.get("id"):
+        uid = str(urow["id"])
     factory = get_session_factory()
     with factory() as session:
+        is_sqlite = session.get_bind().dialect.name == "sqlite"
         session.add(
             AuditLog(
-                user_id=str(username),
+                user_id=uid,
                 username=username,
                 action="openapi_chat",
                 resource_type="open_api_key",
@@ -342,7 +362,9 @@ def write_audit(
                     },
                     ensure_ascii=False,
                 ),
-                created_at=time.time(),
+                created_at=(
+                    time.time() if is_sqlite else datetime.now(timezone.utc)
+                ),
             )
         )
         session.commit()
@@ -399,16 +421,25 @@ async def _translate_sse(raw, chat_id: str):
 def _query_usage(chat_id: str) -> Dict[str, int]:
     factory = get_session_factory()
     with factory() as session:
+        # 只取计量列、不整行加载：token_usage.created_at ORM 声明 REAL，
+        # 但企业版 PG 实列是 timestamptz——整行加载时浮点结果处理器解
+        # 时间戳列抛 "Unknown PG numeric type: 1184"（2026-12-15 dev 实测）。
+        # 与 check_monthly_quota 的只取 token 列写法保持同一惯例。
         rows = (
-            session.query(TokenUsage)
+            session.query(
+                TokenUsage.input_tokens,
+                TokenUsage.output_tokens,
+                TokenUsage.total_tokens,
+                TokenUsage.cached_tokens,
+            )
             .filter(TokenUsage.chat_id == chat_id)
             .all()
         )
     return {
-        "prompt_tokens": sum(int(r.input_tokens or 0) for r in rows),
-        "completion_tokens": sum(int(r.output_tokens or 0) for r in rows),
-        "total_tokens": sum(int(r.total_tokens or 0) for r in rows),
-        "cached_tokens": sum(int(getattr(r, "cached_tokens", 0) or 0) for r in rows),
+        "prompt_tokens": sum(int(r[0] or 0) for r in rows),
+        "completion_tokens": sum(int(r[1] or 0) for r in rows),
+        "total_tokens": sum(int(r[2] or 0) for r in rows),
+        "cached_tokens": sum(int(r[3] or 0) for r in rows),
     }
 
 
@@ -517,6 +548,42 @@ def _extract_text_from_console_dict(result: Dict[str, Any]) -> str:
     return json.dumps(result, ensure_ascii=False)
 
 
+# ── stop（W3-2：中断进行中的任务）──────────────────────────────
+class StopRequest(BaseModel):
+    """stop 请求体（chat_id/user 必须走 JSON body，query 参数会被 body 忽略）."""
+
+    chat_id: str = Field(default="", description="本 key 名下的会话 id；缺省停当前活跃任务")
+    user: str = Field(default="", description="终端用户标识（map_users 模式）")
+
+
+async def open_stop(
+    request: Request,
+    body: StopRequest = None,
+    key: OpenApiKey = Depends(require_open_api_key),
+) -> Dict[str, Any]:
+    """中断本 key 名下会话的进行中任务；非本 key 会话一律 404（同归属校验）."""
+    chat_id = (body.chat_id if body else "") or ""
+    user = (body.user if body else "") or ""
+    username, _ = resolve_identity(key, user)
+    manager = request.app.state.multi_agent_manager
+    if not manager:
+        raise open_error(503, "server_error", "Service temporarily unavailable")
+
+    if chat_id:
+        user_cm = manager.get_user_chat_manager(username)
+        chat = await user_cm.get_chat(chat_id) if user_cm else None
+        meta = (getattr(chat, "meta", None) or {}) if chat is not None else {}
+        if chat is None or meta.get("open_key_id") != key.id:
+            raise open_error(404, "not_found", "Session not found for this API key")
+
+    agent_id = f"user:{username}"
+    workspace = manager.get_workspace(agent_id, username=username)
+    if not workspace or not workspace.task_tracker:
+        return {"ok": True, "message": "No active task found"}
+    stopped = await workspace.task_tracker.request_stop(chat_id)
+    return {"ok": True, "message": "Chat stopped" if stopped else "No active task found"}
+
+
 # ── usage 端点 ──────────────────────────────────────────────────
 async def open_usage(
     key: OpenApiKey = Depends(require_open_api_key),
@@ -526,20 +593,27 @@ async def open_usage(
     username, _ = resolve_identity(key, user)
     factory = get_session_factory()
     with factory() as session:
+        # 同 _query_usage：只取计量列，避开 created_at ORM(REAL)↔PG(timestamptz)
+        # 的整行加载炸点（2026-12-15 dev 实测）
         rows = (
-            session.query(TokenUsage)
+            session.query(
+                TokenUsage.input_tokens,
+                TokenUsage.output_tokens,
+                TokenUsage.total_tokens,
+                TokenUsage.cached_tokens,
+            )
             .filter(
                 TokenUsage.username == username,
-                TokenUsage.created_at >= _month_start_epoch(),
+                TokenUsage.created_at >= _month_start_utc(),
             )
             .all()
         )
     return {
         "username": username,
         "period": "month",
-        "input_tokens": sum(int(r.input_tokens or 0) for r in rows),
-        "output_tokens": sum(int(r.output_tokens or 0) for r in rows),
-        "total_tokens": sum(int(r.total_tokens or 0) for r in rows),
-        "cached_tokens": sum(int(getattr(r, "cached_tokens", 0) or 0) for r in rows),
+        "input_tokens": sum(int(r[0] or 0) for r in rows),
+        "output_tokens": sum(int(r[1] or 0) for r in rows),
+        "total_tokens": sum(int(r[2] or 0) for r in rows),
+        "cached_tokens": sum(int(r[3] or 0) for r in rows),
         "quota_monthly": key.token_quota_monthly,
     }
