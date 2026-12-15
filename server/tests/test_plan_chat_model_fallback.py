@@ -197,7 +197,7 @@ def _many(n):
 
 
 async def test_兜底复用网关同一把尺子(monkeypatch):
-    """条数尺子来自 parse_steps：2~6 条才认，兜底不能自己另立标准。"""
+    """条数尺子来自 parse_steps：3~5 条才认，兜底不能自己另立标准。"""
     _patch_gateway(monkeypatch, LAYER_NO_MODEL, value=None)
     model = _FakeChatModel(text=_many(compose.MAX_STEPS))
     assert len(await compose_plan_steps(GOAL, chat_model=model)) == compose.MAX_STEPS

@@ -2872,11 +2872,13 @@ class AgentRunner(Runner):
                 # 2026-11-20 治本：摘掉 console 通道预写的占位用户消息，
                 # 否则后台压缩落库会把同一句话写成两条（见 _drop_pre_persisted_placeholder）。
                 _drop_pre_persisted_placeholder(agent, _get_last_user_text(msgs))
-                # 计划本不是 agent 的注册状态：agentscope 的 ReActAgent 只是
-                # 把它当普通属性挂着，load_session_state 既不保存也不恢复它。
-                # 上一轮 create_plan 的计划必须在这里显式装回来，否则"用户回复
-                # 确认"的那一轮根本看不到计划——模型把三步全跑完，finish_plan
-                # 仍报 "There is no plan to finish"，卡片永远停在 0/3。
+                # 2026-12-15 更正：plan_notebook 是 StateModule，self.plan_notebook=
+                # 赋值即被 __setattr__ 登记进 agent._module_dict，所以上面
+                # load_session_state(agent=agent) 已把上一轮 current_plan 无条件装了
+                # 回来——旧注释"load_session_state 既不保存也不恢复它"是错的。
+                # 下面这道门禁必须在判"不续"时显式清掉 current_plan，僵尸计划
+                # 才不会绕过 plan_resume_allowed 混进本轮；门禁放行（确认/继续）
+                # 时才走下面的 restore 显式恢复。
                 if plan_notebook is not None:
                     try:
                         from coapis.plan.lifecycle import (
@@ -2907,6 +2909,21 @@ class AgentRunner(Runner):
                                 ((_saved_nb.get("current_plan") or {}).get("name") or "")[:40],
                                 (_saved_nb.get("current_plan") or {}).get("state"),
                             )
+                        # 门禁判"不续"：把 load_session_state 越门装回来的旧计划
+                        # 清掉——plan_notebook 是 StateModule，agent.load_state_dict
+                        # 已无条件恢复了它；不清掉就会被 adopt_resumed_plan 认领
+                        # 并发出 at_the_end 提示污染模型（2026-12-15 僵尸事故）。
+                        if (
+                            not _resume_ok
+                            and getattr(plan_notebook, "current_plan", None)
+                            is not None
+                        ):
+                            logger.info(
+                                "plan_notebook 清除越门恢复的旧计划: name=%s",
+                                (getattr(plan_notebook.current_plan, "name", "")
+                                 or "")[:40],
+                            )
+                            plan_notebook.current_plan = None
                         if _resume_ok and restore_notebook_state(
                             plan_notebook,
                             _saved_nb,

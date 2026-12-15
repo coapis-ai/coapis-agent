@@ -5213,10 +5213,11 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
     _PLAN_SKELETON_HINT = (
         "<plan-skeleton>\n"
         "This request is multi-step. Before calling any tool, create the "
-        "plan with the plan tool: one goal line, 3-6 ordered subtasks, each "
-        "naming the concrete output it produces, plus the check that closes "
-        "the task. Then work one subtask at a time and update its state as "
-        "you finish it. Do not narrate steps you are not executing.\n"
+        "plan with the plan tool: one goal line, 3-5 coarse subtasks, each "
+        "a deliverable the user will see (not a step-by-step action log, "
+        "and no trailing summary step). Then work one subtask at a time and "
+        "update its state as you finish it. Do not narrate steps you are "
+        "not executing.\n"
         "</plan-skeleton>"
     )
 
@@ -5573,16 +5574,6 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
                     )
                 )
 
-        subtasks.append(
-            SubTask(
-                name="汇总结果并回答",
-                description="把已取得的结果整理成对用户可用的回答",
-                expected_outcome="给出完整回答",
-                created_at=now,
-                state="in_progress",
-                outcome="",
-            ),
-        )
         try:
             await notebook.create_plan(
                 name=goal[:40],
@@ -5594,7 +5585,7 @@ class CoApisAgent(ToolGuardMixin, ReActAgent):
             logger.warning("auto plan backfill failed", exc_info=True)
             return
         logger.info(
-            "auto plan backfilled: %d done steps + 1 收尾", len(calls),
+            "auto plan backfilled: %d done steps", len(calls),
         )
 
 

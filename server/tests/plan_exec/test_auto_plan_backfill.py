@@ -70,7 +70,7 @@ class TestNoteTurnToolCall(unittest.TestCase):
 
 
 class TestAutoBackfill(unittest.TestCase):
-    def test_backfills_once_with_done_steps_and_a_closer(self):
+    def test_backfills_once_with_only_done_steps(self):
         agent = _FakeAgent(["web_search", "web_fetch", "read_file"])
         _run(agent)
 
@@ -79,17 +79,18 @@ class TestAutoBackfill(unittest.TestCase):
         subtasks = created[0]["subtasks"]
         states = [s.state for s in subtasks]
         self.assertEqual(states.count("done"), 3, "each executed tool is done")
-        self.assertEqual(states[-1], "in_progress", "closer must be in progress")
+        self.assertEqual(len(states), 3, "删掉收尾步后只剩 done，无 in_progress 收尾")
         self.assertEqual(created[0]["name"], "今天有哪些热点")
 
-    def test_closer_is_in_progress_so_hints_do_not_ask_for_confirmation(self):
-        # hints 只在全是 todo 时才走 at_the_beginning*（会叫模型等用户确认）。
-        # 补建的计划必须带 in_progress，否则会反过来卡住执行。
+    def test_backfilled_plan_is_all_done_so_hints_finish_not_confirm(self):
+        # 删掉收尾步后（2026-12-15），补建的计划全是 done。
+        # hints 对全 done 走 at_the_end（叫模型 finish_plan 收尾作答），
+        # 不会走 at_the_beginning（那条只在全 todo 时触发，会叫模型等用户确认、
+        # 反而卡住执行）。所以这里不能再有 todo / in_progress 步骤。
         agent = _FakeAgent(["web_search", "web_fetch"])
         _run(agent)
-        subtasks = agent.plan_notebook.created[0]["subtasks"]
-        self.assertGreater(sum(1 for s in subtasks if s.state == "in_progress"), 0)
-        self.assertGreater(sum(1 for s in subtasks if s.state == "done"), 0)
+        states = [s.state for s in agent.plan_notebook.created[0]["subtasks"]]
+        self.assertEqual(states, ["done", "done"])
 
     def test_two_calls_is_the_threshold(self):
         one = _FakeAgent(["web_search"])
@@ -131,9 +132,7 @@ class TestAutoBackfill(unittest.TestCase):
         agent = _FakeAgent(["web_search", "execute_shell_command"])
         _run(agent)
         names = [s.name for s in agent.plan_notebook.created[0]["subtasks"]]
-        self.assertEqual(names[0], "联网检索")
-        self.assertEqual(names[1], "执行命令")
-        self.assertEqual(names[-1], "汇总结果并回答")
+        self.assertEqual(names, ["联网检索", "执行命令"])
 
 
 class TestAgainstRealPlanNotebook(unittest.TestCase):
@@ -154,9 +153,9 @@ class TestAgainstRealPlanNotebook(unittest.TestCase):
         _run(agent)
         self.assertIsNotNone(nb.current_plan, "补建必须落到真实 notebook")
         names = [s.name for s in nb.current_plan.subtasks]
-        self.assertEqual(names[-1], "汇总结果并回答")
+        self.assertEqual(len(names), 2, "删掉收尾步后只剩干过的活")
         self.assertEqual(
-            [s.state for s in nb.current_plan.subtasks][-1], "in_progress",
+            [s.state for s in nb.current_plan.subtasks], ["done", "done"],
         )
 
     def test_real_notebook_with_a_plan_is_not_touched(self):
@@ -205,7 +204,7 @@ def test_backfill_uses_llm_step_names_when_compose_succeeds(monkeypatch):
     names = [st.name for st in agent.plan_notebook.created[0]["subtasks"]]
     assert names[0] == "查询天气信息", f"第一步应是 LLM 生成名，实际 {names[0]}"
     assert names[1] == "读取文件内容", f"第二步应是 LLM 生成名，实际 {names[1]}"
-    assert names[-1] == "汇总结果并回答"
+    assert len(names) == 2, "删掉收尾步后只剩 LLM 步骤"
     outcomes = [st.expected_outcome for st in agent.plan_notebook.created[0]["subtasks"]]
     assert outcomes[0] == "得到天气数据"
     assert outcomes[1] == "得到文件文本"
@@ -226,9 +225,9 @@ def test_backfill_falls_back_to_template_when_compose_fails(monkeypatch):
     asyncio.run(CoApisAgent._maybe_backfill_plan(agent))
 
     names = [st.name for st in agent.plan_notebook.created[0]["subtasks"]]
-    # 保底路径：tool_action_cn 映射 + 收尾
+    # 保底路径（2026-12-15 删收尾后）：tool_action_cn 映射，无收尾步
     assert "检索记忆" in names[0] or "memory_search" in names[0]
-    assert names[-1] == "汇总结果并回答"
+    assert len(names) == 2, "只剩保底步骤，无收尾"
     # 保底路径（2026-12-10）：expected_outcome 挂用户问题短语，不再是通用废话
     outcomes = [st.expected_outcome for st in agent.plan_notebook.created[0]["subtasks"]]
     assert outcomes[0] == "为「今天有哪些热点」拿到第1步的结果"
@@ -249,8 +248,7 @@ def test_backfill_falls_back_when_compose_returns_empty(monkeypatch):
     asyncio.run(CoApisAgent._maybe_backfill_plan(agent))
 
     names = [st.name for st in agent.plan_notebook.created[0]["subtasks"]]
-    assert names[-1] == "汇总结果并回答"
-    assert len(names) == 3  # 2 done + 1 收尾
+    assert len(names) == 2  # 2 done，无收尾（2026-12-15 删掉收尾步）
 
 def test_backfill_unmapped_tool_does_not_leak_english_name(monkeypatch):
     """保底路径（2026-12-10）：未映射工具不得把英文工具名端给用户。"""
