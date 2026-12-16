@@ -2732,7 +2732,8 @@
     "completed": "Готово",
     "stepProgress": "{{done}}/{{total}} шагов",
     "collapseAria": "Свернуть план",
-    "expandAria": "Развернуть план"
+    "expandAria": "Развернуть план",
+    "sessionEnded": "Сеанс завершён"
   },
   "sceneHealth": {
     "title": "Готовность сцен",

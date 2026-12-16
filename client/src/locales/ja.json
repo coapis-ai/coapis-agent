@@ -2717,7 +2717,8 @@
     "completed": "完了",
     "stepProgress": "{{done}}/{{total}} ステップ",
     "collapseAria": "計画を折りたたむ",
-    "expandAria": "計画を展開"
+    "expandAria": "計画を展開",
+    "sessionEnded": "セッション終了"
   },
   "sceneHealth": {
     "title": "シーンの健全性",

@@ -72,7 +72,8 @@ describe("聊天执行区文案语气锁（亲切版）", () => {
     expect(zh.planBoard.notStarted).toBe("未开始");
     expect(zh.planBoard.inProgress).toBe("进行中");
     expect(zh.planBoard.completed).toBe("完成");
-    // 进度条的词表就这 9 个：三态 + 标题 + 计数 + 目标/结果 + 收起/展开
+    // 进度条的词表就这 8 个：三态 + 会话已结束 + 标题 + 计数 + 收起/展开
+    // 2026-12-16：sessionEnded 为计划卡片线新增终态词，补进钉板；ja/ru 翻译同批补上
     // 多余的占位词（未命名计划/等你确认/结果还没记/停在半路/已取消）已下线
     expect(Object.keys(zh.planBoard).sort()).toEqual(
       [
@@ -81,6 +82,7 @@ describe("聊天执行区文案语气锁（亲切版）", () => {
         "expandAria",
         "inProgress",
         "notStarted",
+        "sessionEnded",
         "stepProgress",
         "title",
       ].sort(),
