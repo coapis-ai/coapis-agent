@@ -29,7 +29,10 @@ export const DEFAULT_CHAT_DISPLAY_CONFIG: ChatDisplayConfig = {
   autoScroll: true,
   fontSize: 'normal',
   codeTheme: 'dark',
-  hideThinking: false,
+  // 2026-12-15 拍板：思考过程默认折叠。此前前端默认 false（展开），与后端
+  // ChatDisplayConfig.hideThinking=True 不一致，新用户/空 localStorage 一进来
+  // 就是满屏思考过程。改成 true 与后端对齐；用户显式改过的偏好仍被尊重。
+  hideThinking: true,
 };
 
 const STORAGE_KEY = 'coapis_chat_display_config';

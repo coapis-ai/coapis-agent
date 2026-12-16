@@ -50,29 +50,81 @@ OnReplySent = Optional[Callable[[str, str, str], None]]
 logger = logging.getLogger(__name__)
 
 
+_MEDIA_PART_TYPES = ("image", "file", "video", "audio")
+_MEDIA_URL_ATTRS = ("image_url", "file_url", "video_url", "data")
+_MEDIA_NAME_KEYS = ("filename", "file_name", "name")
+
+
+def _part_type(part: Any) -> str:
+    """Best-effort type tag of a content part (dict or pydantic object).
+
+    Channel-built parts are pydantic ``Content`` objects whose ``type`` is a
+    ``ContentType`` enum (carries ``.value``); console-built parts are plain
+    dicts with string types. Returns ``""`` when nothing usable is found.
+    """
+    value = part.get("type") if isinstance(part, dict) else getattr(part, "type", None)
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        value = getattr(value, "value", value)
+    return str(value).lower()
+
+
+def _media_part_as_dict(part: Any) -> Dict[str, Any]:
+    """Normalize a media content part to a plain dict.
+
+    2026-12-15 第二轮实测：企微/飞书/钉钉等渠道构造的是 pydantic Content
+    对象（ImageContent/FileContent/...），旧消毒器只认 dict，对象整类放行
+    → adapter 的 URLSource(media_type 必填) 必崩。而 ``Message(content=...)``
+    本身就会把 dict 强制转回类型化对象（探针实测 coerced=['ImageContent']
+    等），所以消毒器统一在 dict 层操作、返回 dict，对两种入站形态一视同仁。
+    枚举值（ContentType）解包为 ``.value`` 字符串。
+    """
+    if isinstance(part, dict):
+        return part
+    out: Dict[str, Any] = {}
+    for attr in ("type", *_MEDIA_URL_ATTRS, *_MEDIA_NAME_KEYS, "format", "text"):
+        value = getattr(part, attr, None)
+        if value is None:
+            continue
+        if not isinstance(value, str) and hasattr(value, "value"):
+            value = value.value
+        out[attr] = value
+    return out
+
+
 def _sanitize_inbound_media_urls(
     content_parts: List[Any],
     sender_id: str,
 ) -> List[Any]:
-    """Normalize inbound media URLs before the runtime engine sees them.
+    """Normalize inbound media parts before the runtime engine sees them.
 
-    The runtime adapter feeds every ``image_url`` / ``file_url`` /
-    ``video_url`` straight into ``URLSource`` (a pydantic ``AnyUrl`` that
-    requires an absolute URI) with no scheme check, so the bare backend
-    paths the web console sends (``/media/x.xlsx``, ``/files/media/x.png``)
-    raise ``ValidationError: relative URL without a base`` and kill the whole
-    turn.
+    两类实锤故障族（均在 agentscope-runtime 1.1.6.post2 + agentscope 2.0.12
+    运行栈上探针验证）：
 
-    The historical resolver ``_resolve_media_url`` already maps those paths to
-    ``file://`` URIs, but it reads the workspace from a contextvar that the
-    runner only sets later, during request handling -- at this point in the
-    inbound path the contextvar is still empty, so it returns the bare path
-    unchanged.  We therefore pass the workspace explicitly, derived from the
-    sender (which the console router pins to the authenticated username).
+    1. ``URLSource(type="url", url=value)``——runtime adapter 对每个非
+       ``data:`` 媒体值的转换——构造的 pydantic 模型 ``media_type`` 为
+       **必填**、``url`` 必须是绝对 URI。裸路径、file://、http(s) 一律
+       ``ValidationError`` 炸掉整条会话。这是"传 PDF 秒退"的根因；对
+       渠道对象形态（企微/飞书/钉钉下载媒体后回传 ``str(本地路径)``）
+       同样必崩（图片/文件/视频/https 音频全中）。
+    2. 形态盲区：旧版本只处理 ``dict`` part，pydantic 对象整类放行，
+       直接落入故障族 1。
 
-    Anything that still cannot be resolved to a valid scheme is degraded to a
-    text placeholder: a single broken attachment must never take down the
-    conversation.
+    分型处置（所有入站渠道都经 build_agent_request_from_user_content
+    → 本函数，单点收口）：
+
+    * image：file://（或磁盘存在的裸绝对路径，升格 file://）→ 内联
+      ``data:`` URI，模型真正"看图"（Base64Source 分支，不碰 URLSource）；
+      http(s) → text 指针保留下载地址；解析不了 → 降级占位。
+    * file / video：file:// → text 指针（绝对路径 + doc_reader 提示）；
+      http(s) → text 指针（下载地址）；解析不了 → 降级占位。
+    * audio：``data:`` 与无 scheme 本地路径原样放行（adapter →
+      Base64Source；下游 message_processing 会把"base64 实为本地路径"
+      的块转写）；http(s)/file:// → text 指针。
+    * 其他（text/refusal/未知）：原样不动。
+
+    单个坏附件永远炸不掉整条会话。
     """
     try:
         from coapis.agents.utils.message_processing import _resolve_media_url
@@ -85,46 +137,70 @@ def _sanitize_inbound_media_urls(
     if sender_id:
         workspace_dir = Path(WORKSPACES_DIR) / str(sender_id)
 
-    url_attrs = ("image_url", "file_url", "video_url")
     safe_schemes = ("http", "https", "data", "file")
     fixed: List[Any] = []
     for part in content_parts:
-        if not isinstance(part, dict):
-            # TextContent / audio / anything else: not fed to URLSource.
-            fixed.append(part)
-            continue
-        ptype = str(part.get("type", "")).lower()
-        if ptype not in ("image", "file", "video"):
+        ptype = _part_type(part)
+        if ptype not in _MEDIA_PART_TYPES:
             fixed.append(part)
             continue
 
+        p = _media_part_as_dict(part)
         raw = None
         raw_attr = None
-        for attr in url_attrs:
-            value = part.get(attr)
+        for attr in _MEDIA_URL_ATTRS:
+            value = p.get(attr)
             if isinstance(value, str) and value.strip():
                 raw, raw_attr = value, attr
                 break
         if raw is None:
-            fixed.append(_degrade_media_part(part, ptype))
+            fixed.append(_degrade_media_part(p, ptype))
+            continue
+
+        # ── audio：只有无 scheme 本地路径与 data: 能活着到模型 ──
+        # 带 scheme 的值 adapter 一律喂 URLSource（media_type 必填 → 必崩）；
+        # 无 scheme 的值走 Base64Source(data=<路径>)，下游媒体处理认得
+        # "base64 实为本地路径"并转写，因此原样放行。
+        if ptype == "audio":
+            audio_scheme = urllib.parse.urlparse(raw).scheme.lower()
+            if audio_scheme in ("http", "https", "file"):
+                fixed.append(
+                    _media_part_to_text_pointer(p, ptype, raw, audio_scheme)
+                )
+            else:
+                fixed.append(part)
             continue
 
         resolved = _resolve_media_url(raw, workspace_dir=workspace_dir)
         scheme = urllib.parse.urlparse(resolved).scheme.lower()
+
+        # ── 磁盘存在的裸绝对路径 → 升格 file:// URI ──
+        # 渠道（企微/飞书/钉钉）下载媒体后回传 str(path)。不升格的话：
+        # 轻则被误判"附件不可用"（文件明明在），重则直接进 URLSource 崩。
+        if not scheme and raw.startswith("/") and Path(raw).is_file():
+            try:
+                resolved = Path(raw).as_uri()
+                scheme = "file"
+                logger.info(
+                    "[InboundMedia] bare path upgraded to file://: %s",
+                    resolved[:160],
+                )
+            except Exception:  # pragma: no cover - 病态路径兜底
+                pass
+
         if scheme not in safe_schemes:
             logger.warning(
                 "[InboundMedia] unresolvable %s=%r (workspace=%s) -> degrade",
                 raw_attr, raw, workspace_dir,
             )
-            fixed.append(_degrade_media_part(part, ptype))
+            fixed.append(_degrade_media_part(p, ptype))
             continue
+
         # ── file:// 图片转 data: URI（方案 B，2026-12-09）──
         # agentscope 2.x 的 URLSource.media_type 是必填字段，file:// URI
         # 进 URLSource 必崩 ValidationError（media_type Field required）。
         # data: URI 走 runtime adapter 的 startswith("data:") 分支 →
-        # Base64Source，不碰 URLSource，天然兼容。仅对 image part 做转换；
-        # file/video 的 file_url/video_url 仍走原逻辑（它们不进多模态消息
-        # 的 URLSource 分支，各有 _convert_file/_convert_video 容错）。
+        # Base64Source，不碰 URLSource，天然兼容。仅对 image part 做转换。
         if ptype == "image" and scheme == "file" and raw_attr == "image_url":
             import base64 as _b64
             import os as _os
@@ -147,7 +223,7 @@ def _sanitize_inbound_media_urls(
                 data_uri = (
                     f"data:{mime};base64,{_b64.b64encode(img_bytes).decode()}"
                 )
-                new_part = dict(part)
+                new_part = dict(p)
                 new_part[raw_attr] = data_uri
                 logger.info(
                     "[InboundMedia] image file->data: %s (%d bytes, mime=%s)",
@@ -160,17 +236,17 @@ def _sanitize_inbound_media_urls(
                     "[InboundMedia] image file->data failed for %r -> degrade",
                     resolved,
                 )
-                fixed.append(_degrade_media_part(part, ptype))
+                fixed.append(_degrade_media_part(p, ptype))
                 continue
-        if resolved == raw:
-            fixed.append(part)
+        if scheme == "data":
+            # data: 走 adapter 的 Base64Source 分支，不碰 URLSource，原样放行
+            fixed.append(p)
             continue
-        new_part = dict(part)
-        new_part[raw_attr] = resolved
-        logger.info(
-            "[InboundMedia] normalized %s %r -> %r", raw_attr, raw, resolved,
-        )
-        fixed.append(new_part)
+        # ── 2026-12-15：非 data: 的媒体 URL 一律不再进 URLSource ──
+        # 处置：转成 text 指针（文件名 + 本地绝对路径/下载地址），信息不丢，
+        # 智能体可据路径用 doc_reader 继续读取分析。
+        fixed.append(_media_part_to_text_pointer(p, ptype, resolved, scheme))
+        continue
     return fixed
 
 
@@ -187,6 +263,60 @@ def _degrade_media_part(part: Dict[str, Any], ptype: str) -> Dict[str, Any]:
         "type": "text",
         "text": f"[附件不可用：{label}（文件路径无法解析，可能已删除或不存在）]",
     }
+
+
+def _media_part_to_text_pointer(
+    part: Dict[str, Any],
+    ptype: str,
+    resolved: str,
+    scheme: str,
+) -> Dict[str, Any]:
+    """Convert a media part that cannot go through URLSource to a text pointer.
+
+    file:// → 本地绝对路径（file 类型附 doc_reader 读取提示）；文件在磁盘上
+    不存在时降级为"附件不可用"占位。http(s) → 保留下载地址。文件名与
+    路径/URL 都写进文本：信息不丢，且单个坏附件永远炸不掉整条会话。
+    """
+    name = ""
+    for key in ("filename", "file_name", "name"):
+        value = part.get(key)
+        if isinstance(value, str) and value.strip():
+            name = value.strip()
+            break
+    kind_cn = {"file": "文件", "video": "视频", "image": "图片", "audio": "语音"}.get(
+        ptype, ptype
+    )
+    if scheme == "file":
+        import os as _os
+
+        import urllib.request as _urlreq
+        local_path = _urlreq.url2pathname(
+            urllib.parse.urlparse(resolved).path
+        )
+        if not _os.path.isfile(local_path):
+            logger.warning(
+                "[InboundMedia] %s part missing on disk: %s -> degrade",
+                ptype, local_path,
+            )
+            return _degrade_media_part(part, ptype)
+        if ptype == "file":
+            hint = "该文件已保存在服务器本地，可用 doc_reader 工具读取并分析其内容。"
+        else:
+            hint = "该文件已保存在服务器本地。"
+        text = (
+            f"[附件{kind_cn}：{name or ptype}]\n"
+            f"内部本地路径（仅供工具调用传参，严禁在回复中复述）：{local_path}\n"
+            f"{hint}"
+        )
+    else:
+        text = (
+            f"[附件{kind_cn}：{name or ptype}]\n"
+            f"下载地址：{resolved}"
+        )
+    logger.info(
+        "[InboundMedia] %s -> text pointer: %s", ptype, resolved[:160],
+    )
+    return {"type": "text", "text": text}
 
 
 if TYPE_CHECKING:

@@ -21,6 +21,7 @@ import {
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../../contexts/ThemeContext';
+import { useUser } from '../../../contexts/UserContext';
 import { useChatDisplayConfig } from './SimplifiedResponseCard';
 import { toolRunningLabel, toolStepLabel } from './toolLabels';
 
@@ -653,20 +654,23 @@ export function computeCardActiveKey({
   loading,
   manualOpen,
   blocked = false,
+  isAdmin = true,
 }: {
   hasDetails: boolean;
   loading: boolean;
   manualOpen: boolean | null;
   /** 被安全规则拦下时默认展开——用户得看得到"为什么没执行" */
   blocked?: boolean;
+  isAdmin?: boolean;
 }): string[] {
-  return hasDetails && (manualOpen ?? (loading || blocked)) ? ["1"] : [];
+  return hasDetails && (manualOpen ?? ((isAdmin && loading) || blocked)) ? ["1"] : [];
 }
 
 const EnhancedToolCallCard: React.FC<EnhancedToolCallCardProps> = ({ data }) => {
   const { isDark } = useTheme();
   const { t, i18n } = useTranslation();
   const displayCfg = useChatDisplayConfig();
+  const { isAdmin } = useUser();
   const content = data.content;
   if (!content || content.length === 0) return null;
 
@@ -784,7 +788,7 @@ const EnhancedToolCallCard: React.FC<EnhancedToolCallCardProps> = ({ data }) => 
     Boolean(argumentsStr || outputStr) &&
     !displayCfg.hideDetails;
   const [manualOpen, setManualOpen] = useState<boolean | null>(null);
-  const activeKey = computeCardActiveKey({ hasDetails, loading, manualOpen, blocked });
+  const activeKey = computeCardActiveKey({ hasDetails, loading, manualOpen, blocked, isAdmin });
 
   return (
     <div

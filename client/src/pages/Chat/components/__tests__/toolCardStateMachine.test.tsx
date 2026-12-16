@@ -2,6 +2,8 @@
  * B0 契约锁 · 工具卡片状态机
  * ---------------------------------------------------------------------------
  * 钉住小蜜蜂 2026-11-12 的拍板：**卡片默认收起，只有运行中临时展开，完成即收起；
+ * 2026-12-15 修订（角色分级）：「运行中临时展开」收紧为管理员专属；普通用户
+ * 摘要优先、手动点开仍可看原文（computeCardActiveKey 增加 isAdmin）。
  * 用户手动开合之后，机器不再抢状态。**
  *
  * 为什么锁这条：这条规则此前只靠肉眼验收，同一个组件先后出现过「默认全展开」
@@ -15,7 +17,7 @@
  *  - 组件渲染：证明组件确实走这条尺子，而不是在组件里又写了一份等价表达式。
  */
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import EnhancedToolCallCard, {
   computeCardActiveKey,
 } from "../EnhancedToolCallCard";
@@ -29,6 +31,17 @@ import {
   DEFAULT_CHAT_DISPLAY_CONFIG,
   type ChatDisplayConfig,
 } from "../../types";
+
+const { mockUserState } = vi.hoisted(() => ({ mockUserState: { isAdmin: true } }));
+
+vi.mock("../../../../contexts/UserContext", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("../../../../contexts/UserContext")>();
+  return { ...orig, useUser: () => mockUserState };
+});
+
+beforeEach(() => {
+  mockUserState.isAdmin = true;
+});
 
 const OUTPUT_MARK = "OUTPUT-PAYLOAD-SHALL-STAY-COLLAPSED";
 
@@ -210,6 +223,47 @@ describe("EnhancedToolCallCard —— 状态机落到渲染", () => {
 // ---------------------------------------------------------------------------
 // 工具名中文动词映射
 // ---------------------------------------------------------------------------
+
+describe("computeCardActiveKey —— 角色分级（2026-12-15 拍板）", () => {
+  it("管理员运行中 → 照旧自动展开（2026-11-12 尺子对 admin 不变）", () => {
+    expect(
+      computeCardActiveKey({ hasDetails: true, loading: true, manualOpen: null, isAdmin: true }),
+    ).toEqual(["1"]);
+  });
+
+  it("普通用户运行中 → 收起：摘要优先，不自动摊开原始参数与输出", () => {
+    expect(
+      computeCardActiveKey({ hasDetails: true, loading: true, manualOpen: null, isAdmin: false }),
+    ).toEqual([]);
+  });
+
+  it("普通用户手动点开 → 仍可展开看原文（点开是用户自己的选择）", () => {
+    expect(
+      computeCardActiveKey({ hasDetails: true, loading: false, manualOpen: true, isAdmin: false }),
+    ).toEqual(["1"]);
+  });
+
+  it("被拦截 → 对所有人默认展开（用户得看得到为什么没执行）", () => {
+    expect(
+      computeCardActiveKey({ hasDetails: true, loading: false, manualOpen: null, blocked: true, isAdmin: false }),
+    ).toEqual(["1"]);
+  });
+});
+
+describe("EnhancedToolCallCard —— 普通用户摘要优先（2026-12-15）", () => {
+  it("普通用户运行中：明细不自动展开，输出不进 DOM", () => {
+    mockUserState.isAdmin = false;
+    const { container } = renderCard(toolData({ status: "in_progress" }));
+    expect(collapseState(container)).toBe("none");
+    expect(screen.queryByText(OUTPUT_MARK)).not.toBeInTheDocument();
+  });
+
+  it("管理员运行中：明细照旧自动展开（回归锁）", () => {
+    const { container } = renderCard(toolData({ status: "in_progress" }));
+    expect(collapseState(container)).toBe("open");
+    expect(screen.getByText(OUTPUT_MARK)).toBeInTheDocument();
+  });
+});
 
 describe("toolLabels —— 工具名中文动词（单一映射表）", () => {
   it("已登记的工具给出中文动词", () => {
