@@ -3777,6 +3777,55 @@ class AgentRunner(Runner):
                         agent_messages=_new_msgs,
                         plan_notebook=plan_notebook,
                     ))
+                    # 附件问答实时写台账（2026-12-15）：信号原先只在夜间 cron
+                    # 扫描会话文件时才进 memory_timelines，当天的附件分析"搜不到"
+                    # （"刚分析完的 PDF 搜不到"）。这里加实时旁路：本轮用户消息
+                    # 带附件标记就立即写一条 timeline；append 自带哈希去重，
+                    # 重复触发不重复写。失败只记日志，不影响回合收尾。
+                    if user_id and session_id:
+                        try:
+                            _q_text = query or ""
+                            _ai = _q_text.find("[附件")
+                            if _ai >= 0:
+                                _rest = _q_text[_ai + 3:]
+                                _fname = _rest.split("]", 1)[0].split("：", 1)[-1].strip()
+                                if not _fname:
+                                    _fname = _rest.split("\n", 1)[0].strip()
+                                if _fname:
+                                    _ans = "".join(
+                                        _evolution_full_response.values(),
+                                    ).strip().replace("\n", " ")
+                                    _qs = _q_text.replace("\n", " ").strip()
+                                    if len(_qs) > 120:
+                                        _qs = _qs[:120].rstrip() + "…"
+                                    if len(_ans) > 150:
+                                        _ans = _ans[:150].rstrip() + "…"
+                                    _content = f"用户询问附件《{_fname}》：{_qs}"
+                                    if _ans:
+                                        _content += f"；回答要点：{_ans}"
+                                    from ...foundation.memory_timeline import TimelineEntry
+                                    from ...foundation.repository_factory import (
+                                        RepositoryFactory,
+                                    )
+                                    RepositoryFactory.get_memory_timeline_repository().append(
+                                        TimelineEntry(
+                                            user_id=user_id,
+                                            session_id=session_id,
+                                            signal_type="goal",
+                                            content=_content[:400],
+                                            source="turn_realtime",
+                                            importance=0.8,
+                                        ),
+                                    )
+                                    logger.info(
+                                        "attachment turn signal recorded: session=%s file=%s",
+                                        session_id, _fname,
+                                    )
+                        except Exception:
+                            logger.debug(
+                                "record attachment turn signal failed (non-fatal)",
+                                exc_info=True,
+                            )
                     # 企业版扩展点：回合结束归档消息到 PG（文件为主，PG 旁路归档）。
                     # 文件写盘成功后的路径上触发；用 shield 隔离，归档慢或失败都
                     # 不影响回合收尾。社区版未装企业版时 is_enterprise_installed()

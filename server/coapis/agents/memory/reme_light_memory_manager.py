@@ -58,6 +58,20 @@ from ...config.context import (
 logger = logging.getLogger(__name__)
 
 
+def _fmt_epoch_date(ts: Any) -> str:
+    """epoch 秒 → ``MM-DD`` 日期标签；无/非法时间戳返回空串。
+
+    2026-12-15：台账检索结果带上日期，让模型（与用户）一眼看出新旧——
+    治"捞到 6 周前旧条目当成当前事实"的猜错分析对象问题。
+    """
+    if isinstance(ts, (int, float)) and ts > 0:
+        try:
+            return datetime.fromtimestamp(float(ts)).strftime("%m-%d")
+        except (OverflowError, OSError, ValueError):
+            return ""
+    return ""
+
+
 def _text_of(res: Any) -> str:
     """从 ChatResponse 取纯文本。
 
@@ -486,13 +500,15 @@ class ReMeLightMemoryManager(BaseMemoryManager):
                 content = (row.get("content") or "").strip()
                 if not content:
                     continue
-                score = cosine_similarity(qvec, feature_vector(content))
-                importance = row.get("importance")
-                if isinstance(importance, (int, float)) and importance >= 0.8:
-                    score += 0.1
+                score = self._decay_score(
+                    cosine_similarity(qvec, feature_vector(content)),
+                    row.get("created_at"),
+                    row.get("importance"),
+                )
                 if score > 0.05:
                     label = row.get("signal_type") or "signal"
-                    hits.append((score, f"[台账-{label}] {content}"))
+                    date = _fmt_epoch_date(row.get("created_at"))
+                    hits.append((score, f"[台账-{label} {date}] {content}"))
         except Exception as e:
             logger.warning("Ledger timeline track failed: %s", e)
 
@@ -505,11 +521,14 @@ class ReMeLightMemoryManager(BaseMemoryManager):
             )
             for entry in entries:
                 text = f"{entry.title}: {entry.content}"
-                score = cosine_similarity(qvec, feature_vector(text))
-                if isinstance(entry.importance, (int, float)) and entry.importance >= 0.8:
-                    score += 0.1
+                score = self._decay_score(
+                    cosine_similarity(qvec, feature_vector(text)),
+                    getattr(entry, "created_at", None),
+                    getattr(entry, "importance", None),
+                )
                 if score > 0.05:
-                    hits.append((score, f"[记忆条目] {text}"))
+                    date = _fmt_epoch_date(getattr(entry, "created_at", None))
+                    hits.append((score, f"[记忆条目 {date}] {text}"))
         except Exception as e:
             logger.warning("Ledger memory track failed: %s", e)
 
@@ -524,6 +543,34 @@ class ReMeLightMemoryManager(BaseMemoryManager):
                 snippet = snippet[:160].rstrip() + "…"
             lines.append(f"- {snippet}")
         return "\n".join(lines)
+
+    @staticmethod
+    def _decay_score(base: float, created_at, importance) -> float:
+        """相关度 × 新鲜度衰减（D1：180 天半衰期），importance 只做微加分。
+
+        2026-12-15 修复（治"台账捞旧噪致猜错分析对象"）：原先纯相关度 +
+        0.05 低阈值，6 周前的旧决策能压过刚写入的新条目，且输出不带日期、
+        模型无从判断新旧。现在分数乘指数衰减（半衰期取 ``recall.half_life_days``，
+        与经验池同源），并把日期写进标签；无时间戳的存量按中性 0.5 衰减，
+        与 D4"存量不回填"口径一致。
+        """
+        import math
+        import time
+
+        try:
+            from ...evolution.recall import half_life_days
+
+            hl = half_life_days()
+        except Exception:  # pragma: no cover - 模块缺失时退默认
+            hl = 180.0
+        freshness = 0.5
+        if isinstance(created_at, (int, float)) and created_at > 0:
+            age_days = max(0.0, (time.time() - float(created_at)) / 86400.0)
+            freshness = math.pow(0.5, age_days / hl)
+        score = base * freshness
+        if isinstance(importance, (int, float)) and importance >= 0.8:
+            score += 0.1 * freshness
+        return score
 
     @staticmethod
     def _append_supplement(base: ToolResponse, supplemental: str) -> ToolResponse:

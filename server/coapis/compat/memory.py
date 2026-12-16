@@ -170,9 +170,19 @@ class _InMemoryMemoryCompat:
 
     # ── 序列化（v1 落盘格式契约，改动即数据事故）────────────────────
     def state_dict(self) -> dict:
+        # 2026-12-15（P2-1 循环守卫提示不入库）：HINT 标记的消息是临时系统提示
+        # （循环守卫提示、计划 hint 等），设计上用完即由 delete_by_mark(HINT) 清掉。
+        # 正常时序下不会落盘；但若回合在"已 add、未 delete"之间被打断（中断/异常/
+        # 提前保存），state_dict 会把它们序列化进会话文件，下次加载就污染历史。
+        # 这里在序列化口直接过滤 HINT，兜底治本。格式不变（仍是 [msg_dict, marks]
+        # 对），只是少落临时条目，不触碰 v1 落盘契约。
         return {
             "_compressed_summary": self._compressed_summary,
-            "content": [[msg_to_dict(m), list(mk)] for m, mk in self.content],
+            "content": [
+                [msg_to_dict(m), list(mk)]
+                for m, mk in self.content
+                if MemoryMark.HINT.value not in mk
+            ],
         }
 
     def load_state_dict(
