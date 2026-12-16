@@ -17,6 +17,36 @@ from ..msg import Msg
 from .v1_state_module import StateModule
 from agentscope.tool import ToolResponse
 
+#: 计划 done 证据门槛（2026-12-15 P2-2）：归一化后恰好等于这些空话词时，
+#: 判为"无证据"，拒绝把步骤标 done。只拦纯空话，不拦含真实内容的短结果
+#: （如"红色"、"5 篇"、"/apps/.../a.pdf"），避免误伤。
+#: 归一化 = 去首尾空白 + 去首尾中英文标点 + 去全部空白 + 小写。
+_GENERIC_DONE_PHRASES = frozenset({
+    "完成", "已完成", "做完了", "做好了", "搞定", "搞定了", "弄好了", "弄完",
+    "ok", "okay", "done", "finished", "complete", "completed", "yes",
+    "好", "好的", "行", "可以", "没问题", "没事了", "结束了", "完毕",
+    "任务完成", "任务已完成", "目标达成", "达成", "成功", "已成功",
+    "无", "没有", "暂无", "暂无内容", "不涉及",
+})
+
+#: 归一化时要剥掉的首尾标点（中英文）。
+_OUTCOME_PUNCT = "。．.！!？?，,、；;：:…· \t\r\n"
+
+
+def _normalize_done_outcome(outcome: Any) -> str:
+    """把 subtask_outcome 归一化成可比较的形态：去空白 + 去首尾标点 + 小写。
+
+    返回空串表示"无实质内容"（空结果）。不做语义判断——只负责把
+    "已完成。"、" 搞定 "、"DONE!" 这类收敛到可直接与
+    ``_GENERIC_DONE_PHRASES`` 比对的形态。
+    """
+    if outcome is None:
+        return ""
+    text = str(outcome)
+    # 去掉所有空白（含内部），再剥首尾标点
+    text = "".join(text.split())
+    return text.strip(_OUTCOME_PUNCT).lower()
+
 
 class DefaultPlanToHint:
     """The default function to generate the hint message based on the current
@@ -629,6 +659,40 @@ class PlanNotebook(StateModule):
                         ),
                     ],
                 )
+
+        # 2026-12-15（P2-2 计划 done 证据门槛）：finish_subtask 原先对
+        # subtask_outcome 零校验，空串或"已完成/搞定"这种纯空话也能把步骤标
+        # done，计划卡进度虚高、用户看不出哪些步骤真做了。这里只拦两类：
+        # ①空结果；②归一化后恰好等于常见空话词。含真实内容的短结果（如
+        # "红色"、"5 篇"）不拦——它们是证据，不是空话。
+        _outcome_norm = _normalize_done_outcome(subtask_outcome)
+        if not _outcome_norm:
+            return ToolResponse(
+                content=[
+                    TextBlock(
+                        type="text",
+                        text=(
+                            "Cannot finish subtask: the outcome is empty. "
+                            "Describe the concrete result (data, finding, or "
+                            "file path), not just that you did something."
+                        ),
+                    ),
+                ],
+            )
+        if _outcome_norm in _GENERIC_DONE_PHRASES:
+            return ToolResponse(
+                content=[
+                    TextBlock(
+                        type="text",
+                        text=(
+                            f"Cannot finish subtask with a generic outcome "
+                            f"'{subtask_outcome}'. State the concrete result "
+                            f"(the actual data, finding, or file path) so the "
+                            f"progress is verifiable."
+                        ),
+                    ),
+                ],
+            )
 
         # Label the subtask as done
         self.current_plan.subtasks[subtask_idx].finish(subtask_outcome)

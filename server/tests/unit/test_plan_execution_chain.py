@@ -117,7 +117,11 @@ def test_repeated_denials_open_the_circuit():
 
 
 def test_stalled_scope_vetoes_side_effects_but_allows_reads():
-    """熔断后：有副作用的动作被否决，纯读仍放行（让模型能汇报）。"""
+    """熔断后：有副作用的动作转交用户审批，纯读仍放行（让模型能汇报）。
+
+    2026-12-15 修复：原先走 auto_denied 死路（用户没机会批准），改为
+    needs_approval 走既有审批卡——用户可批准执行或拒绝/超时拦下。
+    """
     get_registry().grant(
         SESSION,
         "查热点",
@@ -130,7 +134,7 @@ def test_stalled_scope_vetoes_side_effects_but_allows_reads():
 
     veto = stub._plan_scope_veto("delete_file", {"file_path": "a.py"})
     assert veto is not None
-    assert veto.kind == "auto_denied"
+    assert veto.kind == "needs_approval"
     finding = veto.guard_result.findings[0]
     assert finding.rule_id == "PLAN_SCOPE_STALLED"
     assert "收口" in finding.description

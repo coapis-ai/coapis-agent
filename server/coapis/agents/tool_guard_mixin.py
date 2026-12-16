@@ -273,14 +273,18 @@ class ToolGuardMixin:
         )
 
     def _plan_scope_veto(self, tool_name: str, tool_input: dict) -> Any:
-        """执行域收口（stalled）时否决有副作用的动作。
+        """执行域收口（stalled）时对有副作用的动作**留审批**而非硬拦死。
 
         计划级「等你确认」门已于 2026-12 撤除（小蜜蜂拍板）：待确认作用域不再
         在这里拦停，也不享受免审批面，动作一律回到既有审批分级逐条判断——
         低风险自动执行，高风险仍由审批卡拦下。这里只保留 stalled 一种拦停：
         那时已连续被拦、执行域收口，再放行只会越滚越大，必须让人介入。
 
-        每次否决都写进治理台账并累计 strike，模型没法靠反复试错磨过去。
+        2026-12-15 修复（治"简单命令被拦还没审批"）：收口后原先走 auto_denied
+        死路——用户连点"批准"的机会都没有，只能眼看任务卡死。改为 needs_approval
+        走既有审批卡：用户可批准（执行）或拒绝/超时（拦下）。审批是阻塞等待 +
+        超时兜底，模型不会因此空转重试；用户始终握有最终决定权，这正是"让人
+        介入"的本意。每次否决仍写进治理台账并累计 strike。
         """
         session_id = str(self._request_context.get("session_id") or "")
         if not session_id:
@@ -316,10 +320,10 @@ class ToolGuardMixin:
             return None
         title = str(getattr(scope, "title", "") or "")
         plan_id = getattr(scope, "plan_id", None)
-        note = ("执行域已收口（连续被拦或计划被改名）。停下当前动作，向用户说明情况并"
-                "请求批准，不要自行反复重试。")
+        note = ("执行域已收口（连续被拦或计划被改名）。该动作超出已确认方案的范围，"
+                "已转交用户审批：请用户批准后才会执行，不要自行反复重试。")
         logger.warning(
-            "plan-scope veto: tool=%s session=%s plan=%s semantics=%s",
+            "plan-scope veto -> approval: tool=%s session=%s plan=%s semantics=%s",
             tool_name,
             session_id,
             plan_id,
@@ -336,7 +340,7 @@ class ToolGuardMixin:
             approved=False,
         )
         return _GuardAction(
-            kind="auto_denied",
+            kind="needs_approval",
             tool_name=tool_name,
             tool_input=dict(tool_input or {}),
             guard_result=ToolGuardResult(
@@ -348,14 +352,14 @@ class ToolGuardMixin:
                         rule_id="PLAN_SCOPE_STALLED",
                         category=GuardThreatCategory.RESOURCE_ABUSE,
                         severity=GuardSeverity.HIGH,
-                        title="方案执行域已收口，动作被拦下",
+                        title="方案执行域已收口，动作转交用户审批",
                         description=note,
                         tool_name=tool_name,
                         param_name="input",
                         matched_value=title[:200],
                         matched_pattern=None,
                         snippet=str(getattr(scope, "reason", "") or "")[:200],
-                        remediation="该动作需要用户批准：停下重试，把动作与原因讲清楚，由对话或工具审批卡确认",
+                        remediation="该动作超出已确认方案范围，需用户批准：把动作与原因讲清楚，由用户在审批卡上确认",
                         guardian="plan_scope",
                     ),
                 ],
@@ -1181,6 +1185,7 @@ class ToolGuardMixin:
                 f"---\n"
                 f"**⛔ 此工具已被安全规则拦截。你必须立即停止当前任务，"
                 f"不要尝试使用其他工具或方法来绕过。"
+                f"此操作没有任何绕过路径：重试、修改参数或改用其他工具都只会被安全规则再次拦截。"
                 f"请告知用户该操作已被拦截，并等待用户下一步指示。**"
             )
         else:
@@ -1194,6 +1199,7 @@ class ToolGuardMixin:
                 f"---\n"
                 f"⛔ 此工具已被安全规则拦截。你必须立即停止当前任务，"
                 f"不要尝试使用其他工具或方法来绕过。"
+                f"此操作没有任何绕过路径：重试、修改参数或改用其他工具都只会被安全规则再次拦截。"
                 f"请告知用户该操作已被拦截，并等待用户下一步指示。"
             )
 

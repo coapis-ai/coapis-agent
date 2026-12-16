@@ -179,8 +179,13 @@ def test_reads_and_writes_pass_the_gate_under_executing_scope():
     ) is None
 
 
-def test_stalled_scope_still_vetoes():
-    """执行域收口（stalled）仍必须硬拦——这是撤门之后仅存的一道拦停。"""
+def test_stalled_scope_routes_to_approval_not_dead_end():
+    """执行域收口（stalled）转交用户审批——2026-12-15 修复。
+
+    原先走 auto_denied 死路，用户连"批准"的机会都没有，只能眼看任务卡死
+    （"简单命令被拦还没审批"）。改为 needs_approval 走既有审批卡：用户可
+    批准（执行）或拒绝/超时（拦下），始终握有最终决定权。
+    """
     stub = _Stub(SESSION)
     get_registry().grant(
         SESSION,
@@ -192,7 +197,7 @@ def test_stalled_scope_still_vetoes():
         "write_file",
         {"file_path": "notes/a.txt", "content": "x"},
     )
-    assert action is not None and action.kind == "auto_denied"
+    assert action is not None and action.kind == "needs_approval"
     finding = action.guard_result.findings[0]
     assert finding.rule_id == "PLAN_SCOPE_STALLED"
     assert finding.guardian == "plan_scope"
