@@ -470,6 +470,33 @@ if V2:
     # 原生 Msg 的块尺子（compat 子类管不到的那一半）
     # ------------------------------------------------------------------
 
+    # 尺子原始方法快照（卸载时恢复用；B5b W1.2）
+    _native_block_ruler_originals: dict = {}
+
+    def uninstall_native_block_ruler() -> None:
+        """卸载原生 Msg 块尺子，恢复 agentscope 原生方法（B5b W1.2）.
+
+        尺子把 tool_call.input 归一成 dict，而原生 Agent._execute_tool_call 调
+        _json_loads_with_repair(tool_call.input) 要 JSON 字符串——dict 会抛
+        AttributeError: 'dict' object has no attribute 'strip'，工具执行被打断
+        （W1.2 探针实证）。故原生 2.x 内核（B5b CoApisAgentNative）必须在尺子
+        失效下运行；v1 内核依赖尺子，两者运行时互斥，由 loader（W1.8）按所选
+        内核装/卸。幂等，可重复调用。
+        """
+        if _BaseMsg is None:
+            return
+        if not getattr(_BaseMsg, "_coapis_block_ruler", False):
+            return
+        originals = _native_block_ruler_originals
+        if originals:
+            _BaseMsg.__setattr__ = originals["__setattr__"]
+            _BaseMsg.get_content_blocks = originals["get_content_blocks"]
+            _BaseMsg.has_content_blocks = originals["has_content_blocks"]
+            _BaseMsg.get_text_content = originals["get_text_content"]
+            if originals.get("_find_block") is not None:
+                _BaseMsg._find_block = originals["_find_block"]
+        _BaseMsg._coapis_block_ruler = False
+
     def _install_native_block_ruler() -> None:
         """让**原生** 2.x ``Msg`` 也按内部 v1 尺子读写块。
 
@@ -487,6 +514,13 @@ if V2:
             return
 
         _original_setattr = _BaseMsg.__setattr__
+        _native_block_ruler_originals.update({
+            "__setattr__": _BaseMsg.__setattr__,
+            "get_content_blocks": _BaseMsg.get_content_blocks,
+            "has_content_blocks": _BaseMsg.has_content_blocks,
+            "get_text_content": _BaseMsg.get_text_content,
+            "_find_block": getattr(_BaseMsg, "_find_block", None),
+        })
 
         def _norm_item(item: Any) -> Any:
             if isinstance(item, str):  # content 允许纯文本片段
