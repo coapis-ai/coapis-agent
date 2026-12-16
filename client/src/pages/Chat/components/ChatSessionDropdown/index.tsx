@@ -121,7 +121,7 @@ const SessionLine = React.memo(function SessionLine({
   const expanded = showCaret && data.expandedId === backendId;
 
   return (
-    <div className={styles.lineWrap}>
+    <div className={styles.lineWrap} data-backend-id={backendId ?? undefined}>
       <ChatSessionItem
         sessionId={session.id!}
         name={session.name || "New Chat"}
@@ -544,6 +544,63 @@ const ChatSessionDropdown: React.FC<ChatSessionDropdownProps> = (props) => {
       if (added) setTotal((t) => t + 1);
     });
   }, [props.variant, setSessions]);
+  /**
+   * v30（2026-12-16）：保证当前会话那一行出现在左栏 —— 分页补位。
+   *
+   * B5 分页首屏只拉 PAGE_SIZE 条；进入/刷新一个不在首屏的旧会话时，左栏没有
+   * 那一行 → 当前高亮会话根本看不见。v25 的补位只在"列表变更事件"触发且跳过
+   * 首屏，覆盖不到刷新/URL 直接进入。这里做一次性补位：首屏加载完后，若当前
+   * 会话不在已加载列表里，用 getSessionList() 全量取回补上那一行（sortedSessions
+   * 会按时间重排）。只在"不在列表"时触发，正常情况不会去拉全量。
+   */
+  const ensuredBidRef = useRef<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (props.variant !== "sidebar") return;
+    const bid = props.currentBackendId;
+    if (!bid || listLoading) return;
+    if (ensuredBidRef.current === bid) return;
+    if (localSessionsRef.current.some((r) => getBackendId(r) === bid)) {
+      ensuredBidRef.current = bid;
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const full = (await sessionApi.getSessionList()) as unknown as
+          ExtendedChatSession[];
+        if (cancelled) return;
+        const target = full.find((x) => getBackendId(x) === bid);
+        if (!target) return;
+        ensuredBidRef.current = bid;
+        setLocalSessions((prev) =>
+          prev.some((r) => getBackendId(r) === bid) ? prev : [...prev, target],
+        );
+      } catch {
+        /* 补位失败不阻塞主列表，用户仍可用搜索框找到会话 */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [props.variant, props.currentBackendId, listLoading, setLocalSessions]);
+
+  /**
+   * v30：切到某会话后自动把左栏滚到那一行（block:nearest 最小滚动，且每个会话
+   * 只滚一次，不干扰用户手动滚动）。依赖 SessionLine 行上新加的 data-backend-id。
+   */
+  const lastScrollBidRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (props.variant !== "sidebar") return;
+    const bid = props.currentBackendId;
+    if (!bid || bid === lastScrollBidRef.current) return;
+    const el = listRef.current?.querySelector(`[data-backend-id="${bid}"]`);
+    if (el) {
+      el.scrollIntoView({ block: "nearest" });
+      lastScrollBidRef.current = bid;
+    }
+  }, [props.currentBackendId, localSessions, props.variant]);
+
 
   /** 拉一页会话。append=false 首屏/刷新（整表替换）；true 触底追加。 */
   const loadSessions = useCallback(
@@ -907,7 +964,7 @@ const ChatSessionDropdown: React.FC<ChatSessionDropdownProps> = (props) => {
             {isSidebar ? (
               /* 左栏形态：普通滚动列表。当前会话要在自己节点下方内嵌资源
                  面板（变高行），虚拟化定高列表做不到，所以这里不虚拟化。 */
-              <div className={styles.list} onScroll={handleListScroll}>
+              <div className={styles.list} onScroll={handleListScroll} ref={listRef}>
                 {sortedSessions.map((session) => (
                   <SessionLine
                     key={session.id}

@@ -558,6 +558,12 @@ async def _build_chat_entries(
     """
     cm = await _get_chat_manager(request, agent_id=agent_id)
     chats = await cm.list_chats(channel=channel)
+    # 心跳隔离会话（session_id="heartbeat:<agent>:<ts>"）是系统内部运行产物，
+    # 不是用户对话——在 openability 逐条 stat 之前就过滤掉，列表既干净、探测也省。
+    chats = [
+        c for c in chats
+        if not str(getattr(c, "session_id", "") or "").startswith("heartbeat:")
+    ]
 
     # Get generating chat IDs from stream tracking
     generating_chat_ids = set()
