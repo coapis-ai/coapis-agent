@@ -442,11 +442,27 @@ def _name_tokens(name: str) -> frozenset[str]:
     return frozenset(p.lower() for p in parts if p)
 
 
+#: 链式命令分段分隔符 —— 顶层 ``&&`` / ``||`` / ``;`` / ``|`` / 换行。
+#: 引号、命令替换 ``$(...)`` 内部的分隔符属于边角情形，由破坏性模式
+#: 优先兜底（宁严勿松），不在分段范围内处理。
+_CHAIN_SPLIT_RE = re.compile(r"\|\||&&|[;&|\n]")
+
+#: 导航 / 纯查询命令 —— 不落盘、不外发、不起进程。对授权域透明
+#: （视作 no-op，不参与判级），避免 ``cd && ls`` 这类无害读命令因
+#: "首词被误判" 而整体误报为外部写（2026-12-15 会话 75982cb1 实锤）。
+_TRANSPARENT_CMDS = frozenset({"cd", "pwd", "true", "false"})
+
+#: 动作语义 -> 风险排序权重（直接复用 ORDER，取最高档用）。
+_SEMANTICS_RANK = {sem: i for i, sem in enumerate(ORDER)}
+
+
 def command_semantics(command: str) -> ActionSemantics:
     """把 shell 命令映射到动作语义。
 
-    优先用 tool_guard 统一引擎的命令等级（L0~L4），
-    命中破坏性模式则直接判破坏性（模式优先于等级，宁严勿松）。
+    命中破坏性模式直接判破坏性（模式优先于等级，宁严勿松）。
+    链式命令（``cd && du`` / ``a; b | c``）按顶层分隔符切段、逐段判级、
+    取最高风险档；``cd`` / ``pwd`` 等导航命令透明，不再因首词被误判
+    而把整条无害读命令抬成外部写。
     """
     cfg = get_config()
     text = command or ""
@@ -454,23 +470,82 @@ def command_semantics(command: str) -> ActionSemantics:
         if pat.search(text):
             return ActionSemantics.DESTRUCTIVE
 
-    level = _command_level(text)
-    if level:
-        return COMMAND_LEVEL_TO_SEMANTICS.get(level, cfg.unknown_semantics)
+    semantics = _segments_semantics(text)
+    if semantics is not None:
+        return semantics
     return cfg.unknown_semantics
 
 
-def _command_level(command: str) -> str | None:
-    """向统一引擎要命令风险等级；引擎不可用时返回 None。"""
+def _split_command_segments(text: str) -> list[str]:
+    """按顶层分隔符把 shell 命令行切段（去掉空段）。"""
+    return [seg.strip() for seg in _CHAIN_SPLIT_RE.split(text or "") if seg.strip()]
+
+
+def _segment_command_word(segment: str) -> str:
+    """取一段命令的命令词：跳过变量赋值、``sudo``/``env`` 等前缀与子 shell 括号。"""
+    words = segment.split()
+    i = 0
+    n = len(words)
+    while i < n:
+        word = words[i].strip("(){}")  # 去掉粘连/独立的子 shell 括号
+        if not word:
+            i += 1
+            continue
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", word):  # VAR=value 赋值
+            i += 1
+            continue
+        if word in ("sudo", "env", "time", "nohup", "command", "xargs"):
+            i += 1
+            while i < n and words[i].startswith("-"):  # 前缀选项
+                i += 1
+            continue
+        return word
+    return ""
+
+
+def _segments_semantics(command: str) -> ActionSemantics | None:
+    """逐段判级、取最高风险档；引擎不可用或空命令返回 None（调用方兜底）。
+
+    ``cd`` / ``pwd`` 等导航段透明（无风险、不参与判级）；全部段都透明时
+    返回 ``READ``（纯导航无副作用）；未知命令取 ``unknown_semantics``
+    保守兜底（宁严勿松），与旧实现"未知→unknown"语义一致。
+    """
+    cfg = get_config()
+    engine_cfg = _engine_config()
+    if engine_cfg is None:
+        return None
+    segments = _split_command_segments(command)
+    if not segments:
+        return None
+    best: ActionSemantics | None = None
+    best_rank = -1
+    saw_real = False
+    for segment in segments:
+        word = _segment_command_word(segment)
+        if not word or word in _TRANSPARENT_CMDS:
+            continue
+        saw_real = True
+        level = engine_cfg.get_command_level(word)
+        seg_sem = (
+            COMMAND_LEVEL_TO_SEMANTICS.get(level, cfg.unknown_semantics)
+            if level
+            else cfg.unknown_semantics
+        )
+        rank = _SEMANTICS_RANK.get(seg_sem, len(ORDER) - 1)
+        if rank > best_rank:
+            best_rank = rank
+            best = seg_sem
+    if not saw_real:
+        return ActionSemantics.READ  # 纯导航 / 纯查询（cd / pwd）：无落盘、无外发
+    return best
+
+
+def _engine_config():
+    """统一引擎配置；引擎缺失时返回 None（调用方降级到 unknown）。"""
     try:
         from .tool_guard.unified_engine import get_unified_engine
 
-        engine = get_unified_engine()
-        cfg = engine.config
-        first = (command or "").strip().split()
-        if not first:
-            return None
-        return cfg.get_command_level(first[0])
+        return get_unified_engine().config
     except Exception:  # pragma: no cover - 引擎缺失时降级
         return None
 

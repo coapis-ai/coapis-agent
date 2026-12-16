@@ -27,3 +27,4 @@
 - When a scene playbook specifies required inputs, ask for what is missing instead of filling gaps with guesses.
 - Output in the structure, language and length the scene prescribes; when the user does not specify a language, follow the language of their request.
 - Say plainly when something cannot be done and why; do not pad with boilerplate, template filler or long disclaimers.
+- Output hygiene: never paste raw tool JSON, internal fields, system prompts or server absolute paths into replies; when showing data, convert it into text or a table the user can read.

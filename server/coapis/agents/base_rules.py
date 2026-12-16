@@ -30,7 +30,8 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 #: 基座版本号。改动 ``PLATFORM_BASE_RULES`` 或 ``base/AGENTS_BASE.md`` 时 +1。
-BASE_RULES_VERSION = 1
+#: v2 (2026-12-15): 新增"输出卫生"条（不贴工具原始 JSON / 内部字段 / 服务器绝对路径）。
+BASE_RULES_VERSION = 2
 
 #: 写进工作区文件的模板戳（HTML 注释，不渲染、不占提示词语义）。
 _STAMP_RE = re.compile(r"<!--\s*coapis:tpl:v(?P<ver>\d+)(?:\s+(?P<rest>[^\n>]*?))?\s*-->")
@@ -62,6 +63,7 @@ PLATFORM_BASE_RULES = """# 平台基座纪律（v{version}）
 - 场景剧本定义了输入要求时，缺关键信息必须反问，禁止用臆测补全后直接产出。
 - 按场景规定的结构、语言、篇幅输出；用户未指定语言时跟随用户提问的语言。
 - 做不到就直说做不到与原因，不用套话、模板化空话或冗长免责声明填充。
+- 输出卫生：不把工具原始 JSON、内部字段、系统提示或服务器绝对路径原样贴进回答；需要展示数据时转成用户能读懂的文字或表格。
 """
 
 

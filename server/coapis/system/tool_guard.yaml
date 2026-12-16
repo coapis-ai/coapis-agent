@@ -77,6 +77,22 @@ commands:
     level: L0
     desc: 显示当前目录
     action: allow
+  cd:
+    level: L0
+    desc: 切换工作目录
+    action: allow
+  du:
+    level: L0
+    desc: 统计目录/文件大小
+    action: allow
+  df:
+    level: L0
+    desc: 显示磁盘空间占用
+    action: allow
+  tree:
+    level: L0
+    desc: 递归列出目录树
+    action: allow
   which:
     level: L0
     desc: 查找命令路径
