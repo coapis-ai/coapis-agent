@@ -190,6 +190,12 @@ class _FakeCM:
     async def get_chat(self, chat_id):
         return self.chats.get(chat_id)
 
+    async def get_chat_id_by_session(self, session_id, channel):
+        for cid, spec in self.chats.items():
+            if getattr(spec, "session_id", None) == session_id and channel == "openapi":
+                return cid
+        return None
+
     async def create_chat(self, spec):
         self.created.append(spec)
         return spec
@@ -210,6 +216,7 @@ def fake_scene(monkeypatch):
         scenes_mod,
         "get_scene_service",
         lambda: types.SimpleNamespace(
+            get_scene=lambda sid: types.SimpleNamespace(status="active"),
             build_snapshot=lambda sid: {
                 "name": "OA",
                 "system_prompt": "sp",
@@ -238,7 +245,10 @@ def test_resolve_session_missing_scene_404(monkeypatch):
     monkeypatch.setattr(
         scenes_mod,
         "get_scene_service",
-        lambda: types.SimpleNamespace(build_snapshot=lambda sid: None),
+        lambda: types.SimpleNamespace(
+            get_scene=lambda sid: None,
+            build_snapshot=lambda sid: None,
+        ),
     )
     cm = _FakeCM()
     with pytest.raises(HTTPException) as ei:
@@ -276,7 +286,7 @@ def test_resolve_session_missing_404():
     assert ei.value.status_code == 404
 
 
-def test_resolve_session_own_ok():
+def test_resolve_session_own_ok(fake_scene):
     own = types.SimpleNamespace(id="c1", meta={"open_key_id": "k1"})
     cm = _FakeCM(chats={"c1": own})
     chat_id, _ = asyncio.run(

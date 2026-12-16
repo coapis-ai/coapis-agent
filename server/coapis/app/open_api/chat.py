@@ -143,7 +143,14 @@ def resolve_identity(
             )
             .one_or_none()
         )
-        if exists is None and user is not None:
+        if exists is not None and user is not None:
+            # 绑定悬空自愈：旧账号被删后按同名重建时，绑定行要指向新账号，
+            # 否则永远悬空、每次调用都走重建路径
+            _pk = user["id"] if isinstance(user, dict) else user.id
+            if str(exists.user_id) != str(_pk):
+                exists.user_id = str(_pk)
+                session.commit()
+        elif exists is None and user is not None:
             # get_user 返回 dict（_normalize_row），ORM 路径返回 User——两者都取 id
             user_pk = user["id"] if isinstance(user, dict) else user.id
             session.add(
@@ -241,8 +248,19 @@ async def resolve_session(
     if not user_cm:
         raise open_error(503, "server_error", "Chat manager not available")
 
+    # 场景停用闸门：/scene 会透出 disabled，但聊天/续接此前不设防
+    from ..routers.scenes import get_scene_service as _get_scene_svc
+
+    _scene_cfg = _get_scene_svc().get_scene(key.scene_id)
+    if _scene_cfg is not None and getattr(_scene_cfg, "status", "active") != "active":
+        raise open_error(403, "scene_disabled", f"Scene is disabled: {key.scene_id}")
+
     if session_id:
-        chat = await user_cm.get_chat(session_id)
+        # 续接按 session_id 查（manager.get_chat 只认 chat_id 主键，
+        # 拿 session_id 去查永远 miss → 续接必 404，2026-12-16 审查实锤）；
+        # 查不到再按 chat_id 兜底（旧契约允许直接传 chat_id，w2 测试锁过）
+        found_id = await user_cm.get_chat_id_by_session(session_id, "openapi")
+        chat = await user_cm.get_chat(found_id or session_id)
         meta = getattr(chat, "meta", None) or {} if chat is not None else {}
         if chat is None or meta.get("open_key_id") != key.id:
             # 不泄漏存在性：别人/别 key/控制台会话一律 404
@@ -550,7 +568,11 @@ def _extract_text_from_console_dict(result: Dict[str, Any]) -> str:
 
 # ── stop（W3-2：中断进行中的任务）──────────────────────────────
 class StopRequest(BaseModel):
-    """stop 请求体（chat_id/user 必须走 JSON body，query 参数会被 body 忽略）."""
+    """stop 请求体（chat_id/user 必须走 JSON body，query 参数会被 body 忽略）.
+
+    chat_id 缺省 = 停该执行者（username）名下全部活跃任务；
+    传 chat_id = 只停该会话（须属本 key，否则 404）。
+    """
 
     chat_id: str = Field(default="", description="本 key 名下的会话 id；缺省停当前活跃任务")
     user: str = Field(default="", description="终端用户标识（map_users 模式）")
@@ -580,8 +602,17 @@ async def open_stop(
     workspace = manager.get_workspace(agent_id, username=username)
     if not workspace or not workspace.task_tracker:
         return {"ok": True, "message": "No active task found"}
-    stopped = await workspace.task_tracker.request_stop(chat_id)
-    return {"ok": True, "message": "Chat stopped" if stopped else "No active task found"}
+    tracker = workspace.task_tracker
+    if chat_id:
+        stopped = await tracker.request_stop(chat_id)
+        return {"ok": True, "message": "Chat stopped" if stopped else "No active task found"}
+    # 缺省 chat_id：停该执行者全部活跃任务（旧实现把空串当 run_key 查，恒 miss）
+    active = await tracker.list_active_tasks()
+    stopped_n = 0
+    for run_key in active:
+        if await tracker.request_stop(run_key):
+            stopped_n += 1
+    return {"ok": True, "message": f"Stopped {stopped_n} active task(s)" if stopped_n else "No active task found"}
 
 
 # ── usage 端点 ──────────────────────────────────────────────────

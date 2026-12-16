@@ -35,6 +35,7 @@ from .admin_audit import router as admin_audit_router
 from .admin_templates import router as admin_templates_router
 from .admin_global_agents import router as admin_global_agents_router
 from .admin_tools import router as admin_tools_router
+from .admin_open_keys import router as admin_open_keys_router
 
 router = APIRouter()
 
@@ -42,6 +43,7 @@ router.include_router(admin_system_router)
 router.include_router(admin_users_router)
 router.include_router(admin_config_router)
 router.include_router(admin_audit_router)
+router.include_router(admin_open_keys_router)  # W3: 对外 API 密钥管理
 router.include_router(admin_templates_router)
 router.include_router(admin_global_agents_router)
 router.include_router(admin_tools_router)

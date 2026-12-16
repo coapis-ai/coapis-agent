@@ -37,9 +37,15 @@ async def open_files_upload(
     from ..services.file_service import FileServiceFactory
 
     username = _resolve_username(key, user)
-    content = await file.read()
-    if len(content) > _MAX_UPLOAD_BYTES:
-        raise open_error(400, "invalid_request", "File exceeds 64MB limit")
+    buf = bytearray()
+    while True:
+        _chunk = await file.read(1024 * 1024)
+        if not _chunk:
+            break
+        buf += _chunk
+        if len(buf) > _MAX_UPLOAD_BYTES:
+            raise open_error(400, "invalid_request", "File exceeds 64MB limit")
+    content = bytes(buf)
     filename = file.filename or "unnamed"
     service = FileServiceFactory.get_service()
     target_dir = path if path.strip("/") else "/"

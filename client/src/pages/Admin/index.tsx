@@ -4,7 +4,7 @@ import {
   UserOutlined, TrophyOutlined, ThunderboltOutlined, CloudServerOutlined,
   PlusOutlined, DeleteOutlined, EditOutlined, SearchOutlined, ReloadOutlined,
   BarChartOutlined, FileTextOutlined, SettingOutlined, CrownOutlined,
-  SafetyOutlined, StopOutlined, PlayCircleOutlined, TagOutlined,
+  SafetyOutlined, StopOutlined, PlayCircleOutlined, TagOutlined, KeyOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -12,6 +12,7 @@ import { useModuleAccess } from '@/hooks/useModuleAccess';
 import PermissionMatrix from './components/PermissionMatrix';
 import SceneManagement from './SceneManagement';
 import TagManagement from './TagManagement';
+import OpenApiKeysTab from './OpenApiKeysTab';
 import { CRUD_OPS } from './components/PermissionMatrix';
 import {
   getTokenSummary, getUsersConfig,
@@ -61,11 +62,12 @@ function AdminDashboard() {
   // 从 URL 参数读取 tab
   const pathParts = location.pathname.split('/');
   const urlTab = pathParts[2] || 'overview';
-  const [activeTab, setActiveTab] = useState(urlTab);
+  const [activeTab, setActiveTab] = useState(urlTab === 'openapi' ? 'openapi-keys' : urlTab);
 
-  // 监听 URL 变化
+  // 监听 URL 变化（/admin/openapi 归一到 openapi-keys 页签）
   useEffect(() => {
-    const newTab = pathParts[2] || 'overview';
+    const raw = pathParts[2] || 'overview';
+    const newTab = raw === 'openapi' ? 'openapi-keys' : raw;
     if (newTab !== activeTab) {
       setActiveTab(newTab);
     }
@@ -106,6 +108,11 @@ function AdminDashboard() {
       key: 'tags',
       label: <><TagOutlined /> {t('admin.tags', '标签管理')}</>,
       children: <TagManagement />,
+    },
+    {
+      key: 'openapi-keys',
+      label: <><KeyOutlined /> {t('admin.openapiKeys', 'API 密钥')}</>,
+      children: <OpenApiKeysTab />,
     },
   ];
 

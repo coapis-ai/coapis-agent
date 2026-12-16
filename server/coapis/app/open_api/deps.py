@@ -8,11 +8,13 @@ SSE + BaseHTTPMiddleware 死锁注释实据）。错误响应统一 OpenAI 风�
 
 from __future__ import annotations
 
+import ipaddress
+import re
 import time
 from collections import defaultdict, deque
 from typing import Deque, Dict
 
-from fastapi import Header, HTTPException
+from fastapi import Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -75,7 +77,64 @@ def reset_rate_limits() -> None:  # 测试用
     _rate_buckets.clear()
 
 
+def _parse_whitelist(raw: str) -> list:
+    return [p for p in re.split(r"[,\s]+", (raw or "").strip()) if p]
+
+
+def _client_ip(request: Request) -> str:
+    xff = request.headers.get("x-forwarded-for") or ""
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else ""
+
+
+def _ip_allowed(ip: str, raw: str) -> bool:
+    """IP 白名单：空=不限；支持单 IP 与 CIDR 网段；取不到 IP 时拒绝."""
+    allowed = _parse_whitelist(raw)
+    if not allowed:
+        return True
+    if not ip:
+        return False
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    for entry in allowed:
+        try:
+            if "/" in entry:
+                if addr in ipaddress.ip_network(entry, strict=False):
+                    return True
+            elif entry == ip:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def _origin_allowed(request: Request, raw: str) -> bool:
+    """Origin 白名单：空=不限；Origin 缺失时回退 Referer 的 scheme://host."""
+    allowed = _parse_whitelist(raw)
+    if not allowed:
+        return True
+    origin = (request.headers.get("origin") or "").rstrip("/")
+    if not origin:
+        ref = request.headers.get("referer") or ""
+        m = re.match(r"(https?://[^/]+)", ref)
+        origin = m.group(1).rstrip("/") if m else ""
+    if not origin:
+        return False
+    for entry in allowed:
+        entry = entry.rstrip("/")
+        if origin == entry:
+            return True
+        # 允许裸 host[:port] 写法：比 host 部分
+        if origin.split("://", 1)[-1] == entry.split("://", 1)[-1]:
+            return True
+    return False
+
+
 async def require_open_api_key(
+    request: Request,
     x_api_key: str = Header(default="", alias="X-API-Key"),
 ) -> OpenApiKey:
     """X-API-Key 验 key 依赖：无效/停用/过期一律 401 invalid_api_key."""
@@ -88,5 +147,10 @@ async def require_open_api_key(
         raise open_error(401, "invalid_api_key", "API key disabled")
     if row.expires_at is not None and row.expires_at < time.time():
         raise open_error(401, "invalid_api_key", "API key expired")
+    # 白名单闸门（列早已落库但此前无人执行，2026-12-16 审查实锤）
+    if not _ip_allowed(_client_ip(request), row.ip_whitelist):
+        raise open_error(403, "ip_not_whitelisted", "Client IP is not in the key whitelist")
+    if not _origin_allowed(request, row.origin_whitelist):
+        raise open_error(403, "origin_not_whitelisted", "Origin is not in the key whitelist")
     _keys.touch_last_used(row.id)
     return row

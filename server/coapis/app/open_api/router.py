@@ -19,19 +19,41 @@ router = APIRouter(prefix="/open/v1", tags=["open-api"])
 
 @router.get("/scene")
 async def get_scene(key: OpenApiKey = Depends(require_open_api_key)) -> dict:
-    """占位端点：验 key 通过后返回密钥绑定信息（W1 验收用；W3 补场景详情）."""
+    """密钥绑定信息 + 场景详情（W1 占位 → W3 补全）.
+
+    ``scene`` 为 null 表示场景不存在（key 绑了一个被删除的场景）；
+    场景被停用（status != active）时 ``status`` 透出 ``disabled``。
+    """
+    from ..routers.scenes import get_scene_service
+
+    scene_detail: dict | None = None
+    scene_status = "missing"
+    try:
+        config = get_scene_service().get_scene(key.scene_id)
+    except Exception:  # 场景服务不可用不拖垮密钥信息
+        config = None
+    if config is not None:
+        scene_detail = {
+            "id": config.id,
+            "name": config.name,
+            "description": config.description,
+            "skills": config.skills,
+            "status": config.status,
+        }
+        scene_status = config.status if config.status == "active" else "disabled"
     return {
         "key_id": key.id,
         "key_name": key.name,
         "scene_id": key.scene_id,
         "owner_user": key.owner_user,
         "map_users": key.map_users,
-        "status": "placeholder",
+        "status": scene_status,
+        "scene": scene_detail,
     }
 
 
-# W2：聊天核心 / 文件 / 用量
-from .chat import open_chat_completions, open_usage  # noqa: E402
+# W2：聊天核心 / 文件 / 用量 / stop（W3）
+from .chat import open_chat_completions, open_stop, open_usage  # noqa: E402
 from .files_api import open_files_list, open_files_upload  # noqa: E402
 
 router.add_api_route(
@@ -40,6 +62,7 @@ router.add_api_route(
     methods=["POST"],
     name="open_chat_completions",
 )
+router.add_api_route("/chat/stop", open_stop, methods=["POST"], name="open_stop")
 router.add_api_route("/usage", open_usage, methods=["GET"], name="open_usage")
 router.add_api_route(
     "/files", open_files_upload, methods=["POST"], name="open_files_upload"

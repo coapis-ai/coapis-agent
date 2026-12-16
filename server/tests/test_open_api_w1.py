@@ -27,6 +27,8 @@ class _FakeKey:
         self.map_users = map_users
         self.enabled = enabled
         self.expires_at = expires_at
+        self.ip_whitelist = ""
+        self.origin_whitelist = ""
 
 
 @pytest.fixture()
