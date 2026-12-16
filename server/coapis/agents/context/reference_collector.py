@@ -44,7 +44,9 @@ from typing import Any, Optional
 logger = logging.getLogger(__name__)
 
 #: 一轮回答最多透出多少条资源（前端资源条上限 200，台账侧留余量）。
-MAX_TURN_RESOURCES = 20
+# v29 · P1-2：20 → 50（重工具轮次实测超 20 条被静默丢弃；台账查询另有
+# 60 上限，50 仍在其下）。超限截断现在会打 warning 日志，不再无声。
+MAX_TURN_RESOURCES = 50
 
 #: 单个工具调用最多贡献多少条资源（glob 一次列 50 个文件不该刷屏）。
 MAX_PER_CALL = 8
@@ -164,6 +166,8 @@ class TurnResources:
     turn_id: str = ""
     items: list[dict] = field(default_factory=list)
     seen: set[str] = field(default_factory=set)
+    #: v29 · P1-2：截断只报一次（超限丢条目必须留日志痕迹，不再无声）。
+    truncated_logged: bool = False
     #: 搜索/输出里出现过的链接候选，等正文闸门裁决（见 finalize_web_references）
     pending_web: list[dict] = field(default_factory=list)
     # v26 补丁 · 扫描类文件候选池。
@@ -179,6 +183,18 @@ class TurnResources:
         if key in self.seen:
             return False
         if len(self.items) >= MAX_TURN_RESOURCES:
+            # v29 · P1-2：静默截断是「资源条悄悄缺条目」的直接来源，
+            # 超限丢弃必须留一条 warning（每轮只报一次，不刷屏）。
+            if not self.truncated_logged:
+                self.truncated_logged = True
+                logger.warning(
+                    "turn resources cap reached (%d, chat=%s turn=%s): "
+                    "dropping %r",
+                    MAX_TURN_RESOURCES,
+                    self.chat_id[:8],
+                    self.turn_id[:8],
+                    item.get("ref") or item.get("path"),
+                )
             return False
         self.seen.add(key)
         self.items.append(item)
@@ -915,3 +931,55 @@ def _ledger_register(
             )
     except Exception as exc:  # pragma: no cover - defensive
         logger.debug("ledger register skipped: %s", exc)
+
+
+def stamp_selected_files(
+    chat_id: str,
+    username: str,
+    turn_id: str,
+    entries: list,
+) -> int:
+    """v29 · P1-1：把本轮用户附带的文件按轮号盖进资源台账。
+
+    上传入账钩子（routers/files.py 的 record_file_event）发生在**轮次开始
+    之前**，拿不到轮号 → 台账里这些行的 ``turn_id`` 恒为空，被按轮筛选的
+    「本轮资源」排除（实测 dev：127 条 chat 引用 40 条无轮号，用户上传的
+    验收笔记/验收图全部缺席本轮面板）。runner 的 file_refs 循环是
+    chat_id、轮号、真实文件路径三者齐备的唯一位点，盖轮号的钩子挂那里。
+
+    ``entries`` 为 ``[(展示名, 绝对路径), ...]``。绝对路径经采集器同一把
+    尺子（``_normalize_file_path``）解析成工作区相对路径——不存在、区外、
+    系统路径一律跳过，绝不抛错；返回成功盖印的条数。
+    """
+    if not chat_id or not username or not entries:
+        return 0
+    workspace = _workspace_root(username)
+    stamped = 0
+    for _name, _abs in entries:
+        try:
+            rel = _normalize_file_path(str(_abs), workspace)
+            if not rel:
+                continue
+            _ledger_register(
+                {
+                    "kind": "file",
+                    "ref": rel,
+                    "title": str(_name or "").strip() or None,
+                    "role": "reference",
+                    "source": "upload",
+                },
+                chat_id=chat_id,
+                username=username,
+                turn_id=turn_id,
+            )
+            stamped += 1
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.debug("selected-files stamp skipped: %s", exc)
+    if stamped:
+        logger.info(
+            "selected-files stamped: %d item(s) turn_id=%s chat=%s",
+            stamped,
+            str(turn_id or "")[:8],
+            str(chat_id)[:8],
+        )
+    return stamped

@@ -119,3 +119,46 @@ def test_backfill_task_swallows_scan_error(monkeypatch):
     asyncio.run(asyncio.wait_for(
         R._session_backfill_resources_task("chat-9", "u9"), timeout=5,
     ))
+
+
+# ── v29 · P0：采集器条目词汇归一（ref → path）────────────────────────
+
+
+def test_collector_item_to_row_maps_ref_to_path():
+    """采集器的 ref 是相对路径；缺 path 时归一出 path（前端按 path 取链）。"""
+    out = R._collector_item_to_row(
+        {"kind": "file", "ref": "files/a.pdf", "source": "doc_reader", "role": "reference"}
+    )
+    assert out["path"] == "files/a.pdf"
+    assert out["ref"] == "files/a.pdf"  # 原字段保留不删
+    assert out["source"] == "doc_reader"
+
+
+def test_collector_item_to_row_is_noop_when_path_exists():
+    row = {"kind": "file", "path": "files/a.pdf", "ref": "other/x"}
+    assert R._collector_item_to_row(row) == {"kind": "file", "path": "files/a.pdf", "ref": "other/x"}
+
+
+def test_collector_item_to_row_tolerates_garbage():
+    assert R._collector_item_to_row(None) is None
+    assert R._collector_item_to_row("x") == "x"
+    assert R._collector_item_to_row({"kind": "file"}) == {"kind": "file"}
+    assert R._collector_item_to_row({"kind": "file", "ref": "  "}) == {"kind": "file", "ref": "  "}
+
+
+def test_finalize_normalizes_collector_refs(stub):
+    """ref-only 采集条目合流后带 path；与台账同文件行归一到一条（不再双显）。"""
+    stub["ledger"] = [{"kind": "file", "path": "files/a.pdf", "role": "reference"}]
+    stub["collector"] = [{"kind": "file", "ref": "files/a.pdf", "source": "doc_reader"}]
+    out = R._finalize_turn_resources("chat-1", "alice")
+    assert len(out) == 1
+    assert out[0]["path"] == "files/a.pdf"
+
+
+def test_finalize_ref_only_item_gets_path(stub):
+    """台账没有的 ref-only 条目也要带 path 出门（否则前端拿工具名当路径）。"""
+    stub["ledger"] = []
+    stub["collector"] = [{"kind": "file", "ref": "files/b.md", "role": "producer"}]
+    out = R._finalize_turn_resources("chat-1", "alice")
+    assert len(out) == 1
+    assert out[0]["path"] == "files/b.md"

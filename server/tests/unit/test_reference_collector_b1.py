@@ -7,7 +7,8 @@
    web_search 的 JSON 结果 → 网页条目（带标题）。
 2. **作用域**：只登记落在**当前用户工作区**且**真实存在**的文件；``/tmp``
    与跨用户路径、模型幻觉出来的路径一律不进清单（预览端点 B0 也拒绝它们）。
-3. **去重与上限**：同一轮里同一资源只出现一次；单调用 ≤8 条、整轮 ≤20 条。
+3. **去重与上限**：同一轮里同一资源只出现一次；单调用 ≤MAX_PER_CALL 条、
+   整轮 ≤MAX_TURN_RESOURCES 条（v29：20 → 50，超限截断打 warning）。
 4. **台账联动**：登记后按 chat_id 能查回清单，且 ``role`` 取的是**本会话**
    的引用角色（同一文件在 A 会话是产出、在 B 会话只是引用）。
 """
@@ -288,7 +289,8 @@ def test_per_call_cap(env):
 def test_turn_cap(env):
     ws, ledger = env
     rc.begin_turn(chat_id="chat-1", username="alice")
-    for i in range(40):
+    # v29：上限 20 → 50，循环数跟着常量走，别再硬编码 40。
+    for i in range(rc.MAX_TURN_RESOURCES + 5):
         (ws / "alice" / "files" / f"t{i}.md").write_text("x", encoding="utf-8")
         rc.collect_from_tool_call(
             _tool("write_file", file_path=str(ws / "alice" / "files" / f"t{i}.md")),
@@ -296,6 +298,23 @@ def test_turn_cap(env):
         )
     turn = rc.get_turn_resources()
     assert len(turn.items) == rc.MAX_TURN_RESOURCES
+
+
+def test_turn_cap_truncation_is_logged(env, caplog):
+    """v29 · P1-2：超限丢弃必须留 warning（每轮只报一次），不再无声。"""
+    import logging
+
+    ws, ledger = env
+    rc.begin_turn(chat_id="chat-1", username="alice")
+    with caplog.at_level(logging.WARNING, logger="coapis.agents.context.reference_collector"):
+        for i in range(rc.MAX_TURN_RESOURCES + 5):
+            (ws / "alice" / "files" / f"t{i}.md").write_text("x", encoding="utf-8")
+            rc.collect_from_tool_call(
+                _tool("write_file", file_path=str(ws / "alice" / "files" / f"t{i}.md")),
+                _text("ok"),
+            )
+    warns = [r for r in caplog.records if "cap reached" in r.getMessage()]
+    assert len(warns) == 1, "截断日志每轮只报一次，不许刷屏"
 
 
 def test_take_turn_resources_snapshot(env):
@@ -354,3 +373,58 @@ def test_chat_role_is_per_chat(env):
     assert ledger.list_resources_for_chat(
         owner_scope="user", owner_id="alice", chat_id="chat-C"
     ) == []
+
+
+# ── v29 · P1-1：本轮附带文件盖轮号进台账（stamp_selected_files）────────
+
+
+def test_stamp_selected_files_attaches_turn_id(env):
+    """用户上传的文件解析成功后盖轮号——按轮能查回，别的轮查不到。"""
+    ws, ledger = env
+    (ws / "alice" / "files" / "plan.md").write_text("x", encoding="utf-8")
+    n = rc.stamp_selected_files(
+        "chat-1", "alice", "turn-1", [("plan.md", str(ws / "alice" / "files" / "plan.md"))]
+    )
+    assert n == 1
+    rows = ledger.list_resources_for_chat(
+        owner_scope="user", owner_id="alice", chat_id="chat-1", turn_id="turn-1"
+    )
+    assert [r["path"] for r in rows] == ["files/plan.md"]
+    assert rows[0]["role"] == "reference"
+    # 别的轮号查不到（轮号真的写进去了，不是空串混过去的）
+    assert ledger.list_resources_for_chat(
+        owner_scope="user", owner_id="alice", chat_id="chat-1", turn_id="turn-2"
+    ) == []
+
+
+def test_stamp_selected_files_skips_bad_paths(env):
+    """不存在 / 区外 / 空输入一律跳过，绝不抛错（资源条是增强项）。"""
+    ws, ledger = env
+    outside = ws.parent / "outside.md"
+    outside.write_text("x", encoding="utf-8")
+    n = rc.stamp_selected_files(
+        "chat-1",
+        "alice",
+        "turn-1",
+        [
+            ("missing.md", str(ws / "alice" / "files" / "missing.md")),
+            ("outside.md", str(outside)),
+            ("", ""),
+        ],
+    )
+    assert n == 0
+    assert rc.stamp_selected_files("chat-1", "alice", "turn-1", []) == 0
+    assert rc.stamp_selected_files("", "alice", "turn-1", [("a", "b")]) == 0
+
+
+def test_stamp_selected_files_is_idempotent(env):
+    """同一轮重复盖（同会话重试/重发）不产生双行。"""
+    ws, ledger = env
+    (ws / "alice" / "files" / "plan.md").write_text("x", encoding="utf-8")
+    args = ("chat-1", "alice", "turn-1", [("plan.md", str(ws / "alice" / "files" / "plan.md"))])
+    rc.stamp_selected_files(*args)
+    rc.stamp_selected_files(*args)
+    rows = ledger.list_resources_for_chat(
+        owner_scope="user", owner_id="alice", chat_id="chat-1", turn_id="turn-1"
+    )
+    assert len(rows) == 1

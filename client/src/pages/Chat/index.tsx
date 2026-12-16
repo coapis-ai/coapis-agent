@@ -2146,6 +2146,8 @@ export default function ChatPage() {
     path?: string;
     url?: string;
     source?: string;
+    /** v29 · P0：存量持久化条目（{ref, source=工具名}）的 ref 是相对路径。 */
+    ref?: string;
     type?: string;
     kind?: string;
     name?: string;
@@ -2161,7 +2163,10 @@ export default function ChatPage() {
       for (const r of raw) {
         // 两套字段词汇都要吃：实时 completed 事件用 {url|source, type, name}，
         // 台账/持久化用 {path, kind, title}。只认前者会让回放通道的资源整块丢掉。
-        const path = String(r.path || r.url || r.source || "");
+        // v29 · P0 兜底：存量持久化条目（{ref, source=工具名}）不读 ref
+        // 就会把路径落到工具名 "doc_reader" → 预览/下载坏链。后端合流出口
+        // 已做词汇归一（新数据带 path），这里兜的是**已落库的旧条目**。
+        const path = String(r.path || r.url || r.ref || r.source || "");
         if (!path) continue;
         const key = ledgerKey(path);
         if (seen.has(key)) continue;
@@ -2233,6 +2238,13 @@ export default function ChatPage() {
             items={roundItems(
               data?.resources ?? data?.metadata?.metadata?.resources,
               data?.id,
+            )}
+            // B1 接线补全：流式被取消/异常收口时后端已写
+            // metadata.interrupted=True（_annotate_turn_resources 与取消收口
+            // 两条路都覆盖），但本调用点此前没传 → 中断轮次的资源条不显示
+            // 「已中断」chip（组件层契约测试早已覆盖，缺的一直是接线层）。
+            interrupted={Boolean(
+              data?.interrupted ?? data?.metadata?.metadata?.interrupted,
             )}
             onPreview={(target) => openPreview(target)}
             onShowAll={() => setResourcesOpen((v) => !v)}

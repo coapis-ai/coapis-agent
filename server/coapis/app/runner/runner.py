@@ -282,6 +282,28 @@ def _turn_resources_from_ledger(chat_id: str, username: str) -> list:
 # ------------------------------------------------------------------
 # Evolution Engine Helpers (used in query_handler)
 # ------------------------------------------------------------------
+def _collector_item_to_row(item: Any) -> dict:
+    """v29 · P0 词汇归一：采集器条目 → 台账/前端同口径的行。
+
+    采集器吐的 ``ref`` 是工作区相对路径（``files/x.pdf``），但前端
+    ``roundItems`` 按 ``path || url || source`` 取路径——缺 ``path`` 就落到
+    ``source``（工具名 ``doc_reader``）→ 预览/下载坏链；去重尺子
+    ``_resource_match_key`` 也只认 ``path/url`` → 同一文件双显（实测
+    11:25 会话「文件采购需求.pdf」同文件两条）。合流出口统一归一成
+    ``path``，一处修、前后端同时受益。原 ``ref`` 字段保留不删。
+    """
+    if not isinstance(item, dict):
+        return item
+    if str(item.get("path") or "").strip():
+        return item
+    ref = str(item.get("ref") or "").strip()
+    if not ref:
+        return item
+    row = dict(item)
+    row["path"] = ref
+    return row
+
+
 def _finalize_turn_resources(
     chat_id: str,
     username: str,
@@ -306,7 +328,9 @@ def _finalize_turn_resources(
     """
     owner = (chat_owner_id or "").strip() or (username or "").strip()
     ledger_items = _turn_resources_from_ledger(chat_id, owner) if owner else []
-    collector_items = _take_turn_resources()
+    # v29 · P0：词汇归一（ref→path）先行——不归一则采集器条目去重键恒空
+    # （双显），且前端把缺 path 的行解析成工具名（坏链）。
+    collector_items = [_collector_item_to_row(x) for x in _take_turn_resources()]
     if not collector_items:
         return ledger_items
     if not ledger_items:
@@ -3103,19 +3127,48 @@ class AgentRunner(Runner):
                     files_root = Path(self.workspace_dir or WORKING_DIR) / "files"
                     _ref_desc: list[str] = []
                     _lost_names: list[str] = []
+                    # v29 · P1-1：本轮解析成功的 (展示名, 绝对路径)，
+                    # 循环后按轮号盖进资源台账（见下方 stamp 块）。
+                    _stamp_entries: list = []
                     for _f in file_refs:
                         _name = str(_f.get("name") or "unknown")
                         _raw = str(_f.get("path") or "").strip("/")
                         _abs = files_root / _raw if _raw else None
                         if _abs is not None and _abs.is_file():
                             _ref_desc.append(f"{_name} (绝对路径: {_abs})")
+                            _stamp_entries.append((_name, str(_abs)))
                             continue
                         _found = _lookup_uploaded_file(_name)
                         if _found:
                             _ref_desc.append(f"{_name} (绝对路径: {_found})")
+                            _stamp_entries.append((_name, str(_found)))
                         else:
                             _ref_desc.append(f"{_name} (未找到文件: {_raw})")
                             _lost_names.append(_name)
+                    # v29 · P1-1：本轮附带文件盖轮号进台账。上传钩子
+                    # （routers/files.py）在轮次开始之前触发，永远拿不到轮号
+                    # （实测 dev 127 条 chat 引用 40 条 turn_id 为空），
+                    # 「本轮资源」从此看不见用户上传的文件。本循环是
+                    # chat_id、轮号、真实路径三者齐备的唯一位点。
+                    # 资源条是增强项：任何异常静默跳过，绝不阻断本轮回复
+                    # （决策模型依赖铁律同款保底）。
+                    if _stamp_entries:
+                        try:
+                            from ...agents.context.reference_collector import (
+                                stamp_selected_files,
+                            )
+
+                            _scid, _suname = _resolve_turn_identity(request)
+                            stamp_selected_files(
+                                str(_scid or ""),
+                                str(_suname or ""),
+                                _current_turn_id(str(_scid or "")),
+                                _stamp_entries,
+                            )
+                        except Exception:  # noqa: BLE001
+                            logger.debug(
+                                "selected-files stamp skipped", exc_info=True
+                            )
                     file_list = ", ".join(_ref_desc)
                     _lost_hint = ""
                     if _lost_names:
