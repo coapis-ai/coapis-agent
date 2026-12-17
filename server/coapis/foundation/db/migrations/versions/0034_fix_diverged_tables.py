@@ -159,7 +159,7 @@ def upgrade() -> None:
                     "WHERE external_system IS NOT NULL "
                     "AND external_user_id IS NOT NULL "
                     "GROUP BY external_system, external_user_id "
-                    "HAVING COUNT(*) > 1)"
+                    "HAVING COUNT(*) > 1) AS dup_pairs"
                 )
             ).scalar()
             if dup:
