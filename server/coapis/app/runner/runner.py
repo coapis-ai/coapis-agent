@@ -32,7 +32,8 @@ from coapis.compat import Msg, TextBlock
 from coapis.compat import is_msg
 from coapis.compat.runtime_blocks import to_runtime_blocks
 from agentscope_runtime.engine.runner import Runner
-from agentscope_runtime.engine.schemas.agent_schemas import AgentRequest
+from agentscope_runtime.engine.schemas.agent_schemas import AgentRequest, Message
+from coapis.app.runner.reasoning_guard import ReasoningCompletionGuard
 from coapis.compat.runtime_exceptions import (
     AgentException,
     AppBaseException,
@@ -65,6 +66,24 @@ if TYPE_CHECKING:
     from ...agents.context import BaseContextManager
 
 logger = logging.getLogger(__name__)
+
+
+def _reasoning_completed_event(msg_id: str) -> Message:
+    """构造一条只翻状态、不带 content 的 reasoning completed 事件。
+
+    供 ``ReasoningCompletionGuard`` 的悬空收尾使用（见 reasoning_guard 模块
+    注释）。前端 ``Builder.handleMessage`` 在 ``data.content`` 为空时会回填
+    已累积的 ``existingContent``（Object.assign 后保留旧 content），因此无需
+    重发文本，思考内容不会丢。
+    """
+    m = Message(
+        id=msg_id,
+        object="message",
+        type="reasoning",
+        role="assistant",
+    )
+    m.completed()
+    return m
 
 # ── background compaction bookkeeping (拍板 D) ─────────────────────────────
 # Compaction runs after the reply is delivered, on the agent instance of the
@@ -1566,7 +1585,12 @@ class AgentRunner(Runner):
         # 本轮开关载体：query_handler 拿到引用材料后就地置位自述剔除
         _kb_turn = _begin_kb_turn()
         _kb_leak_seen = False
+        _reasoning_guard = ReasoningCompletionGuard()
         async for event in super().stream_query(request, **kwargs):
+            # reasoning 收尾守卫：给库适配器漏发 completed 的悬空 reasoning
+            # 补收尾事件（见 reasoning_guard 模块注释），否则思考卡永不折叠。
+            for _rc_id in _reasoning_guard.feed(event):
+                yield _reasoning_completed_event(_rc_id)
             if not _kb_leak_seen and _kb_turn.get("self_talk"):
                 # 本轮注入了知识库材料：从第一个数据块起就过滤，不必
                 # 等模型先把提示词复述出来才反应
@@ -1619,6 +1643,10 @@ class AgentRunner(Runner):
                     except Exception:
                         pass
             yield event
+
+        # 流结束兜底：把仍悬空的 reasoning 收尾（S4：last 从没置 True）
+        for _rc_id in _reasoning_guard.flush():
+            yield _reasoning_completed_event(_rc_id)
 
         # 流式过滤器收尾：吐出缓冲区里最后一行（无换行结尾的残留）
         try:
