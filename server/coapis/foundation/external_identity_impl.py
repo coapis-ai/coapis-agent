@@ -121,6 +121,23 @@ def _orm_mapping(row: Any) -> Dict[str, Any]:
     return {c.name: getattr(row, c.name) for c in row.__table__.columns}
 
 
+def _binding_to_dict(row: Any) -> Dict[str, Any]:
+    """Public dict for one ``ExternalBinding`` ORM row (chat.py contract).
+
+    Keys align with ``load_bindings`` output — consumers only read
+    ``user_id``/``provider``/``external_id``/``external_name``.
+    """
+    d = _orm_mapping(row)
+    return {
+        "user_id": d.get("user_id"),
+        "provider": d.get("external_system"),
+        "external_id": d.get("external_user_id"),
+        "external_name": d.get("display_name"),
+        "email": d.get("email"),
+        "created_at": _sys_text(d.get("created_at")),
+    }
+
+
 class SqlaExternalIdentityStore:
     """SQLAlchemy-backed external identity store (community edition).
 
@@ -362,6 +379,118 @@ class SqlaExternalIdentityStore:
                 session.add(ExternalBinding(**row))
             session.commit()
         logger.info("external_bindings saved: %d rows", len(clean))
+
+    # ------------------------------------------------------------------
+    # Single-binding lookup & incremental upsert (Open-API mode-B contract)
+    #
+    # Signatures mirror the enterprise store (``identity_repository.py``
+    # ``get_binding``/``bind_user``, both ``async def``) so ``open_api/chat.py``
+    # can ``await`` either implementation unchanged. The community bodies are
+    # synchronous ORM calls behind an async signature — same dialect-neutral
+    # discipline as the methods above (select-then-update-or-insert, no
+    # dialect-specific SQL).
+    # ------------------------------------------------------------------
+
+    async def get_binding(
+        self, provider_id: str, external_id: str
+    ) -> Optional[Dict[str, Any]]:
+        """One binding by (external_system, external_user_id), or None.
+
+        Multiple rows (pre-0034 diverged DBs have no UNIQUE constraint) →
+        first row wins; never raises on duplicates (unlike
+        ``scalar_one_or_none``), keeping the Open-API path 500-free.
+        """
+        if not provider_id or not external_id:
+            return None
+        with get_session() as session:
+            row = session.execute(
+                select(ExternalBinding).where(
+                    ExternalBinding.external_system == provider_id,
+                    ExternalBinding.external_user_id == external_id,
+                )
+            ).scalars().first()
+        if row is None:
+            return None
+        return _binding_to_dict(row)
+
+    async def bind_user(
+        self,
+        provider_id: str,
+        external_id: str,
+        user_id: str,
+        external_name: Optional[str] = None,
+        source: str = "manual",
+    ) -> Dict[str, Any]:
+        """Incremental binding upsert — never touches other providers' rows.
+
+        ``user_id`` is stored verbatim: the community contract is *username*
+        (what ``open_api/chat.py`` passes), the enterprise contract is its
+        own caller-provided identifier. Unlike the enterprise store this
+        implementation does not verify the user exists — callers provision
+        first; protocol consumers only read ``user_id`` back.
+
+        Concurrent inserts racing on the UNIQUE constraint roll back and
+        fall through to an update (last-write-wins is safe for the openapi
+        provider: the same external id maps to the same username).
+        """
+        if not (provider_id and external_id and user_id):
+            raise ValueError("provider_id/external_id/user_id are required")
+        now = time.strftime("%Y-%m-%dT%H:%M:%S")
+        with get_session() as session:
+            row = session.execute(
+                select(ExternalBinding).where(
+                    ExternalBinding.external_system == provider_id,
+                    ExternalBinding.external_user_id == external_id,
+                )
+            ).scalars().first()
+            if row is not None:
+                row.user_id = user_id
+                if external_name:
+                    row.display_name = external_name
+                session.commit()
+                return _binding_to_dict(row)
+            extra: Dict[str, Any] = {}
+            if source:
+                extra["source"] = source
+            try:
+                session.add(
+                    ExternalBinding(
+                        user_id=user_id,
+                        external_system=provider_id,
+                        external_user_id=external_id,
+                        display_name=external_name or "",
+                        email="",
+                        created_at=now,
+                        external_access_token="",
+                        external_refresh_token="",
+                        token_expires_at="",
+                        token_updated_at="",
+                        extra_data=_sys_dumps(extra, "object"),
+                    )
+                )
+                session.commit()
+            except Exception:
+                session.rollback()
+                row = session.execute(
+                    select(ExternalBinding).where(
+                        ExternalBinding.external_system == provider_id,
+                        ExternalBinding.external_user_id == external_id,
+                    )
+                ).scalars().first()
+                if row is None:
+                    raise
+                row.user_id = user_id
+                if external_name:
+                    row.display_name = external_name
+                session.commit()
+                return _binding_to_dict(row)
+            row = session.execute(
+                select(ExternalBinding).where(
+                    ExternalBinding.external_system == provider_id,
+                    ExternalBinding.external_user_id == external_id,
+                )
+            ).scalars().first()
+            return _binding_to_dict(row)
 
     # ------------------------------------------------------------------
     # Lifecycle

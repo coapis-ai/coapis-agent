@@ -82,10 +82,11 @@ def _sanitize_ext_user(ext: str) -> str:
     return _USERNAME_SAFE.sub("_", ext).strip("_")[:48] or "user"
 
 
-def resolve_identity(
+async def resolve_identity(
     key: OpenApiKey, user_field: str
 ) -> Tuple[str, Dict[str, Any]]:
-    """返回 (username, user_info)。模式 B 走绑定表；异常一律 4xx/5xx 显式。"""
+    """返回 (username, user_info)。模式 B 走外部身份存储协议（有 store
+    时）；异常一律 4xx/5xx 显式。"""
     ext = (user_field or "").strip()
     if not key.map_users:
         if ext:
@@ -110,6 +111,68 @@ def resolve_identity(
         raise open_error(
             400, "invalid_request", "map_users API key requires the 'user' field"
         )
+    store = _get_ext_store()
+    if store is not None:
+        return await _resolve_via_store(store, ext)
+    return await _resolve_via_orm(ext)
+
+
+def _get_ext_store():
+    """已注入/已注册的外部身份存储，未初始化返回 None。
+
+    与 ``external_identity._get_ext_store`` 同口径：任何异常都不允许
+    拖垮身份解析——工厂未初始化时回退直查 ORM 路径。
+    """
+    try:
+        from ...foundation.repository_factory import RepositoryFactory
+
+        if RepositoryFactory.is_initialized():
+            return RepositoryFactory.get_external_identity_store()
+    except Exception:
+        return None
+    return None
+
+
+async def _resolve_via_store(store: Any, ext: str) -> Tuple[str, Dict[str, Any]]:
+    """模式 B：经存储协议解析（企业注入 store 或社区 Sqla store）。
+
+    绑定行 ``user_id`` 双查兜底：存储契约（对齐企业 ``bind_user``）存
+    **username**；本模块旧直查 ORM 路径存过 **user PK**——先按用户名查，
+    miss 再按主键查。写入走 ``bind_user`` 增量 upsert（严禁 ``save_bindings``
+    全量替换——会清掉其他 provider 的行）。
+    """
+    binding = await store.get_binding(OPEN_API_PROVIDER, ext)
+    uid = str(binding.get("user_id") or "") if binding else ""
+    if uid:
+        user = _user_row(uid)  # username 语义（存储契约）
+        if user is None:
+            factory = get_session_factory()
+            with factory() as session:
+                user = session.get(User, uid)  # PK 语义（旧 ORM 路径存量行）
+        if user is not None:
+            uname = user["username"] if isinstance(user, dict) else user.username
+            return uname, {"username": uname, "role": "user"}
+        # 绑定悬空（用户被删）→ 下面重建同名账号，再由 bind_user 的
+        # update 分支把绑定指回新账号（自愈，不新增行）
+    username = f"openapi_{_sanitize_ext_user(ext)}"
+    if _user_row(username) is None and not _ensure_local_user(
+        username, f"OpenAPI {ext}"
+    ):
+        raise open_error(500, "server_error", f"Failed to provision user {username}")
+    user = _user_row(username)
+    if user is None:
+        raise open_error(500, "server_error", f"Failed to load user {username}")
+    # 先建号后 bind（企业 bind_user 对不存在的用户会 raise ValueError）；
+    # user_id 传 username（存储契约，企业行 user_id 即调用方标识，
+    # 真外键是企业的 local_user_id）。
+    await store.bind_user(
+        OPEN_API_PROVIDER, ext, username, external_name=ext, source="openapi"
+    )
+    return username, {"username": username, "role": "user"}
+
+
+async def _resolve_via_orm(ext: str) -> Tuple[str, Dict[str, Any]]:
+    """模式 B 直查 ORM 路径（无 store 接线时）。原直查逻辑原样保留。"""
     factory = get_session_factory()
     with factory() as session:
         binding = (
@@ -468,7 +531,7 @@ async def open_chat_completions(
     key: OpenApiKey = Depends(require_open_api_key),
 ):
     check_rate_limit(key)
-    username, user_info = resolve_identity(key, payload.user)
+    username, user_info = await resolve_identity(key, payload.user)
     check_monthly_quota(key, username)
 
     console_msgs = _to_console_input(payload.messages)
@@ -586,7 +649,7 @@ async def open_stop(
     """中断本 key 名下会话的进行中任务；非本 key 会话一律 404（同归属校验）."""
     chat_id = (body.chat_id if body else "") or ""
     user = (body.user if body else "") or ""
-    username, _ = resolve_identity(key, user)
+    username, _ = await resolve_identity(key, user)
     manager = request.app.state.multi_agent_manager
     if not manager:
         raise open_error(503, "server_error", "Service temporarily unavailable")
@@ -621,7 +684,7 @@ async def open_usage(
     user: str = "",
 ) -> Dict[str, Any]:
     """当月用量（模式 B 需 user 字段对应终端账号；模式 A 为属主账号）。"""
-    username, _ = resolve_identity(key, user)
+    username, _ = await resolve_identity(key, user)
     factory = get_session_factory()
     with factory() as session:
         # 同 _query_usage：只取计量列，避开 created_at ORM(REAL)↔PG(timestamptz)

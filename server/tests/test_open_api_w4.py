@@ -190,7 +190,10 @@ def _upload_request(monkeypatch):
     import coapis.app.open_api.files_api as files_mod
     import coapis.app.services.file_service as fs_mod
 
-    monkeypatch.setattr(files_mod, "_resolve_username", lambda key, user: "svc_oa")
+    async def _fake_resolve_username(key, user):
+        return "svc_oa"
+
+    monkeypatch.setattr(files_mod, "_resolve_username", _fake_resolve_username)
     monkeypatch.setattr(fs_mod, "FileServiceFactory", _FakeFactory)
     return files_mod
 
@@ -310,6 +313,6 @@ def test_dangling_binding_repaired(monkeypatch):
     seq = [None, new_user]
     monkeypatch.setattr(chat_mod, "_user_row", lambda u: seq.pop(0) if seq else None)
     monkeypatch.setattr(chat_mod, "_ensure_local_user", lambda u, dn: True)
-    username, _ = chat_mod.resolve_identity(_key(map_users=True), "cust3")
+    username, _ = asyncio.run(chat_mod.resolve_identity(_key(map_users=True), "cust3"))
     assert username == "openapi_cust3"
     assert binding.user_id == "9"

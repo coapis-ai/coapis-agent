@@ -314,7 +314,10 @@ def _mgr(cm, tracker, ws_user_map):
 
 
 def test_stop_foreign_session_404(monkeypatch):
-    monkeypatch.setattr(chat_mod, "resolve_identity", lambda k, u: ("svc_oa", {}))
+    async def _fake_resolve(k, u):
+        return "svc_oa", {}
+
+    monkeypatch.setattr(chat_mod, "resolve_identity", _fake_resolve)
     chat = types.SimpleNamespace(id="c1", meta={"open_key_id": "OTHER"})
     cm = _FakeCM({"c1": chat})
     req = _mgr(cm, _FakeTracker(), {})
@@ -324,7 +327,10 @@ def test_stop_foreign_session_404(monkeypatch):
 
 
 def test_stop_own_session_ok(monkeypatch):
-    monkeypatch.setattr(chat_mod, "resolve_identity", lambda k, u: ("svc_oa", {}))
+    async def _fake_resolve(k, u):
+        return "svc_oa", {}
+
+    monkeypatch.setattr(chat_mod, "resolve_identity", _fake_resolve)
     chat = types.SimpleNamespace(id="c1", meta={"open_key_id": "k1"})
     cm = _FakeCM({"c1": chat})
     tracker = _FakeTracker()
@@ -336,7 +342,10 @@ def test_stop_own_session_ok(monkeypatch):
 
 
 def test_stop_no_active_task(monkeypatch):
-    monkeypatch.setattr(chat_mod, "resolve_identity", lambda k, u: ("svc_oa", {}))
+    async def _fake_resolve(k, u):
+        return "svc_oa", {}
+
+    monkeypatch.setattr(chat_mod, "resolve_identity", _fake_resolve)
     cm = _FakeCM({})
     ws = types.SimpleNamespace(task_tracker=None)
     req = _mgr(cm, _FakeTracker(), {"user:svc_oa": ws})

@@ -19,10 +19,10 @@ from .deps import open_error, require_open_api_key
 _MAX_UPLOAD_BYTES = 64 * 1024 * 1024
 
 
-def _resolve_username(key: OpenApiKey, user: str) -> str:
+async def _resolve_username(key: OpenApiKey, user: str) -> str:
     from .chat import resolve_identity
 
-    username, _ = resolve_identity(key, user)
+    username, _ = await resolve_identity(key, user)
     return username
 
 
@@ -36,7 +36,7 @@ async def open_files_upload(
     """上传文件到执行者自己的文件空间，返回 file_ref（path 用于聊天引用）。"""
     from ..services.file_service import FileServiceFactory
 
-    username = _resolve_username(key, user)
+    username = await _resolve_username(key, user)
     buf = bytearray()
     while True:
         _chunk = await file.read(1024 * 1024)
@@ -77,7 +77,7 @@ async def open_files_list(
     """列出执行者文件空间（只列自己，天然归属校验）。"""
     from ..services.file_service import FileServiceFactory
 
-    username = _resolve_username(key, user)
+    username = await _resolve_username(key, user)
     service = FileServiceFactory.get_service()
     try:
         listing = await service.list_files(username=username, path=path, category=category)

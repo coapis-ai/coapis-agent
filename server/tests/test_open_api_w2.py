@@ -132,26 +132,26 @@ def fake_db(monkeypatch):
 
 def test_identity_mode_a_owner(fake_db, monkeypatch):
     monkeypatch.setattr(chat_mod, "_user_row", lambda u: types.SimpleNamespace(username=u))
-    username, info = chat_mod.resolve_identity(_key(), "")
+    username, info = asyncio.run(chat_mod.resolve_identity(_key(), ""))
     assert username == "svc_oa"
     assert info["username"] == "svc_oa"
 
 
 def test_identity_mode_a_user_field_forbidden(fake_db):
     with pytest.raises(HTTPException) as ei:
-        chat_mod.resolve_identity(_key(), "someone")
+        asyncio.run(chat_mod.resolve_identity(_key(), "someone"))
     assert ei.value.status_code == 400
 
 
 def test_identity_mode_a_missing_owner_500(fake_db):
     with pytest.raises(HTTPException) as ei:
-        chat_mod.resolve_identity(_key(owner_user=""), "")
+        asyncio.run(chat_mod.resolve_identity(_key(owner_user=""), ""))
     assert ei.value.status_code == 500
 
 
 def test_identity_mode_b_requires_user(fake_db):
     with pytest.raises(HTTPException) as ei:
-        chat_mod.resolve_identity(_key(map_users=True), "")
+        asyncio.run(chat_mod.resolve_identity(_key(map_users=True), ""))
     assert ei.value.status_code == 400
 
 
@@ -160,7 +160,7 @@ def test_identity_mode_b_existing_binding(fake_db, monkeypatch):
     user = types.SimpleNamespace(username="openapi_cust1")
     fake_db["session"] = _FakeSession(binding=binding, user=user)
     monkeypatch.setattr(chat_mod, "_user_row", lambda u: user if u == "openapi_cust1" else None)
-    username, _ = chat_mod.resolve_identity(_key(map_users=True), "cust1")
+    username, _ = asyncio.run(chat_mod.resolve_identity(_key(map_users=True), "cust1"))
     assert username == "openapi_cust1"
 
 
@@ -175,7 +175,7 @@ def test_identity_mode_b_creates_and_binds(fake_db, monkeypatch):
     # _user_row 第二次调用（绑定写入前）返回已建用户
     seq = [None, types.SimpleNamespace(id="9", username="openapi_cust2")]
     monkeypatch.setattr(chat_mod, "_user_row", lambda u: seq.pop(0) if seq else None)
-    username, _ = chat_mod.resolve_identity(_key(map_users=True), "cust2")
+    username, _ = asyncio.run(chat_mod.resolve_identity(_key(map_users=True), "cust2"))
     assert created == ["openapi_cust2"]
     assert username == "openapi_cust2"
     assert fake_db["session"].added  # 绑定行已写入
