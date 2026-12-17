@@ -145,3 +145,112 @@ def test_config_json_side_effect_is_gone():
         "execute_shell_command", {"command": "rm -rf /tmp/xyz"},
     )["action"]
     assert before in ("block", "confirm")
+
+
+# ---------------------------------------------------------------------------
+# Pristine runtime refresh（2026-12-18 新增：b3768fb 新规则未达宿主运行时副本
+# 的静默漂移实锤 → resolve 时自动折叠新基线；有操作者编辑的副本只警告不动文件）
+# ---------------------------------------------------------------------------
+
+
+def _make_sandbox(monkeypatch, tmp_path, *, runtime_meta=None, runtime_body=None):
+    """把 SHIPPED_YAML / runtime_yaml_path 都指到 tmp，返回 (shipped, runtime)。"""
+    from coapis.security.tool_guard import config_store as cs
+
+    shipped = tmp_path / "shipped.yaml"
+    shipped.write_text(
+        yaml.dump({"version": "2.0", "commands": {"newcmd": {"level": "L0"}}}),
+        encoding="utf-8",
+    )
+    runtime = tmp_path / "system" / "tool_guard.yaml"
+    runtime.parent.mkdir(parents=True, exist_ok=True)
+    body = dict(runtime_body or {"version": "1.0"})
+    if runtime_meta is not None:
+        body["meta"] = runtime_meta
+    runtime.write_text(yaml.dump(body), encoding="utf-8")
+
+    monkeypatch.delenv(cs.ENV_OVERRIDE, raising=False)
+    monkeypatch.setattr(cs, "SHIPPED_YAML", shipped)
+    monkeypatch.setattr(cs, "runtime_yaml_path", lambda: runtime)
+    return shipped, runtime
+
+
+def test_refresh_up_to_date_is_noop(monkeypatch, tmp_path):
+    from coapis.security.tool_guard import config_store as cs
+
+    shipped, runtime = _make_sandbox(monkeypatch, tmp_path)
+    # 沙盒建好后才拿得到 shipped 句柄 → 这里补写"当前基线"戳
+    runtime.write_text(
+        yaml.dump({"version": "1.0", "meta": {"seeded_from": cs._sha256(shipped)}}),
+        encoding="utf-8",
+    )
+    before = runtime.read_text()
+    assert cs.refresh_pristine_runtime() is None
+    assert runtime.read_text() == before
+    assert not list(tmp_path.glob("system/*.bak-*"))
+
+
+def test_refresh_pristine_stale_folds_new_baseline(monkeypatch, tmp_path):
+    """陈旧 pristine 副本（seeded_from 是旧 hash、无 last_edited）→ 自动换新+备份。"""
+    from coapis.security.tool_guard import config_store as cs
+
+    shipped, runtime = _make_sandbox(
+        monkeypatch, tmp_path, runtime_meta={"seeded_from": "0" * 16},
+    )
+    assert cs.refresh_pristine_runtime() == "refreshed"
+    data = yaml.safe_load(runtime.read_text(encoding="utf-8"))
+    assert data["version"] == "2.0", "运行时副本必须折叠进新基线"
+    assert data["meta"]["seeded_from"] == cs._sha256(shipped)
+    backups = list(tmp_path.glob("system/*.bak-*"))
+    assert len(backups) == 1
+    assert yaml.safe_load(backups[0].read_text(encoding="utf-8"))["version"] == "1.0"
+
+
+def test_refresh_never_touches_operator_edited(monkeypatch, tmp_path, caplog):
+    """有 last_edited 的副本：只警告（指名迁移脚本），一个字节都不动。"""
+    from coapis.security.tool_guard import config_store as cs
+
+    shipped, runtime = _make_sandbox(
+        monkeypatch, tmp_path,
+        runtime_meta={"seeded_from": "0" * 16, "last_edited": "2026-10-15T16:39:32"},
+    )
+    before = runtime.read_text()
+    with caplog.at_level("WARNING"):
+        assert cs.refresh_pristine_runtime() == "stale-edited"
+    assert runtime.read_text() == before
+    assert not list(tmp_path.glob("system/*.bak-*"))
+    assert "migrate_tool_guard_single_source.py" in caplog.text
+
+
+def test_refresh_handles_meta_less_file_as_pristine(monkeypatch, tmp_path):
+    """无 meta 的手工文件按 pristine 处理（与 is_pristine_seed 口径一致）。"""
+    from coapis.security.tool_guard import config_store as cs
+
+    shipped, runtime = _make_sandbox(monkeypatch, tmp_path, runtime_body={"version": "0.8"})
+    assert cs.refresh_pristine_runtime() == "refreshed"
+    data = yaml.safe_load(runtime.read_text(encoding="utf-8"))
+    assert data["version"] == "2.0"
+    assert len(list(tmp_path.glob("system/*.bak-*"))) == 1
+
+
+def test_refresh_missing_files_is_noop(monkeypatch, tmp_path):
+    from coapis.security.tool_guard import config_store as cs
+
+    shipped, runtime = _make_sandbox(monkeypatch, tmp_path)
+    runtime.unlink()  # 运行时副本不存在 → 走正常 seeding，refresh 不插手
+    assert cs.refresh_pristine_runtime() is None
+    assert not (tmp_path / "system" / "tool_guard.yaml").exists()
+
+
+def test_resolve_yaml_path_refreshes_at_most_once(monkeypatch, tmp_path):
+    """resolve_yaml_path 每进程最多触发一次 refresh（防每读必查）。"""
+    from coapis.security.tool_guard import config_store as cs
+
+    _make_sandbox(monkeypatch, tmp_path, runtime_meta={"seeded_from": "0" * 16})
+    calls = []
+    monkeypatch.setattr(cs, "refresh_pristine_runtime", lambda: calls.append(1))
+    monkeypatch.setattr(cs, "_refresh_checked", False)
+    cs.resolve_yaml_path()
+    cs.resolve_yaml_path()
+    cs.resolve_yaml_path()
+    assert len(calls) == 1

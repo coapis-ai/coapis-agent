@@ -210,3 +210,33 @@ def test_iter_blocks_normalizes_str_content_to_text_block():
         assert len(blocks) == 1
         assert block_type(blocks[0]) == "text"
         assert block_field(blocks[0], "text") == "纯文本"
+
+
+def test_state_dict_filters_hint_marked_messages():
+    """HINT 临时消息不落盘（e77261a 兜底，2026-12-18 补测）。
+
+    循环守卫提示等 HINT 消息设计上用完即删；若回合在"已 add、未 delete"
+    之间被打断，state_dict 不得把它们序列化进会话文件（否则下次加载污染
+    历史）。过滤只发生在序列化口：内存里 HINT 条目仍在。
+    """
+    mem = InMemoryMemory()
+    _run(mem.add(Msg(name="u", role="user", content="真实用户消息")))
+    _run(
+        mem.add(
+            Msg(name="sys", role="assistant", content="循环守卫临时提示"),
+            marks=MemoryMark.HINT.value,
+        ),
+    )
+    assert _run(mem.size()) == 2  # 内存里两条都在
+
+    dumped = mem.state_dict()
+    assert len(dumped["content"]) == 1, "HINT 条目不得落盘"
+    blob = repr(dumped["content"])
+    assert "真实用户消息" in blob
+    assert "循环守卫临时提示" not in blob
+
+    # 落盘→读回后依然只有真实消息（roundtrip 不复活 HINT）
+    mem2 = InMemoryMemory()
+    mem2.load_state_dict(dumped, strict=False)
+    assert _run(mem2.size()) == 1
+    assert "循环守卫临时提示" not in repr(mem2.state_dict()["content"])

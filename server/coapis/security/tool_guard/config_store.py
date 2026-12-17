@@ -95,6 +95,7 @@ def resolve_yaml_path() -> Path:
         return Path(override).expanduser().resolve()
 
     runtime = runtime_yaml_path()
+    _refresh_runtime_once()
     if runtime.exists():
         return runtime
 
@@ -175,6 +176,88 @@ def is_pristine_seed(data: dict[str, Any]) -> bool:
         # shipped baseline (no operator edits to preserve).
         return True
     return "last_edited" not in meta
+
+
+#: Whether the pristine-refresh check has already run in this process.
+_refresh_checked = False
+
+
+def refresh_pristine_runtime() -> str | None:
+    """Fold new shipped rules into a *pristine* runtime copy; warn on edited ones.
+
+    The runtime YAML is user data and is intentionally NOT overwritten by a
+    new image (see module docstring).  That leaves one silent-drift hole:
+    after a release adds built-in rules, an untouched runtime copy keeps the
+    old baseline forever unless someone remembers to run
+    ``scripts/migrate_tool_guard_single_source.py``.  Measured 2026-12-18:
+    the ``du``/``df``/``tree`` L0 rules shipped in b3768fb never reached the
+    host runtime copy, so ``cd x && du y`` stayed misgraded EXTERNAL_WRITE on
+    the host while the (freshly seeded) dev container graded it READ.
+
+    Policy, using the ``meta`` stamps written by :func:`_stamp`:
+
+    * ``meta.seeded_from`` == shipped hash -> up to date, do nothing;
+    * ``meta.last_edited`` present (operator edits) -> never touch the file,
+      log one warning naming the migration script;
+    * otherwise (pristine seed, or no meta at all) -> back the file up next to
+      itself and re-seed it from the shipped baseline.
+
+    Returns ``"refreshed"``, ``"stale-edited"`` or ``None`` (nothing to do).
+    """
+    runtime = runtime_yaml_path()
+    if not runtime.exists() or not SHIPPED_YAML.exists():
+        return None
+    shipped_hash = _sha256(SHIPPED_YAML)
+    try:
+        data = yaml.safe_load(runtime.read_text(encoding="utf-8")) or {}
+    except Exception:  # noqa: BLE001 - corrupt file: let the loader report it
+        return None
+    meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+    if str(meta.get("seeded_from") or "") == shipped_hash:
+        return None  # baseline already current
+    if "last_edited" in meta:
+        logger.warning(
+            "tool_guard.yaml carries operator edits and shipped rules changed "
+            "since it was seeded: new built-in rules are NOT active. Run "
+            "scripts/migrate_tool_guard_single_source.py --apply to merge them.",
+        )
+        return "stale-edited"
+    # Pristine (or unstamped) copy -> fold in the new baseline, keep a backup.
+    import datetime as _dt
+    import shutil
+
+    stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    backup = runtime.with_suffix(f".yaml.bak-{stamp}")
+    try:
+        shutil.copyfile(runtime, backup)
+        fresh = yaml.safe_load(SHIPPED_YAML.read_text(encoding="utf-8")) or {}
+        _stamp(fresh, kind="seed", source=SHIPPED_YAML)
+        _dump(fresh, runtime)
+    except OSError as exc:
+        logger.warning(
+            "tool_guard.yaml: cannot refresh pristine runtime copy %s (%s)",
+            runtime,
+            exc,
+        )
+        return None
+    logger.info(
+        "tool_guard.yaml: pristine runtime copy refreshed from shipped defaults "
+        "(backup: %s)",
+        backup,
+    )
+    return "refreshed"
+
+
+def _refresh_runtime_once() -> None:
+    """Run :func:`refresh_pristine_runtime` at most once per process."""
+    global _refresh_checked
+    if _refresh_checked:
+        return
+    _refresh_checked = True
+    try:
+        refresh_pristine_runtime()
+    except Exception:  # noqa: BLE001 - a refresh failure must never break resolution
+        logger.warning("tool_guard runtime refresh check failed", exc_info=True)
 
 
 # ---------------------------------------------------------------------------

@@ -209,3 +209,81 @@ def test_plan_and_action_fallbacks_are_different_on_purpose():
     assert cfg.unknown_semantics is ActionSemantics.EXTERNAL_WRITE
     # 计划级：判不准按工作区内写入（否则门禁形同虚设）
     assert cfg.plan_unknown_semantics is ActionSemantics.LOCAL_WRITE
+
+
+# ---------------------------------------------------------------------------
+# 链式命令分段判级（b3768fb 行为锁定；2026-12-18 补测——当时 0 测试覆盖）
+# 断言口径全部来自宿主机探针实测，非推测。
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd /tmp && ls -la",          # 原 bug 场景（75982cb1）：导航段透明
+        "pwd && cd /",                 # 全透明段
+        "true && false",               # 全透明段（无真实命令）
+        "grep x a.txt | wc -l",        # 管道链，两段皆 L0
+        "ls -la; cat /etc/hosts",      # 分号链
+        "echo hi; ls",                 # 分号链（读）
+        "VAR=1 ls",                    # 变量赋值前缀被跳过
+    ],
+)
+def test_chain_of_read_commands_is_read(command):
+    """读命令链（含 cd/pwd 透明段、赋值前缀、管道/分号）整体判 READ。"""
+    assert command_semantics(command) is ActionSemantics.READ, command
+
+
+def test_chain_takes_highest_risk_segment():
+    """混合链取最高档：读 + 本地写 → LOCAL_WRITE（touch=L1）。"""
+    assert command_semantics("ls && touch /tmp/coapis_chain_probe") is (
+        ActionSemantics.LOCAL_WRITE
+    )
+    # 读 + L2（curl）→ 同样 LOCAL_WRITE（L1/L2 同档）
+    assert command_semantics("echo hi && curl -s http://example.invalid") is (
+        ActionSemantics.LOCAL_WRITE
+    )
+
+
+def test_destructive_pattern_wins_inside_chain():
+    """破坏性模式优先于分段判级：链里藏破坏性命令仍判 DESTRUCTIVE。"""
+    dangerous = "ls && " + "rm" + " -rf /tmp/coapis_chain_probe"
+    assert command_semantics(dangerous) is ActionSemantics.DESTRUCTIVE
+    assert classify_action(
+        "execute_shell_command", {"command": dangerous},
+    ) is ActionSemantics.DESTRUCTIVE
+
+
+def test_sudo_prefix_does_not_hide_destructive():
+    """sudo 等前缀被跳过后逐段判级，破坏性照常命中。"""
+    assert command_semantics("sudo " + "rm" + " -rf /tmp/coapis_chain_probe") is (
+        ActionSemantics.DESTRUCTIVE
+    )
+
+
+def test_unknown_command_in_chain_is_conservative():
+    """链中出现未知命令 → unknown_semantics（宁严勿松），不因分段而放宽。"""
+    cfg = get_config()
+    sem = command_semantics("foo_unlikely_cmd_xyz && bar_unlikely_abc")
+    assert sem is cfg.unknown_semantics
+    assert sem is ActionSemantics.EXTERNAL_WRITE
+
+
+def test_quoted_separator_over_splits_conservatively():
+    """已知边角：引号内 && 会被过度切分（b3768fb 文档明示），
+    后果是判级偏严（unknown → EXTERNAL_WRITE），不会放宽。"""
+    sem = command_semantics('echo "a && b"')
+    assert sem is ActionSemantics.EXTERNAL_WRITE
+
+
+def test_b3768fb_new_l0_commands_are_recognized():
+    """b3768fb 原始场景锁定：du/df/tree 必须在判级表中是 L0。
+
+    2026-12-18 实锤：该提交只改了包内 shipped yaml，宿主运行时副本
+    （/root/.coapis/system/tool_guard.yaml，10-15 旧种子）没跑迁移脚本，
+    导致宿主侧 `cd x && du y` 仍误判 EXTERNAL_WRITE。运行时副本陈旧
+    问题由 config_store.refresh_pristine_runtime 自动兜底，此测试锁行为。
+    """
+    assert command_semantics("cd /tmp && du -sh .") is ActionSemantics.READ
+    assert command_semantics("df -h") is ActionSemantics.READ
+    assert command_semantics("tree -L 2 .") is ActionSemantics.READ
