@@ -371,6 +371,24 @@ async def test_loop_call_defers_and_only_marks_due(monkeypatch):
     assert calls == []  # nothing ran on the user's turn
 
 
+class _MemoryStub:
+    """Minimal memory surface used by _run_background_compaction.
+
+    ``content`` stands for the working rows; ``_summary`` for the running
+    compressed summary that compaction rewrites when it really compresses.
+    """
+
+    def __init__(self, summary: str = "", rows: int = 0):
+        self._summary = summary
+        self.content = [object()] * rows
+
+    def get_compressed_summary(self) -> str:
+        return self._summary
+
+    async def update_compressed_summary(self, text: str) -> None:
+        self._summary = text
+
+
 class _AgentStub:
     def __init__(self, due=True):
         self.name = "stub"
@@ -389,6 +407,8 @@ async def test_background_run_compacts_persists_and_frees_the_slot(
 
     async def _upstream(self):
         ran.append(time.monotonic())
+        # 真实压缩会改写运行摘要 -> hit=True -> 允许回写
+        self.memory._summary = "compressed: earlier rounds"
         await asyncio.sleep(0.01)
 
     monkeypatch.setattr(ReActAgent, "_compress_memory_if_needed", _upstream)
@@ -401,6 +421,7 @@ async def test_background_run_compacts_persists_and_frees_the_slot(
         persisted.append(True)
 
     agent = _AgentStub()
+    agent.memory = _MemoryStub(summary="running summary v1", rows=25)
     task = schedule_background_compaction(agent, _persist)
     assert task is not None
     await task
@@ -410,6 +431,55 @@ async def test_background_run_compacts_persists_and_frees_the_slot(
     import coapis.agents.react_agent as ra
 
     assert ra._COMPACTION_IN_FLIGHT == 0
+
+
+@pytest.mark.asyncio
+async def test_background_run_with_no_changes_skips_persist(
+    monkeypatch, caplog
+):
+    """A compaction that changed nothing must not write the session back.
+
+    chat 70d11520 (2026-12-17): the turn-level agent memory held 2 rows while
+    the session held the full 25-row history.  The deferred compaction folded
+    nothing and rewrote no summary (hit=False), yet still persisted -- and the
+    runner wrote those 2 rows over the 25, wiping the visible history.  The
+    epoch guard could not help: nothing else wrote between schedule and
+    write-back, so the epoch never moved.
+    """
+    import logging
+
+    from coapis.compat.agent import ReActAgent  # as2: 2.x has no ReActAgent
+
+    async def _upstream(self):
+        return None  # nothing compressed: summary unchanged, nothing folded
+
+    monkeypatch.setattr(ReActAgent, "_compress_memory_if_needed", _upstream)
+    monkeypatch.setattr(
+        "coapis.agents.react_agent.compaction_budget_seconds",
+        lambda agent: 30.0,
+    )
+
+    persisted = []
+
+    async def _persist():
+        persisted.append(True)
+
+    agent = _AgentStub()
+    agent.memory = _MemoryStub(summary="stable summary", rows=2)
+    task = schedule_background_compaction(agent, _persist)
+    assert task is not None
+    with caplog.at_level(logging.INFO, logger="coapis"):
+        await task
+    # Core contract: hit=False -> no write-back; session memory keeps its rows.
+    assert persisted == []
+    assert len(agent.memory.content) == 2
+    assert agent._compaction_due is False
+    import coapis.agents.react_agent as ra
+
+    assert ra._COMPACTION_IN_FLIGHT == 0
+    # The skip must be visible in the logs, not silent.
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert "skipped" in text
 
 
 @pytest.mark.asyncio

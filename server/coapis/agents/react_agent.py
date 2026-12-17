@@ -297,10 +297,14 @@ async def _run_background_compaction(
         folded = await fold_pruned_history(agent)
         # 2026-12-14（执行计划步骤1）：压缩观测——"压没压、压了多少"必须可见。
         _mem1 = getattr(agent, "memory", None)
+        # 2026-12-17（会话历史丢失修复）：hit 提为变量。hit=False 时记忆一字未改，
+        # 回写只会拿回合级工作记忆盖掉 _persist_chat_messages 已落盘的完整历史
+        # （chat 70d11520 实证：25 行被冲成 2 行）。
+        hit = bool(folded) or bool(before and after and after != before)
         logger.info(
             "[Compaction] %s hit=%s summary_chars %d->%d ctx_rows %d->%d folded=%d",
             name,
-            bool(folded) or bool(before and after and after != before),
+            hit,
             len(before or ""),
             len(after or ""),
             ctx_before,
@@ -317,7 +321,16 @@ async def _run_background_compaction(
             folded,
         )
         if persist is not None:
-            await persist()
+            if hit:
+                await persist()
+            else:
+                # hit=False：本轮没有折叠/摘要未变，跳过回写。
+                # 本轮消息早已由 _persist_chat_messages 落盘，会话记忆保持原样完整。
+                logger.info(
+                    "[Compaction] %s changed nothing (hit=False); skipped "
+                    "session write-back to protect persisted history.",
+                    name,
+                )
     except asyncio.TimeoutError:
         agent._compaction_due = True
         logger.warning(
