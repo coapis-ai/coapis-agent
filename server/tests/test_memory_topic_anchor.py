@@ -15,7 +15,7 @@ import types
 from coapis.agents.react_agent import CoApisAgent
 
 SRC = os.path.join(os.path.dirname(__file__), os.pardir, "coapis", "agents",
-                   "react_agent.py")
+                   "agent_business.py")
 
 
 def _msg(role, text):

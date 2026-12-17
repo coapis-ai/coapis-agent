@@ -236,7 +236,9 @@ def test_wrapper_is_hooked_into_plan_tool_registration():
     import ast
     import inspect
 
-    import coapis.agents.react_agent as ra
+    # B5b 重构：_register_plan_tools 及容错辅助函数已迁至 agent_business（v1/原生共用），
+    # 故解析目标随代码 location 指向 agent_business。
+    import coapis.agents.agent_business as ra
 
     tree = ast.parse(inspect.getsource(ra))
     target = next(

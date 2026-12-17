@@ -67,7 +67,7 @@ def test_no_private_helper_in_tool_schema():
 def test_toolkit_registration_uses_registry_name():
     """注册表名字是唯一权威：toolkit 必须显式收到 func_name。"""
     src = os.path.join(
-        os.path.dirname(__file__), "..", "..", "coapis", "agents", "react_agent.py"
+        os.path.dirname(__file__), "..", "..", "coapis", "agents", "agent_business.py"
     )
     with open(src, encoding="utf-8") as fh:
         code = fh.read()

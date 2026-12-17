@@ -175,7 +175,7 @@ def test_skill_trigger_ledger_carries_strategy_score_and_bytes():
 
 def test_scene_byte_budget_is_declared():
     """字节闸必须有明确预算值（不是"以后再说"）。"""
-    src = Path(__file__).resolve().parents[3] / "server/coapis/agents/react_agent.py"
+    src = Path(__file__).resolve().parents[3] / "server/coapis/agents/agent_business.py"
     code = src.read_text(encoding="utf-8")
     assert "_scene_skill_byte_budget" in code
     assert "_scene_core_bytes" in code, "注入体积必须落进可观测口径"
