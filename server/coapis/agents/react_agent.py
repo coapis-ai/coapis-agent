@@ -582,6 +582,84 @@ def _memory_retrieval_timeout_seconds() -> float:
     return raw if 0.0 < raw <= 60.0 else 8.0
 
 
+# ── P0-2/P0-3 纯规则辅助（2026-12-18 拍板）：不依赖决策模型/网络，可单测 ──
+_DELIVERABLE_EXT_RE = _re.compile(
+    r"[\w一-鿿./-]*[.](?:xlsx|xls|docx|doc|pdf|pptx|ppt|csv|zip)",
+    _re.IGNORECASE,
+)
+
+
+def _verify_delivery_freshness(outcome: str, workspace, cutoff) -> list:
+    """P0-2：校验 outcome 引用的交付文件是否本会话真实产出。
+
+    返回违规说明列表（空列表=通过）。两条判据：引用路径不存在/不在工作区
+    → 违规；文件存在但 mtime 早于本会话 cutoff（最早计划创建时间）→ 违规
+    （引用旧文件不算交付）。
+    """
+    if cutoff is None or not outcome:
+        return []
+    from datetime import datetime as _dt
+    from pathlib import Path as _P
+
+    from .context.reference_collector import _normalize_file_path
+
+    if isinstance(cutoff, (int, float)):  # 测试/调用方给 epoch 秒也兼容
+        cutoff = _dt.fromtimestamp(float(cutoff))
+
+    ws = _P(str(workspace))
+    viols: list = []
+    seen = set()
+    for m in _DELIVERABLE_EXT_RE.finditer(outcome):
+        tok = m.group(0)
+        if tok in seen:
+            continue
+        seen.add(tok)
+        rel = _normalize_file_path(tok, ws)
+        if not rel:
+            viols.append("引用的文件不存在或不在工作区内: %s" % tok)
+            continue
+        try:
+            mt = _dt.fromtimestamp((ws / rel).stat().st_mtime)
+        except Exception:  # noqa: BLE001
+            viols.append("引用的文件无法读取: %s" % rel)
+            continue
+        if mt < cutoff:
+            viols.append(
+                "引用的文件不是本会话产出: %s (mtime=%s)"
+                % (rel, mt.isoformat(timespec="seconds"))
+            )
+    return viols
+
+
+def _should_archive_plan(text: str, plan, prev_goal: str) -> bool:
+    """P0-3：新问题不延续现行计划时是否归档。
+
+    纯规则（derive_goal_phrase，不走 LLM）：新问题与上一轮目标背离（真
+    新问题）、且与现行计划名背离、且计划无 in_progress 子任务（不杀进行
+    中的活）三条同时成立才归档。
+    """
+    try:
+        from ..plan.naming import derive_goal_phrase
+
+        cur_phrase = (derive_goal_phrase(text) or "").strip()
+        prev_phrase = (derive_goal_phrase(prev_goal or "") or "").strip()
+        plan_phrase = (
+            derive_goal_phrase(str(getattr(plan, "name", "") or "")) or ""
+        ).strip()
+    except Exception:  # noqa: BLE001
+        return False
+    if not cur_phrase or not prev_phrase:
+        return False
+    if cur_phrase == prev_phrase:
+        return False
+    if plan_phrase and cur_phrase == plan_phrase:
+        return False
+    for s in (getattr(plan, "subtasks", None) or []):
+        if getattr(s, "state", "") == "in_progress":
+            return False
+    return True
+
+
 class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
     """CoApis Agent with integrated tools, skills, and memory management.
 
@@ -2205,6 +2283,38 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
                 await self.memory.add(tool_res_msg)
                 return None
 
+        # ── P0-2 交付新鲜度契约（2026-12-18 拍板）：finish_plan(done) 前
+        # 校验引用交付物是否本会话真实产出；引用旧文件不算交付，计划保持
+        # 未完成并给模型纠正提示继续真实交付（会话 19ae94d8 实证：12-17
+        # 的旧 xlsx 被当本轮交付 cite，finish_plan done 照过）。
+        if tool_name == "finish_plan":
+            _inp = tool_use_input(tool_call)
+            if isinstance(_inp, dict) and str(_inp.get("state") or "") == "done":
+                _viol = await self._verify_delivery(str(_inp.get("outcome") or ""))
+                if _viol:
+                    from coapis.compat import ToolResultBlock
+                    _corr = (
+                        "交付校验未通过：outcome 引用的交付物不是本会话产出"
+                        "（%s）。引用历史文件不算完成交付——请继续完成真实"
+                        "交付（生成/写入文件后复述其路径），再调 finish_plan。"
+                        "计划保持未完成。" % "；".join(_viol[:3])
+                    )
+                    tool_res_msg = Msg(
+                        "system",
+                        [
+                            ToolResultBlock(
+                                type="tool_result",
+                                id=tool_call["id"],
+                                name=tool_name,
+                                output=[{"type": "text", "text": _corr}],
+                            ),
+                        ],
+                        "system",
+                    )
+                    await self.print(tool_res_msg, True)
+                    await self.memory.add(tool_res_msg)
+                    return None
+
         # ── Loop-level protection: track consecutive same-tool calls ──
         if not hasattr(self, "_recent_tool_calls"):
             self._recent_tool_calls: list[str] = []
@@ -3674,14 +3784,19 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
 
         if llm_subtask_items:
             # LLM 成功：用生成的 name/expected_outcome，description 保留"已执行"语义
+            # P0-1（2026-12-18 拍板）：LLM 补的步骤是按目标前瞻拟的，
+            # 没有"本步已执行"的工具调用背书 → 一律留 todo，不许预勾 done
+            # （会话 19ae94d8 实证：09:36:07 三步瞬间全 done、09:36:46 零
+            # 交付假报完成、第三轮 hint 逼出 finish_plan）。只有模板保底
+            # 路径（1:1 对应本轮真实调用）才允许 done。
             subtasks = [
                 SubTask(
                     name=item["name"],
-                    description="已执行：%s" % item["name"],
+                    description="待执行：%s" % item["name"],
                     expected_outcome=item["expected_outcome"],
                     created_at=now,
-                    state="done",
-                    outcome="已执行",
+                    state="todo",
+                    outcome="",
                 )
                 for item in llm_subtask_items
             ]
@@ -3710,7 +3825,12 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
                         ),
                         created_at=now,
                         state="done",
-                        outcome="已执行",
+                        # P0-2 延伸（2026-12-18 拍板）：保底步只有「本轮派发过
+                        # 该工具」背书（_turn_tool_calls 记派发不记成败），没有
+                        # 任何结果 → outcome 留空，让 schemas.outcome_pending
+                        # 尺子自动标「结果待补」，不让绿勾替没验证的步撒谎；
+                        # 派发事实仍由 description 承载。
+                        outcome="",
                     )
                 )
 
@@ -3820,6 +3940,99 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
         except Exception:  # pragma: no cover
             logger.warning("plan closeout backfill failed", exc_info=True)
 
+    async def _verify_delivery(self, outcome: str) -> list:
+        """P0-2：包 _verify_delivery_freshness；cutoff=本会话最早计划创建
+        时间（计划只存在于会话内，近似会话起点）；无计划或解析失败→跳过
+        校验（宁漏勿误杀）。
+        """
+        try:
+            nb = getattr(self, "plan_notebook", None)
+            cur = getattr(nb, "current_plan", None) if nb is not None else None
+            if cur is None:
+                return []
+            from datetime import datetime as _dt
+
+            stamps = []
+            storage = getattr(nb, "storage", None)
+            if storage is not None:
+                try:
+                    plans = await storage.get_plans()
+                    stamps += [getattr(p, "created_at", "") for p in (plans or [])]
+                except Exception:  # noqa: BLE001
+                    pass
+            stamps.append(getattr(cur, "created_at", "") or "")
+            cuts = []
+            for s in stamps:
+                try:
+                    cuts.append(_dt.fromisoformat(str(s).replace("Z", "+00:00")))
+                except Exception:  # noqa: BLE001
+                    continue
+            if not cuts:
+                return []
+            cutoff = min(cuts)
+            username = str(
+                (getattr(self, "_request_context", {}) or {}).get("username", "")
+            )
+            from .context.reference_collector import _workspace_root
+
+            ws = _workspace_root(username)
+            if ws is None:
+                return []
+            return _verify_delivery_freshness(outcome, ws, cutoff)
+        except Exception:  # noqa: BLE001
+            logger.debug("delivery freshness check skipped", exc_info=True)
+            return []
+
+    def _maybe_archive_stale_plan(self, text: str, prev_goal: str) -> None:
+        """P0-3：同步入口——归档动作挂后台任务（notebook 持久化是异步
+        API），任务内带身份守卫，防误杀同轮新建的计划。
+        """
+        try:
+            nb = getattr(self, "plan_notebook", None)
+            cur = getattr(nb, "current_plan", None) if nb is not None else None
+            if cur is None or not text:
+                return
+            # 幂等：_prepare_plan_gate 每轮可能被预判+发起调用两次，
+            # 同一 plan 对象只挂一次归档任务。
+            if getattr(self, "_stale_archiving_id", None) is cur:
+                return
+            self._stale_archiving_id = cur
+            if not _should_archive_plan(text, cur, prev_goal):
+                return
+            import asyncio as _aio
+
+            _aio.get_running_loop().create_task(self._archive_stale_plan(cur))
+        except RuntimeError:
+            logger.debug("no running loop, skip stale plan archive")
+        except Exception:  # noqa: BLE001
+            logger.debug("stale plan archive skipped", exc_info=True)
+
+    async def _archive_stale_plan(self, plan) -> None:
+        try:
+            nb = getattr(self, "plan_notebook", None)
+            if nb is None or plan is None:
+                return
+            todo = [
+                str(getattr(s, "name", "?"))
+                for s in (getattr(plan, "subtasks", None) or [])
+                if getattr(s, "state", "") != "done"
+            ]
+            plan.finish(
+                "abandoned",
+                "系统归档：新问题不延续本计划。未完成子任务：%s"
+                % ("、".join(todo)[:120] or "无"),
+            )
+            await nb.storage.add_plan(plan)
+            if getattr(nb, "current_plan", None) is plan:
+                nb.current_plan = None
+            await nb._trigger_plan_change_hooks()
+            logger.info(
+                "plan auto-archived (goal changed): %s",
+                str(getattr(plan, "name", ""))[:60],
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("plan auto-archive failed", exc_info=True)
+
     def _prepare_plan_gate(self, msg: Msg | list[Msg] | None) -> str | None:
         """判档前置：算出要判的文本 + 本轮工具闸记账清零。
 
@@ -3838,6 +4051,16 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
         # 第一轮旧目标干活。现在锚点每轮刷新并同步 _hub_goal（目标+验收口径
         # +纠正记录），但返回值语义不变（None = 不注入计划骨架）。
         goal_text = self._refresh_intent_anchor(text)
+        # P0-3（2026-12-18 拍板）：①_hub_goal 同步必须在"已有计划"早退之前，
+        # 否则计划存续期间验收岗/回填永远拿上一轮目标（上方注释说"锚点每轮
+        # 刷新并同步 _hub_goal"，但真同步点在早退之后，计划存续期根本到不了
+        # ——会话 19ae94d8 实证）；②新问题与现行计划目标背离时后台归档旧
+        # 计划，避免旧步骤挂卡误导。
+        _prev_goal = (getattr(self, "_hub_goal", "") or "").strip()
+        if goal_text or text:
+            self._hub_goal = goal_text or text
+        if notebook is not None and text:
+            self._maybe_archive_stale_plan(text, _prev_goal)
         if notebook is None or getattr(notebook, "plan", None) is not None:
             return None
         if not text:

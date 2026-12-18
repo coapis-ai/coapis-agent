@@ -55,6 +55,11 @@ def _stub(notebook, memory=None):
         stub, text
     )
     stub._prepare_plan_gate = lambda msg: CoPawAgent._prepare_plan_gate(stub, msg)
+    # P0-3：_prepare_plan_gate 新增调用归档同步入口，桩不绑则 AttributeError
+    # （2026-12-18 全量 9 红同因）。真实实现自带 getattr 防御，可安全绑。
+    stub._maybe_archive_stale_plan = lambda text, prev_goal: (
+        CoPawAgent._maybe_archive_stale_plan(stub, text, prev_goal)
+    )
     return stub
 
 

@@ -779,6 +779,8 @@ class PlanNotebook(StateModule):
         """Finish the current plan by given outcome, or abandon it with the
         given reason if the user no longer wants to perform it. Note that you
         SHOULD confirm with the user before abandoning the plan.
+        Deliverables must be files or actions actually produced in this
+        session; citing pre-existing files does not count as completion.
 
         Args:
             state (`Literal["done", "abandoned"]`):
