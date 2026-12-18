@@ -149,6 +149,10 @@ async def _run_task(
             }
         except Exception as exc:
             elapsed = time.monotonic() - t0
+            # 2026-12-18 拍板留痕：旧版只记 str(exc)，偶发 "I/O operation
+            # on closed file"（7 轮 1 犯）丢 traceback、raise 点无法指认；
+            # 现落完整栈到任务日志/stdout。
+            logger.exception("headless task failed", exc_info=exc)
             result = {
                 "status": "error",
                 "elapsed_seconds": round(elapsed, 2),
