@@ -7,11 +7,11 @@
 **最简单的部署方式**：
 
 ```bash
-# 默认版本（v0.9.11）
+# 默认版本（v1.3.13）
 curl -fsSL https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/install.sh | bash
 
 # 指定版本
-COAPIS_VERSION=v0.9.12 curl -fsSL https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/install.sh | bash
+COAPIS_VERSION=v1.3.13 curl -fsSL https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/install.sh | bash
 
 # 访问服务
 # 地址：http://localhost:4208
@@ -35,7 +35,7 @@ COAPIS_VERSION=v0.9.12 curl -fsSL https://raw.githubusercontent.com/coapis-ai/co
 bash install.sh [选项]
 
 选项:
-  (无参数)          标准安装（默认版本: v0.9.11）
+  (无参数)          标准安装（默认版本: v1.3.13）
   COAPIS_VERSION=v1.0.0 bash install.sh  指定版本
   --source          源码构建模式
   --with-playwright 包含浏览器自动化服务
@@ -55,10 +55,11 @@ bash install.sh [选项]
 
 ```bash
 # 1. 设置镜像版本（必填，与 GitHub tag 同步）
-export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v0.9.12
+export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13
 
-# 2. 下载 docker-compose.yml
+# 2. 下载 docker-compose.yml 与 .env
 wget https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/docker-compose.yml
+wget -O .env https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/.env.example
 
 # 3. 启动服务
 docker compose up -d
@@ -96,7 +97,7 @@ wget https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/docker-compos
 wget https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/.env.example -O .env
 
 # 2. 指定版本（必填）
-export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v0.9.12
+export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13
 
 # 3. 编辑配置（可选）
 nano .env
@@ -119,7 +120,7 @@ docker compose up -d
 ```bash
 git clone https://github.com/coapis-ai/coapis-agent.git
 cd coapis-agent/docker/prod
-cp ../_common/.env.example .env
+cp ../../.env.example .env
 nano .env  # 填写 API Key
 docker compose -f docker-compose.build.yml up -d --build
 ```
@@ -145,7 +146,7 @@ docker compose -f docker-compose.build.yml up -d --build
 ```bash
 # 镜像配置（必填）
 # 查看可用版本: https://github.com/coapis-ai/coapis-agent/pkgs/container/server
-COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v0.9.11
+COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13
 
 # 端口配置
 COAPIS_SERVER_PORT=4208
@@ -175,7 +176,7 @@ TZ=Asia/Shanghai
 
 ```bash
 # 1. 设置新版本
-export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v0.9.12
+export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13
 
 # 2. 拉取并重启
 docker compose pull
@@ -209,7 +210,7 @@ ERROR: required variable COAPIS_IMAGE is missing a value
 
 **解决方法**：
 ```bash
-export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v0.9.11
+export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13
 docker compose up -d
 ```
 
@@ -232,12 +233,7 @@ docker compose logs -f server
 
 ### 4. 镜像拉取失败
 
-检查网络连接，或使用国内镜像源：
-
-```bash
-# 使用阿里云镜像加速
-export COAPIS_IMAGE=registry.cn-hangzhou.aliyuncs.com/coapis/server:v0.9.11
-```
+检查网络连接；国内访问 `ghcr.io` 较慢时可错峰重试，或改用源码构建（见 [docs/SOURCE_INSTALL_MANUAL.md](./docs/SOURCE_INSTALL_MANUAL.md)）。
 
 ### 5. 权限问题
 
@@ -262,14 +258,14 @@ chmod 755 ${COAPIS_WORKING_DIR:-/apps/ai/coapis}
 
 **正式版本**（打 tag）：
 - ✅ 格式：`v主版本.次版本.补丁版本`
-- ✅ 示例：`v0.9.11`、`v1.0.0`
+- ✅ 示例：`v1.3.13`、`v1.0.0`
 - ✅ 与 GitHub tag 完全同步
 - ✅ 推荐生产使用
 
 ### 版本号规范
 
 - 使用语义化版本：`MAJOR.MINOR.PATCH`
-- 例如：`v0.9.11`、`v1.0.0`
+- 例如：`v1.3.13`、`v1.0.0`
 - 与 GitHub tag 完全同步
 
 ### 查看可用版本

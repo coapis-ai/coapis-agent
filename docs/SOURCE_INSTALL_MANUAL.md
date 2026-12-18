@@ -261,7 +261,7 @@ coapis init --defaults --accept-security
 # ── 基础配置 ──
 COAPIS_WORKING_DIR=/data/coapis
 COAPIS_LOG_LEVEL=info
-COAPIS_VERSION=0.8.26-dev
+COAPIS_VERSION=1.3.13
 
 # ── AI 提供商 ──
 OPENAI_API_KEY=sk-xxxxxxxx
@@ -298,7 +298,7 @@ uvicorn coapis.app.main:app --host 0.0.0.0 --port 8000
 | `COAPIS_WORKING_DIR` | 推荐 | `~/.coapis` | 工作目录（运行时数据存储） |
 | `COAPIS_LOG_LEVEL` | 否 | `info` | 日志级别 |
 | `COAPIS_VERSION` | 否 | `0.0.0-dev` | 版本号 |
-| `COAPIS_SERVER_PORT` | 否 | `4200` | 服务端口（Docker 映射） |
+| `COAPIS_SERVER_PORT` | 否 | `4208` | 服务端口（Docker 映射） |
 
 ### 4.2 AI 提供商环境变量
 
@@ -506,7 +506,7 @@ docker compose version
 ### 7.2 构建命令
 
 ```bash
-cd docker
+cd docker/prod
 
 # 构建并启动
 docker compose -f docker-compose.build.yml up -d --build
@@ -520,15 +520,15 @@ docker compose -f docker-compose.build.yml down
 
 ### 7.3 Docker 环境变量
 
-创建 `docker/.env` 文件：
+创建 `docker/prod/.env` 文件：
 
 ```bash
 # 工作目录（宿主机路径 → 容器内路径）
 COAPIS_WORKING_DIR=/data/coapis
-COAPIS_SERVER_PORT=4200
+COAPIS_SERVER_PORT=4208
 
 # 版本
-COAPIS_VERSION=0.8.26-dev
+COAPIS_VERSION=1.3.13
 
 # AI 提供商
 OPENAI_API_KEY=sk-xxxxxxxx

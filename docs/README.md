@@ -1,74 +1,41 @@
 # 📚 CoApis 文档中心
 
-> 最后更新：2026-06-20
-
----
-
-## 📂 文档结构
-
-```
-docs/
-├── marketing/                    ← 📣 营销介绍（非技术性）
-│   ├── 01-产品介绍.md
-│   ├── 02-核心优势.md
-│   ├── 03-适用场景.md
-│   └── 04-竞品对比.md
-│
-├── help-html/                    ← 📚 帮助文档（HTML，可嵌入官网）
-│   ├── index.html                ← 帮助中心首页
-│   ├── 01-快速入门.html
-│   ├── 02-安装部署.html
-│   ├── 03-配置指南.html
-│   ├── 04-使用说明.html
-│   ├── 05-命令参考.html
-│   ├── 06-常见问题.html
-│   └── help.css
-│
-├── developer/                    ← 🔧 技术开发文档
-│   ├── 二次开发指南.md
-│   └── API参考.md
-│
-├── screenshots/                  ← 📸 界面截图
-│
-└── README.md                     ← 📖 本文件
-```
-
-> 📦 旧文档已迁移至 `../coapis-archive/`（同级目录），按类别分目录存放。
-
----
+> 最后更新：2026-12-18
 
 ## 🚀 快速导航
 
-### 我是...
-- **👤 新用户** → [快速入门](help-html/01-快速入门.html)（30 秒上手）
-- **📦 运维人员** → [安装部署](help-html/02-安装部署.html) + [配置指南](help-html/03-配置指南.html)
-- **📖 普通用户** → [使用说明](help-html/04-使用说明.html)（各模块功能）
-- **💻 开发者** → [二次开发指南](developer/二次开发指南.md) + [API 参考](developer/API参考.md)
-- **🏢 管理者** → [产品介绍](marketing/01-产品介绍.md) + [核心优势](marketing/02-核心优势.md)
+| 我是谁 / 想做什么 | 推荐入口 |
+|---|---|
+| 👤 新用户，想快速上手 | [QUICKSTART](../QUICKSTART.md)（30 秒跑起来） |
+| 📦 运维，负责部署 / 升级 | [DEPLOYMENT](../DEPLOYMENT.md) · [源码安装手册](./SOURCE_INSTALL_MANUAL.md) |
+| 🏢 企业版部署 | [ENTERPRISE_DEPLOYMENT](../ENTERPRISE_DEPLOYMENT.md) |
+| 🔌 对接外部系统 | [Open API v1 对接手册](./open-api-v1.md) · [嵌入式聊天](./embedded-chat.md) |
+| 💻 二次开发 | [二次开发指南](./developer/二次开发指南.md) · [API 参考](./developer/API参考.md) |
+| 📖 了解产品 | [产品介绍](./marketing/01-产品介绍.md) · [核心优势](./marketing/02-核心优势.md) · [官网](https://coapis.cn) |
+| 📋 查更新 / 安全 | [CHANGELOG](../CHANGELOG.md) · [SECURITY](../SECURITY.md) |
 
-### 我想了解...
-- **产品是什么** → [产品介绍](marketing/01-产品介绍.md)
-- **有什么优势** → [核心优势](marketing/02-核心优势.md)
-- **能用在哪** → [适用场景](marketing/03-适用场景.md)
-- **和其他产品比** → [竞品对比](marketing/04-竞品对比.md)
+## 📂 对外文档结构
 
----
+```
+docs/
+├── open-api-v1.md           ← 🔌 Open API v1 外部对接手册
+├── embedded-chat.md         ← 🪟 嵌入式聊天窗口集成（iframe / SDK）
+├── SOURCE_INSTALL_MANUAL.md ← 🛠 源码构建与安装
+├── developer/               ← 🔧 开发文档
+│   ├── API参考.md            ←    内部 REST API 参考
+│   └── 二次开发指南.md        ←    二次开发指南
+├── help-html/               ← 📚 帮助中心（HTML，可直接嵌入官网）
+├── marketing/               ← 📣 产品介绍 / 核心优势 / 适用场景 / 竞品对比
+├── screenshots/             ← 📸 界面截图
+└── README.md                ← 📖 本文件
+```
 
-## 📖 文档分类
+> 📌 `docs/` 根目录下的设计稿、决策记录等属于内部工作文档，不构成对外承诺。
 
-| 分类 | 路径 | 受众 | 说明 |
-|------|------|------|------|
-| 📣 营销介绍 | `marketing/` | 非技术用户、决策者 | 讲人话，突出特色和优势 |
-| 📚 使用帮助 | `help-html/` | 所有用户 | HTML 格式，可直接嵌入官网 |
-| 🔧 技术开发 | `developer/` | 开发团队 | 二次开发、API 参考 |
+## 🌐 相关入口
 
----
-
-## 🌐 项目目录说明
-
-| 目录 | 说明 |
-|------|------|
-| `coapis-agent/` | 产品代码（开源） |
-| `coapis-www/` | 官网 |
-| `coapis-pro/` | 企业版（不对外开源） |
-| `coapis-archive/` | 归档文档 |
+| 入口 | 说明 |
+|---|---|
+| 本仓库（`coapis-agent`） | 社区版产品代码（开源，Apache 2.0） |
+| [coapis.cn](https://coapis.cn) | 官网：产品介绍、在线体验、帮助中心 |
+| [Gitee 镜像](https://gitee.com/ouerlai/coapis-agent) | 国内用户推荐 |

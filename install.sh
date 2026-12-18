@@ -3,7 +3,7 @@
 # CoApis 一键安装脚本（增强版）
 # 用法:
 #   curl -fsSL https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/install.sh | bash
-#   COAPIS_VERSION=v0.9.11 bash install.sh                       # 指定版本
+#   COAPIS_VERSION=v1.3.13 bash install.sh                       # 指定版本
 #   bash install.sh --source                                     # 源码构建
 #   bash install.sh --with-playwright                            # 包含浏览器服务
 #   bash install.sh --update                                     # 仅更新
@@ -15,11 +15,11 @@ VERSION="2.1"
 REPO="coapis-ai/coapis-agent"
 INSTALL_DIR="${COAPIS_INSTALL_DIR:-/opt/coapis}"
 COMPOSE_URL="https://raw.githubusercontent.com/${REPO}/main/docker-compose.yml"
-ENV_EXAMPLE_URL="https://raw.githubusercontent.com/${REPO}/main/docker/_common/.env.example"
+ENV_EXAMPLE_URL="https://raw.githubusercontent.com/${REPO}/main/.env.example"
 
 # ── 镜像版本配置 ──────────────────────────────────────────────────
 # 查看可用版本: https://github.com/coapis-ai/coapis-agent/pkgs/container/server
-DEFAULT_VERSION="v1.1.0"
+DEFAULT_VERSION="v1.3.13"
 COAPIS_VERSION="${COAPIS_VERSION:-$DEFAULT_VERSION}"
 COAPIS_IMAGE="ghcr.io/${REPO}/server:${COAPIS_VERSION}"
 
@@ -47,7 +47,7 @@ step()  { echo -e "\n${BLUE}━━━ $* ━━━${NC}"; }
 show_help() {
     echo ""
     echo "╔═══════════════════════════════════════════════╗"
-    echo "║       🦀 CoApis Installer v${VERSION}            ║"
+    echo "║       🐝 CoApis Installer v${VERSION}            ║"
     echo "║   Multi-user AI Agent Platform                 ║"
     echo "╚═══════════════════════════════════════════════╝"
     echo ""
@@ -119,7 +119,7 @@ parse_args() {
 show_banner() {
     echo ""
     echo "╔═══════════════════════════════════════════════╗"
-    echo "║       🦀 CoApis Installer v${VERSION}            ║"
+    echo "║       🐝 CoApis Installer v${VERSION}            ║"
     echo "║   Multi-user AI Agent Platform                 ║"
     echo "╚═══════════════════════════════════════════════╝"
     echo ""
@@ -421,7 +421,7 @@ install_source() {
     # 配置
     if [ ! -f ".env" ]; then
         info "配置环境变量..."
-        cp docker/_common/.env.example .env 2>/dev/null || true
+        cp .env.example .env 2>/dev/null || true
         # 使用主 .env
         cp "${INSTALL_DIR}/.env" .env 2>/dev/null || true
     fi
@@ -463,7 +463,7 @@ install_dev() {
     
     # 配置
     if [ ! -f ".env" ]; then
-        cp docker/_common/.env.example .env 2>/dev/null || true
+        cp .env.example .env 2>/dev/null || true
         cp "${INSTALL_DIR}/.env" .env 2>/dev/null || true
     fi
     

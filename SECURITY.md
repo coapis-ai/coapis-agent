@@ -82,7 +82,7 @@ CoApis includes several built-in security features:
 ### Deployment
 
 1. **Use strong JWT secrets**: Generate a random 256-bit key for `JWT_SECRET`
-2. **Restrict port exposure**: Only expose necessary ports (4103, 4200)
+2. **Restrict port exposure**: Only expose necessary ports (4208 by default, or 443 behind a reverse proxy)
 3. **Enable HTTPS**: Use a reverse proxy (Nginx) with TLS certificates
 4. **Regular backups**: Backup `system/` and `workspaces/` directories regularly
 
