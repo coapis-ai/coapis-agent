@@ -1117,6 +1117,7 @@ class LightContextManager(BaseContextManager):
                 _workspace_root,
                 finalize_file_references,
                 finalize_media_references,
+                finalize_file_citations,
                 finalize_web_references,
             )
             from ...config.context import get_current_username as _gc
@@ -1128,6 +1129,8 @@ class LightContextManager(BaseContextManager):
                 # `/files/preview/…`）按 producer 进台账——生成图片/图表
                 # 只在回复正文出现时也要被资源条看见。
                 finalize_media_references(body, _workspace_root(_gc()))
+                # P1-4：正文引用的交付文件（含上一轮产出）补进台账
+                finalize_file_citations(body, _workspace_root(_gc()))
             registered_files = finalize_file_references(
                 reply_msg.get_text_content() or "",
             )

@@ -892,6 +892,58 @@ def finalize_media_references(body_text: str, workspace: Optional[Path]) -> int:
     return kept
 
 
+_FILE_CITE_RE = re.compile(
+    r"[一-鿿\w./-]*[.](?:xlsx|xls|docx|doc|pdf|pptx|ppt|csv|zip)",
+    re.IGNORECASE,
+)
+
+
+def finalize_file_citations(body_text: str, workspace: Optional[Path]) -> int:
+    """P1-4（2026-12-18 拍板）：交付可见性闸——正文引用的交付文件入账。
+
+    扫描类候选（finalize_file_references）只覆盖"本轮工具扫到且正文提到"
+    的文件；模型把上一轮/上一会话产出的交付物写进正文时（dev 实证：12-17
+    生成的 xlsx 在 12-18 会话资源面板 0 命中），台账里没有任何 chat 引用 →
+    面板看不见。本闸把正文引用到的**工作区内真实文件**补登记为 producer
+    （与 _normalize_file_path 同一把尺子：存在+区内+非系统路径），chat
+    引用带轮号。
+    """
+    turn = _turn_resources_ctx.get()
+    if turn is None or not body_text or workspace is None:
+        return 0
+    kept = 0
+    seen: set = set()
+    for m in _FILE_CITE_RE.finditer(body_text):
+        raw = m.group(0)
+        if raw in seen:
+            continue
+        seen.add(raw)
+        rel = _normalize_file_path(raw, workspace)
+        if not rel:
+            continue
+        item = {
+            "kind": "file",
+            "ref": rel,
+            "title": Path(rel).name,
+            "role": "producer",
+            "source": "reply-citation",
+        }
+        if not turn.add(item):
+            continue
+        _ledger_register(
+            item,
+            chat_id=turn.chat_id,
+            username=turn.username,
+            turn_id=turn.turn_id,
+        )
+        kept += 1
+    if kept:
+        logger.info(
+            "citation gate: registered %d delivered files from reply", kept
+        )
+    return kept
+
+
 def _ledger_register(
     item: dict,
     *,
