@@ -34,7 +34,7 @@ from pydantic import BaseModel, ConfigDict
 
 from ...constant import is_user_agent_id
 from ..permissions.decorators import require_permission
-from ..runner.utils import agentscope_msg_to_message
+from ..runner.utils import agentscope_msg_to_message, is_guard_hint_content
 from ..runner.models import ChatUpdate
 
 logger = logging.getLogger(__name__)
@@ -1323,6 +1323,12 @@ async def get_archived_messages(
         )
     finally:
         engine.close()
+
+    # Loop-guard nudges persisted before the 2026-12-18 serializer fix can
+    # still sit in cold storage; apply the same filter on read.
+    messages = [
+        m for m in messages if not is_guard_hint_content(m.get("content"))
+    ]
 
     return {
         "messages": messages,

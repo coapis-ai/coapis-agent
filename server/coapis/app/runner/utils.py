@@ -19,7 +19,7 @@ import json
 import logging
 import platform
 from datetime import datetime, timezone
-from typing import List, Optional, Union
+from typing import Any, List, Optional, Union
 from urllib.parse import unquote, urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -381,6 +381,30 @@ def _carries_tool_result(msg: Msg) -> bool:
     )
 
 
+GUARD_HINT_PREFIX = "[系统提示]"
+
+
+def is_guard_hint_content(content: Any) -> bool:
+    """True if ``content`` is an internal loop-guard nudge message.
+
+    Loop-stagnation / force-exit nudges are persisted into session memory
+    (the model needs them live) but must never surface in chat history:
+    2026-12-18 user report — absent from the live stream, yet a page
+    refresh rendered them inside the conversation.  Applied at every
+    frontend-facing serialization point (hot history + cold archive).
+    """
+    if isinstance(content, str):
+        return content.startswith(GUARD_HINT_PREFIX)
+    if isinstance(content, list):
+        return any(
+            isinstance(b, dict)
+            and b.get("type") == "text"
+            and str(b.get("text", "")).startswith(GUARD_HINT_PREFIX)
+            for b in content
+        )
+    return False
+
+
 def agentscope_msg_to_message(
     messages: Union[Msg, List[Msg]],
     include_tool_results: bool = False,
@@ -418,6 +442,8 @@ def agentscope_msg_to_message(
         if role == "system" and not (
             include_tool_results and _carries_tool_result(msg)
         ):
+            continue
+        if is_guard_hint_content(msg.content):
             continue
         metadata = {
             "original_id": msg.id,
