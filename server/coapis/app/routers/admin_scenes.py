@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Optional, TYPE_CHECKING
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel
 
 from ...models.scene import (
     SceneConfig,
@@ -281,6 +282,37 @@ async def _refresh_scene_snapshots(app: "FastAPI", scene_id: str, service: Scene
         except Exception as e:
             logger.warning(f"[SceneSnapshot] Refresh failed for user {username}: {e}")
     return refreshed
+
+
+class SceneRenameRequest(BaseModel):
+    """场景 ID 改名请求：dry_run=True 只回级联计数不落盘。"""
+
+    new_id: str
+    dry_run: bool = False
+
+
+@router.post("/{scene_id}/rename")
+@require_permission("scene:update")
+async def rename_scene(
+    request: Request,
+    scene_id: str,
+    payload: SceneRenameRequest = Body(...),
+    current_user: dict = Depends(get_current_user),
+    service: SceneAgentService = Depends(get_scene_service),
+) -> dict:
+    """Admin: 改场景 ID 并级联更新引用（钥匙/用户场景配置/资源引用/智能体目录）。
+
+    dry_run=True 返回各表引用计数，供前端确认弹窗；不落盘。
+    """
+    try:
+        return service.rename_scene(scene_id, payload.new_id, dry_run=payload.dry_run)
+    except ValueError as e:
+        code = (
+            status.HTTP_501_NOT_IMPLEMENTED
+            if "企业版" in str(e)
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code, detail=str(e))
 
 
 @router.delete("/{scene_id}")

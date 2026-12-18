@@ -138,6 +138,9 @@ def test_service_json_fallback_sorts(tmp_path):
         encoding="utf-8",
     )
     svc = SceneAgentService(data_dir=str(tmp_path))
+    if svc._community_repo is not None:
+        # 同进程前序测试可能已初始化全局工厂 → 手动断仓模拟回退安装
+        svc._community_repo = None
     # 单测环境不初始化 RepositoryFactory → 两个 repo 均为 None → 走 JSON 回退
     assert svc._community_repo is None and svc._enterprise_repo is None
     ids = [s.id for s in svc.list_scenes().scenes]

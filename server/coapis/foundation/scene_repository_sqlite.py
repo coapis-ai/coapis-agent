@@ -17,6 +17,7 @@ M1 域D：scenes.json → ``scenes`` 表。JSON 文件迁移后为只读备份�
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 import logging
 import sqlite3
 import threading
@@ -190,6 +191,85 @@ class SqliteSceneRepository:
 
     def get_all(self) -> List[Dict[str, Any]]:
         return self.list_scenes()
+
+    def rename_preview(self, old_id: str) -> Dict[str, int]:
+        """改名级联引用计数预览（只读，供前端确认弹窗）。"""
+        with self._lock:
+            keys = self._conn.execute(
+                "SELECT COUNT(*) FROM open_api_keys WHERE scene_id = ?",
+                (old_id,),
+            ).fetchone()[0]
+            refs = self._conn.execute(
+                "SELECT COUNT(*) FROM resource_refs WHERE"
+                " (referrer_kind = 'agent' AND referrer_id = ?)"
+                " OR (referrer_kind = 'scene' AND referrer_id = ?)",
+                (f"scene-{old_id}", old_id),
+            ).fetchone()[0]
+            settings = self._conn.execute(
+                "SELECT COUNT(*) FROM user_scene_settings"
+                " WHERE enabled_scenes LIKE ? OR custom_scenes LIKE ?",
+                (f'%"{old_id}"%', f'%"{old_id}"%'),
+            ).fetchone()[0]
+        return {
+            "open_api_keys": int(keys),
+            "resource_refs": int(refs),
+            "user_scene_settings": int(settings),
+        }
+
+    def rename_cascade(self, old_id: str, new_id: str) -> Dict[str, int]:
+        """scenes.scene_id 改名 + 引用表级联更新，单事务原子执行。
+
+        级联面（2026-12-18 实测）：
+          - open_api_keys.scene_id（钥匙锁场景）
+          - resource_refs：agent 行（referrer_id=scene-<id>）+ scene 行（防御）
+          - user_scene_settings.enabled_scenes/custom_scenes JSON 数组
+        智能体目录（agents/scene-<id>）与 scenes.json 回退由服务层处理。
+        """
+        now = datetime.now(timezone.utc).isoformat()
+        counts: Dict[str, int] = {}
+        with self._lock, self._conn:
+            cur = self._conn.execute(
+                "UPDATE scenes SET scene_id = ?, updated_at = ? WHERE scene_id = ?",
+                (new_id, now, old_id),
+            )
+            counts["scenes"] = cur.rowcount
+            if counts["scenes"] != 1:
+                raise ValueError(f"scene not found: {old_id}")
+            cur = self._conn.execute(
+                "UPDATE open_api_keys SET scene_id = ? WHERE scene_id = ?",
+                (new_id, old_id),
+            )
+            counts["open_api_keys"] = cur.rowcount
+            cur = self._conn.execute(
+                "UPDATE resource_refs SET referrer_id = ?"
+                " WHERE referrer_kind = 'agent' AND referrer_id = ?",
+                (f"scene-{new_id}", f"scene-{old_id}"),
+            )
+            counts["resource_refs"] = cur.rowcount
+            cur = self._conn.execute(
+                "UPDATE resource_refs SET referrer_id = ?"
+                " WHERE referrer_kind = 'scene' AND referrer_id = ?",
+                (new_id, old_id),
+            )
+            counts["resource_refs"] += cur.rowcount
+            changed = 0
+            rows = self._conn.execute(
+                "SELECT user_id, enabled_scenes, custom_scenes FROM user_scene_settings"
+            ).fetchall()
+            for uid, en_raw, cu_raw in rows:
+                en, cu = json.loads(en_raw or "[]"), json.loads(cu_raw or "[]")
+                new_en = [new_id if x == old_id else x for x in en]
+                new_cu = [new_id if x == old_id else x for x in cu]
+                if new_en == en and new_cu == cu:
+                    continue
+                self._conn.execute(
+                    "UPDATE user_scene_settings SET enabled_scenes = ?,"
+                    " custom_scenes = ? WHERE user_id = ?",
+                    (json.dumps(new_en), json.dumps(new_cu), uid),
+                )
+                changed += 1
+            counts["user_scene_settings"] = changed
+        return counts
 
     def save_scene(self, scene: Dict[str, Any]) -> None:
         """按 id upsert。"""

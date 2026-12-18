@@ -38,6 +38,7 @@ import json
 MAX_REQUIRED_SKILLS = 5
 import logging
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -348,6 +349,75 @@ class SceneAgentService:
                 return scene
         return None
     
+    #: 场景 ID 命名规则：小写字母数字 + 连字符，首位字母数字（与存量 ID 风格同源）
+    _SCENE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+    def rename_scene(self, old_id: str, new_id: str, dry_run: bool = False) -> Dict[str, Any]:
+        """改场景 ID 并级联更新全部引用点（社区版）。
+
+        级联面：scenes 行 / open_api_keys / resource_refs / user_scene_settings
+        （仓储单事务原子），外加 agents/scene-<id> 目录与 scenes.json 回退。
+        dry_run=True 只回引用计数不落盘（前端确认弹窗用）。
+        企业版仓储 schema 不同 → 直接抛 ValueError（路由层映射 501）。
+        """
+        new_id = (new_id or "").strip()
+        if not self._SCENE_ID_RE.match(new_id):
+            raise ValueError("场景 ID 须为小写字母数字或连字符，且以字母数字开头")
+        if new_id == old_id:
+            raise ValueError("新 ID 与旧 ID 相同")
+        if not self.get_scene(old_id):
+            raise ValueError(f"场景不存在: {old_id}")
+        if self.get_scene(new_id):
+            raise ValueError(f"新 ID 已被占用: {new_id}")
+        if self._enterprise_repo is not None:
+            raise ValueError("企业版暂不支持场景 ID 改名")
+
+        counts: Dict[str, Any] = {}
+        if self._community_repo is not None and hasattr(self._community_repo, "rename_cascade"):
+            if dry_run:
+                counts = dict(self._community_repo.rename_preview(old_id))
+            else:
+                counts = dict(self._community_repo.rename_cascade(old_id, new_id))
+        else:
+            counts = {
+                "scenes": 0,
+                "open_api_keys": 0,
+                "resource_refs": 0,
+                "user_scene_settings": 0,
+            }
+
+        # 智能体目录 agents/scene-<id>（MEMORY.md / agent.json 等随 ID 走）
+        old_dir = self.agents_dir / f"scene-{old_id}"
+        new_dir = self.agents_dir / f"scene-{new_id}"
+        if dry_run:
+            counts["agent_dir"] = int(old_dir.exists())
+        elif old_dir.exists() and not new_dir.exists():
+            old_dir.rename(new_dir)
+            counts["agent_dir"] = 1
+        else:
+            counts["agent_dir"] = 0
+
+        # scenes.json 回退：无仓储连接时同步改 id
+        if self._community_repo is None and self.scenes_file.exists():
+            if dry_run:
+                data = json.loads(self.scenes_file.read_text(encoding="utf-8"))
+                counts["scenes"] = sum(1 for s in data.get("scenes", []) if s.get("id") == old_id)
+            else:
+                data = json.loads(self.scenes_file.read_text(encoding="utf-8"))
+                hit = 0
+                for s in data.get("scenes", []):
+                    if s.get("id") == old_id:
+                        s["id"] = new_id
+                        hit += 1
+                if hit:
+                    self.scenes_file.write_text(
+                        json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+                    )
+                counts["scenes"] = hit
+        if dry_run:
+            counts["dry_run"] = True
+        return counts
+
     def create_scene(
         self,
         scene_create: SceneConfigCreate,

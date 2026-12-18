@@ -18,6 +18,7 @@ import {
   PlusOutlined,
   EditOutlined,
   DeleteOutlined,
+  SwapOutlined,
   DownloadOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
@@ -188,6 +189,65 @@ const SceneManagement: React.FC = () => {
     });
     void loadSkills();
     setModalVisible(true);
+  };
+
+  // ── 场景 ID 改名（批2：级联引用，dry_run 预览计数）──
+  const [renameTarget, setRenameTarget] = useState<SceneConfig | null>(null);
+  const [renameNewId, setRenameNewId] = useState('');
+  const [renamePreview, setRenamePreview] = useState<Record<string, number> | null>(null);
+  const [renameBusy, setRenameBusy] = useState(false);
+
+  const fetchRenamePreview = async (oldId: string, newId: string) => {
+    if (!newId || newId === oldId) {
+      setRenamePreview(null);
+      return;
+    }
+    try {
+      const token = getApiToken();
+      const res = await fetch(`/api/admin/scenes/${oldId}/rename`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ new_id: newId, dry_run: true }),
+      });
+      if (!res.ok) {
+        setRenamePreview(null);
+        return;
+      }
+      setRenamePreview(await res.json());
+    } catch {
+      setRenamePreview(null);
+    }
+  };
+
+  const handleRename = async () => {
+    if (!renameTarget || !renameNewId) return;
+    setRenameBusy(true);
+    try {
+      const token = getApiToken();
+      const res = await fetch(`/api/admin/scenes/${renameTarget.id}/rename`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ new_id: renameNewId, dry_run: false }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        message.error(data.detail || '场景 ID 改名失败');
+        return;
+      }
+      message.success('场景 ID 已改名，引用同步更新');
+      setRenameTarget(null);
+      setRenameNewId('');
+      setRenamePreview(null);
+      loadScenes();
+    } finally {
+      setRenameBusy(false);
+    }
   };
 
   const handleDelete = async (sceneId: string, hardDelete: boolean = false) => {
@@ -477,6 +537,18 @@ const SceneManagement: React.FC = () => {
               onClick={() => handleEdit(record)}
             />
           </Tooltip>
+          <Tooltip title="改名">
+            <Button
+              type="text"
+              size="small"
+              icon={<SwapOutlined />}
+              onClick={() => {
+                setRenameTarget(record);
+                setRenameNewId('');
+                setRenamePreview(null);
+              }}
+            />
+          </Tooltip>
           <Popconfirm
             title="确定要删除此场景吗？"
             onConfirm={() => handleDelete(record.id)}
@@ -726,6 +798,36 @@ const SceneManagement: React.FC = () => {
             </Form.Item>
           )}
         </Form>
+      </Modal>
+
+      <Modal
+        title={`场景 ID 改名：${renameTarget?.name || ''}`}
+        open={!!renameTarget}
+        onOk={handleRename}
+        confirmLoading={renameBusy}
+        onCancel={() => {
+          setRenameTarget(null);
+          setRenamePreview(null);
+        }}
+        okText="确认改名"
+        cancelText="取消"
+      >
+        <p style={{ color: '#999', fontSize: 12 }}>
+          仅小写字母、数字、连字符，首字符须为字母数字；钥匙、用户场景配置、资源引用、智能体目录将同步更新。
+        </p>
+        <Input
+          value={renameNewId}
+          onChange={(e) => setRenameNewId(e.target.value.trim())}
+          onBlur={() => renameTarget && fetchRenamePreview(renameTarget.id, renameNewId)}
+          placeholder="新场景 ID"
+        />
+        {renamePreview && (
+          <div style={{ marginTop: 12, fontSize: 12, color: '#666' }}>
+            将同步更新：钥匙 {renamePreview.open_api_keys ?? 0} · 资源引用{' '}
+            {renamePreview.resource_refs ?? 0} · 用户场景配置 {renamePreview.user_scene_settings ?? 0} ·
+            智能体目录 {renamePreview.agent_dir ?? 0}
+          </div>
+        )}
       </Modal>
     </div>
   );
