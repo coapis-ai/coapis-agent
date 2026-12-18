@@ -77,6 +77,13 @@ server {
 
     location / {
         try_files $uri $uri/ /index.html;
+        # SPA 回退的 HTML 同样必须 no-cache：/chat 等路由的响应若不带缓存头，
+        # 浏览器会启发式缓存 → 旧 index.html 继续引用旧 hash bundle →
+        # 修复后的交互症状在用户浏览器里「复发」（2026-12-18 实锤复发类）。
+        # location = /index.html 只管直访 /index.html，管不到 SPA 路由。
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
+        add_header Pragma "no-cache";
+        add_header Expires "0";
     }
 
     # ═══════════════════════════════════════════════════════
