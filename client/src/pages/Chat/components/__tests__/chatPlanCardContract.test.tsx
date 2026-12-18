@@ -690,3 +690,38 @@ describe("ChatPlanCard · 确认门已撤除（反证）", () => {
     }
   });
 });
+
+describe("轮末退役清理（2026-12-18 R2）", () => {
+  beforeEach(() => {
+    getCurrentPlanWithScope.mockReset();
+    document.body.innerHTML = "";
+  });
+
+  it("SSE 推 null（轮末退役）→ 卡片立刻清空，不等轮询", async () => {
+    const live = plan({ name: "本轮跑完的计划" });
+    getCurrentPlanWithScope.mockResolvedValue(body([live]));
+    const { container } = render(<ChatPlanCard chatId="chat-1" isLast />);
+    await pushFocusPlanFromMock();
+    await screen.findByText("本轮跑完的计划");
+    await act(async () => {
+      sseSink.cb?.(null);
+    });
+    expect(container.textContent).toBe("");
+  });
+
+  it("接口回空时清掉本地残留，兜底轮询不再吊着上一轮的计划", async () => {
+    const live = plan({ name: "上一轮的计划" });
+    getCurrentPlanWithScope.mockResolvedValueOnce(body([live]));
+    const { container } = render(<ChatPlanCard chatId="chat-1" isLast />);
+    await waitFor(() => expect(getCurrentPlanWithScope).toHaveBeenCalled());
+    await pushFocusPlanFromMock();
+    await screen.findByText("上一轮的计划");
+    // 接口切到「空」：下一次防抖刷新必须把残留清掉
+    getCurrentPlanWithScope.mockResolvedValue(body([]));
+    await act(async () => {
+      sseSink.cb?.(live);
+      await new Promise((r) => setTimeout(r, 350));
+    });
+    expect(container.textContent).toBe("");
+  });
+});

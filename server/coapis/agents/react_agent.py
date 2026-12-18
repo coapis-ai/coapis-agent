@@ -3725,8 +3725,14 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
             logger.warning("auto plan backfill failed", exc_info=True)
             return
         logger.info(
-            "auto plan backfilled: %d done steps", len(calls),
+            "auto plan backfilled: %d steps (LLM=todo / template=done)", len(calls),
         )
+        # R3 轮次章：回填建计划也算「本轮动过计划」，不打章则
+        # turn_plan_snapshot 认不到它（消息里不留快照）、归档守卫
+        # 也跳过它——回填计划就此僵尸化（2026-12-18 拍板）。
+        from ..plan.lifecycle import mark_plan_turn_touched
+
+        mark_plan_turn_touched(notebook)
 
 
     async def _closeout_plan_progress(self) -> None:

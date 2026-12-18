@@ -1230,6 +1230,25 @@ class AgentRunner(Runner):
                         turn_interrupted=_interrupted,
                         plan_snapshot=_plan_snap,
                     )
+                    # R1 轮末退役（2026-12-18 用户拍板）：快照已冻结进本条
+                    # assistant 消息的 metadata，把本轮计划从 current 撤下并
+                    # 给 live 缓存盖退休章，下一轮不再冒充「当前计划」。
+                    from ...plan.broadcast import retire_live_plan
+                    from ...plan.lifecycle import retire_plan_at_turn_end
+
+                    _retired_plan = retire_plan_at_turn_end(
+                        plan_notebook, _plan_snap
+                    )
+                    if _retired_plan is not None:
+                        retire_live_plan(
+                            self.agent_id,
+                            [session_id, getattr(chat, "id", "")],
+                            _retired_plan.get("id"),
+                        )
+                        logger.info(
+                            "plan retired at turn end: id=%s",
+                            _retired_plan.get("id"),
+                        )
                     if _interrupted:
                         # 标记是一次性的：写过就清，别让它漂到下一轮
                         clear_turn_interrupted(chat.id)

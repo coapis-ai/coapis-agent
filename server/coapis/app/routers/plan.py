@@ -257,7 +257,13 @@ async def get_current_plan(
                 for candidate in reversed(
                     await _get_finished_plans(workspace, session_id, username)
                 ):
-                    if isinstance(candidate, dict) and plan_is_current(candidate):
+                    # finished 闸：轮中落盘、尚未收口的残计划（finished=False）
+                    # 不许在毫不相干的新一轮里顶替当前计划（2026-12-18 R1 配套）。
+                    if (
+                        isinstance(candidate, dict)
+                        and plan_is_current(candidate)
+                        and candidate.get("finished")
+                    ):
                         plan_data = _normalize_plan_data(candidate)
                         break
         except Exception:

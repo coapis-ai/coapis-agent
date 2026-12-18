@@ -51,6 +51,27 @@ def _cache_put(
         sessions.popitem(last=False)
 
 
+def retire_live_plan(
+    agent_id: str,
+    session_ids: list[str],
+    plan_id: Any = None,
+) -> None:
+    """轮末退役：给 live 缓存里的计划盖退休章，防下一轮冒充「当前计划」。
+
+    /plan/current 的第一优先级是 live 缓存；缓存条目不盖章的话，退休计划
+    在新鲜度窗口内仍会被捞回来。只动匹配 key（可再按 plan id 精确匹配），
+    不误伤同会话其他缓存。
+    """
+    for key in [k for k in (session_ids or []) if k]:
+        cache = _plan_live_cache.get(agent_id) or {}
+        cached = cache.get(key)
+        if cached is None:
+            continue
+        if plan_id is not None and cached.get("id") != plan_id:
+            continue
+        _cache_put(agent_id, key, {**cached, "retired_at_turn_end": True})
+
+
 def broadcast_plan_update(
     agent_id: str,
     payload: dict[str, Any],

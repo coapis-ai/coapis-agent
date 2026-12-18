@@ -265,6 +265,9 @@ export default function ChatPlanCard({
         // 某个键不通就换下一个，全都不通时保留上一次的结果。
       }
     }
+    // 全部候选键都拿不到计划 → 清空本地残留：否则上一轮残留在 state 里的
+    // 计划会让卡片与兜底轮询在轮次结束后继续活着（2026-12-18 R2）。
+    setPlans([]);
   }, [candidateKeys]);
 
   const scheduleRefresh = useCallback(() => {
@@ -289,6 +292,12 @@ export default function ChatPlanCard({
     if (snapshotPlan) return () => {};
     const off = subscribePlanUpdates(
       (plan: PlanStateResponse | null) => {
+        if (!plan) {
+          // 轮末退役广播：会话当前计划已撤下，立刻清掉本地残留，
+          // 不让空闲页面的兜底轮询继续吊着它（2026-12-18 R2）。
+          setPlans([]);
+          return;
+        }
         if (plan) {
           if (plan.id) pushedRef.current.add(plan.id);
           setPlans((prev) => {

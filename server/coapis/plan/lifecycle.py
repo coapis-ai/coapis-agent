@@ -151,6 +151,11 @@ def plan_is_current(
     没盖过章的一律视为过期：那些正是本规则之前留下的僵尸，宁可少显示，
     也不能让它们跑到毫不相干的轮次上。
     """
+    # 轮末退休章：快照冻结进消息后 runner 会撤下 current 并盖这个章
+    # （2026-12-18 用户拍板「轮次完成后计划写入历史，不再一直存在」）。
+    # 盖过章的一律拒认为当前计划，live 缓存 / 会话落盘兜底都别把它捞回来。
+    if saved.get("retired_at_turn_end"):
+        return False
     limit = (
         PLAN_CURRENT_MAX_AGE_SECONDS if max_age is None else float(max_age)
     )
@@ -160,6 +165,36 @@ def plan_is_current(
     if age is None:
         return False
     return age <= limit
+
+
+def retire_plan_at_turn_end(
+    notebook: Any, snapshot: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """轮末退役：快照已冻结进消息 metadata 后，把本轮计划从 current 撤下。
+
+    没有这一步，current_plan 会带着 in_progress 的步骤活过轮次边界：
+    下一轮的 /plan/current 兜底、live 缓存、会话落盘状态都还可能把它捞回来
+    冒充「当前计划」（用户 2026-12-18 拍板：轮次完成后计划写入历史，不再
+    一直存在）。退役只改 current 归属与盖章，不动历史快照本身；盖上的
+    retired_at_turn_end 章让 plan_is_current 一律拒认。
+
+    返回盖过章的快照副本（供调用方持久化/广播），本轮没有计划时返回 None。
+    """
+    if notebook is None or not isinstance(snapshot, dict) or not snapshot:
+        return None
+    try:
+        if getattr(notebook, "current_plan", None) is None:
+            return None
+        marked = dict(snapshot)
+        marked["retired_at_turn_end"] = True
+        # 塞进 last-plan 缓存：下一次 _persist_finished_plans 合并时
+        # 退休章随快照进持久化列表，刷新后兜底也认不出它。
+        notebook._qp_last_plan_data = marked
+        notebook.current_plan = None
+        return marked
+    except Exception:  # pragma: no cover - 防御：退役失败不能炸轮末
+        logger.debug("plan: retire at turn end failed", exc_info=True)
+        return None
 
 
 def _stored_plan_objects(notebook: Any) -> list[Any]:
