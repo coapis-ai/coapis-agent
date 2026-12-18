@@ -11,6 +11,7 @@ import {
   Tag,
   message,
   Popconfirm,
+  InputNumber,
   Tooltip,
 } from 'antd';
 import {
@@ -183,6 +184,7 @@ const SceneManagement: React.FC = () => {
       system_prompt: scene.system_prompt,
       welcome_message: scene.welcome_message,
       status: scene.status,
+      sort_order: scene.sort_order ?? 0,
     });
     void loadSkills();
     setModalVisible(true);
@@ -702,6 +704,14 @@ const SceneManagement: React.FC = () => {
             label="欢迎消息"
           >
             <TextArea rows={2} placeholder="您好！我是会议纪要助手..." />
+          </Form.Item>
+
+          <Form.Item
+            name="sort_order"
+            label="排序值"
+            extra="数字越小越靠前；相同按创建时间先后"
+          >
+            <InputNumber min={0} step={1} style={{ width: 120 }} placeholder="0" />
           </Form.Item>
 
           {editingScene && (

@@ -244,6 +244,11 @@ class SceneAgentService:
                 if s.primary_tag_id == tag or tag in s.tag_ids or tag in s.tags
             ]
         
+        # JSON 回退分支（无仓储）对齐仓储 ORDER BY 契约：sort_order, created_at, id
+        scenes = sorted(
+            scenes, key=lambda s: (s.sort_order or 0, s.created_at or "", s.id)
+        )
+
         return SceneListResponse(scenes=scenes, total=len(scenes))
 
     def _list_scenes_from_repository(self, status: Optional[str] = None, primary_tag_id: Optional[str] = None) -> SceneListResponse:

@@ -23,6 +23,7 @@ export interface SceneConfig {
   // Status and statistics
   status: 'active' | 'disabled' | 'deleted';
   usage_count: number;
+  sort_order?: number;
   
   // Timestamps
   created_at: string;

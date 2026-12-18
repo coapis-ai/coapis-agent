@@ -129,6 +129,7 @@ class SceneConfig(BaseModel):
     # Status and statistics
     status: str = Field(default="active", description="Scene status: active / disabled / deleted")
     usage_count: int = Field(default=0, description="Usage count for popularity sorting")
+    sort_order: int = Field(default=0, description="Manual sort weight; smaller first")
     
     # Timestamps
     created_at: str = Field(
@@ -180,6 +181,7 @@ class SceneConfigCreate(BaseModel):
     
     # Status
     status: str = Field(default="active", description="Scene status")
+    sort_order: int = Field(default=0, description="Manual sort weight; smaller first")
 
 
 class SceneConfigUpdate(BaseModel):
@@ -213,6 +215,7 @@ class SceneConfigUpdate(BaseModel):
     
     # Status
     status: Optional[str] = None
+    sort_order: Optional[int] = None
 
 
 # ---------------------------------------------------------------------------

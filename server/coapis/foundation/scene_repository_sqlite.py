@@ -55,6 +55,7 @@ _ALL_COLS = [
     *_JSON_LIST_COLS,
     *_JSON_DICT_COLS,
     "usage_count",
+    "sort_order",
 ]
 
 
@@ -115,6 +116,7 @@ class SqliteSceneRepository:
         for col in _JSON_DICT_COLS:
             d[col] = _loads_dict(d.get(col))
         d["usage_count"] = int(d.get("usage_count") or 0)
+        d["sort_order"] = int(d.get("sort_order") or 0)
         return d
 
     @staticmethod
@@ -137,6 +139,7 @@ class SqliteSceneRepository:
         for col in _JSON_DICT_COLS:
             row[col] = _dumps_dict(scene.get(col))
         row["usage_count"] = int(scene.get("usage_count") or 0)
+        row["sort_order"] = int(scene.get("sort_order") or 0)
         return row
 
     def _upsert_sql(self) -> str:
@@ -177,7 +180,7 @@ class SqliteSceneRepository:
         # 场景列表位置固定：按创建先后 + scene_id 兜底排序。
         # 旧实现按 usage_count 降序，用户每点一次场景计数就 +1，列表位置随之漂移
         # （刚点的场景会跳到第一位）。usage_count 仍保留，只用于卡片上的热度展示。
-        sql += " ORDER BY created_at ASC, scene_id ASC"
+        sql += " ORDER BY sort_order ASC, created_at ASC, scene_id ASC"
         if limit is not None:
             sql += " LIMIT ? OFFSET ?"
             params.extend([limit, offset])

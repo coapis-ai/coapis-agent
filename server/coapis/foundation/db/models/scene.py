@@ -129,6 +129,9 @@ class Scene(BaseRow):
     usage_count: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
     )
+    sort_order: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
     created_by: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[str] = mapped_column(
         Text, nullable=False, default="", server_default=text("''")
