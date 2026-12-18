@@ -317,22 +317,22 @@ export default function Sidebar({ selectedKey }: SidebarProps) {
             className={styles.sideMenu}
           />
 
-          <div className={styles.collapseToggleContainer}>
-            <Button
-              type="text"
-              icon={
-                collapsed ? (
-                  <SparkMenuExpandLine size={20} />
-                ) : (
-                  <SparkMenuFoldLine size={20} />
-                )
-              }
-              onClick={() => setCollapsed(!collapsed)}
-              className={styles.collapseToggle}
-            />
-          </div>
         </>
       )}
+      <div className={styles.collapseToggleContainer}>
+        <Button
+          type="text"
+          icon={
+            collapsed ? (
+              <SparkMenuExpandLine size={20} />
+            ) : (
+              <SparkMenuFoldLine size={20} />
+            )
+          }
+          onClick={() => setCollapsed(!collapsed)}
+          className={styles.collapseToggle}
+        />
+      </div>
     </Sider>
   );
 }
