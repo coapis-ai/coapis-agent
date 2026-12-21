@@ -10,11 +10,16 @@ Design principle -- split HARD signals from SOFT signals:
 
   HARD (a mismatch = real regression = fail):
     * the response must reach status=completed
-    * the ordered set of tool calls must match (a dropped/extra tool call is
-      exactly the kind of silent regression a static import-ratchet misses)
+    * every BUSINESS tool the baseline invoked must still be invoked in the
+      replay (a *dropped* real tool call is exactly the silent regression a
+      static import-ratchet misses). Set-based, so a different count of the
+      same tool is non-determinism, not a failure.
     * an error present in the replay but not the baseline
 
   SOFT (a mismatch = report, but do NOT fail):
+    * plan bookkeeping calls (finish_subtask/finish_plan/...) -- count varies
+      run to run by design, never a gate
+    * extra business tools, and business-tool count/order drift
     * aggregated answer text similarity (LLM wording varies run to run)
     * message-type skeleton differences (reasoning text is non-deterministic)
 
@@ -26,6 +31,38 @@ from __future__ import annotations
 import re
 from difflib import SequenceMatcher
 from typing import Any
+
+# Plan-lifecycle / bookkeeping tools. These are CoApis plan-subsystem tools,
+# NOT the user's business tools. Their *count* per run is non-deterministic
+# (the model may call finish_subtask once or several times, finish_plan may or
+# may not fire), so they must NEVER be a HARD gate -- otherwise a kernel switch
+# that is behaviourally identical gets failed just because it registered a
+# step a different number of times (the exact false-failure seen on 2026-12-21:
+# tool_mcp baseline had finish_subtask x4, a clean replay had x1, and the
+# whole-sample tool-list equality flagged a HARD "regression" that was not one).
+#
+# Source of truth for the names: react_agent.py `_PLAN_TOUCH_TOOLS` (the
+# authoritative "is this turn doing plan work" set) plus the bookkeeping verbs
+# in plan/naming.py. Keep this in sync -- test_golden_ruler.py asserts it.
+_BOOKKEEPING_TOOLS = frozenset(
+    {
+        "create_plan",
+        "revise_current_plan",
+        "finish_plan",
+        "finish_subtask",
+        "update_subtask_state",
+        "view_subtasks",
+        "get_subtask_ids",
+    }
+)
+
+
+def split_tools(tool_calls):
+    """Partition an ordered tool-call list into (business, bookkeeping)."""
+    business = [t for t in tool_calls if t not in _BOOKKEEPING_TOOLS]
+    bookkeeping = [t for t in tool_calls if t in _BOOKKEEPING_TOOLS]
+    return business, bookkeeping
+
 
 # Fields that change run-to-run and must never be compared.
 _VOLATILE_KEYS = {
@@ -150,14 +187,47 @@ def diff(base_fp: dict, replay_fp: dict, *, min_text_similarity: float = 0.0) ->
     if replay_fp.get("error") and not base_fp.get("error"):
         hard.append(f"replay raised an error: {replay_fp['error']}")
 
-    # HARD: tool-call set must match when the baseline used tools
+    # HARD: every BUSINESS tool the baseline invoked must still be invoked in
+    # the replay ("no dropped tool call"). This is the silent-regression the
+    # static import-ratchet cannot see: a kernel switch that stops calling a
+    # real tool (web_search, read_file, ...). Comparison is set-based on the
+    # business subset, so a different *count* of the same tool (web_search x2
+    # vs x3) is non-determinism, not a regression -- it goes to SOFT below.
     base_tools = list(base_fp.get("tool_calls") or [])
     replay_tools = list(replay_fp.get("tool_calls") or [])
-    if base_tools:
-        if base_tools != replay_tools:
+    base_business, base_bookkeeping = split_tools(base_tools)
+    replay_business, replay_bookkeeping = split_tools(replay_tools)
+
+    if base_business:
+        replay_biz_set = set(replay_business)
+        missing = [t for t in dict.fromkeys(base_business) if t not in replay_biz_set]
+        if missing:
             hard.append(
-                f"tool calls differ: baseline={base_tools} replay={replay_tools}"
+                f"business tool call(s) dropped in replay: {missing} "
+                f"(baseline_business={base_business} replay_business={replay_business})"
             )
+
+    # SOFT: extra business tools the baseline never called (could be a real
+    # behaviour change, but also plain non-determinism -- report, do not fail).
+    extra_biz = sorted(set(replay_business) - set(base_business))
+    if extra_biz:
+        soft.append(f"replay invoked business tool(s) absent from baseline: {extra_biz}")
+
+    # SOFT: count/order drift among the business tools that ARE present.
+    if base_business != replay_business and not (
+        base_business and set(base_business) - set(replay_business)
+    ):
+        soft.append(
+            f"business tool count/order differs: baseline={base_business} "
+            f"replay={replay_business}"
+        )
+
+    # SOFT: plan bookkeeping calls (count is non-deterministic by design).
+    if base_bookkeeping != replay_bookkeeping:
+        soft.append(
+            f"plan bookkeeping calls differ (non-deterministic): "
+            f"baseline={base_bookkeeping} replay={replay_bookkeeping}"
+        )
 
     # SOFT: tool-output set
     if list(base_fp.get("tool_outputs") or []) != list(replay_fp.get("tool_outputs") or []):

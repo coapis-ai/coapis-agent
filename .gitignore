@@ -149,3 +149,8 @@ tmp/
 server/system/tool_usage.jsonl
 server/system/skill_evolution/trigger_effectiveness.json
 server/system/skill_evolution/trigger_log.jsonl*
+
+# Golden-ruler replay output is transient verification artifacts (regenerated
+# on every `replay.py --save-replay`), not baselines. The committed baselines
+# live in server/tests/golden/samples/ and ARE tracked.
+server/tests/golden/replays/

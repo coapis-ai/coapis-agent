@@ -71,6 +71,24 @@ def _tool_stream():
     ]
 
 
+def _bookkeeping_stream(n_finish=1, n_search=1):
+    """A stream calling web_search n_search times + finish_subtask n_finish times.
+
+    Models a real plan-driven run: the business tool (web_search) is stable,
+    the bookkeeping count (finish_subtask) varies run to run.
+    """
+    events = [_response_completed(seq=0, status="created")]
+    seq = 1
+    for _ in range(n_search):
+        events.append(_plugin_call("web_search", seq=seq)); seq += 1
+        events.append(_plugin_call_output("web_search", seq=seq)); seq += 1
+    for _ in range(n_finish):
+        events.append(_plugin_call("finish_subtask", seq=seq)); seq += 1
+        events.append(_plugin_call_output("finish_subtask", seq=seq)); seq += 1
+    events.append(_response_completed(seq=seq))
+    return events
+
+
 # ── 1. baseline samples must be well-formed ───────────────────────────────
 
 def _sample_paths():
@@ -115,7 +133,7 @@ def test_dropped_tool_call_is_caught():
               if not (e.get("type") == "plugin_call" and e.get("status") == "completed")]
     result = diff(base, fingerprint(replay))
     assert not result["passed"]
-    assert any("tool calls differ" in h for h in result["hard_failures"])
+    assert any("dropped" in h for h in result["hard_failures"])
 
 
 def test_never_completing_stream_is_caught():
@@ -161,3 +179,82 @@ def test_volatile_fields_do_not_affect_fingerprint():
                 if isinstance(blk, dict) and isinstance(blk.get("data"), dict):
                     blk["data"]["call_id"] = "different_call"
     assert fingerprint(a) == fingerprint(b)
+
+
+# ── 4. bookkeeping tools must NOT be a HARD gate (the 2026-12-21 false-fail) ──
+
+def test_bookkeeping_count_drift_is_soft_not_fatal():
+    """finish_subtask x1 vs x4 is non-determinism, NOT a regression.
+
+    This is the exact false-failure seen on 2026-12-21: the tool_mcp baseline
+    had finish_subtask x4, a clean replay had x1, and whole-sample tool-list
+    equality flagged a HARD 'regression' that was not one.
+    """
+    base = fingerprint(_bookkeeping_stream(n_finish=1))
+    replay = fingerprint(_bookkeeping_stream(n_finish=4))
+    result = diff(base, replay)
+    assert result["passed"], result["hard_failures"]
+    assert any("bookkeeping" in s for s in result["soft_notes"])
+
+
+def test_business_tool_count_drift_is_soft_not_fatal():
+    """web_search x1 vs x3 is non-determinism, not a dropped/added tool."""
+    replay = [
+        _response_completed(seq=0, status="created"),
+        _plugin_call("web_search", seq=1), _plugin_call_output("web_search", seq=2),
+        _plugin_call("web_search", seq=3), _plugin_call_output("web_search", seq=4),
+        _plugin_call("web_search", seq=5), _plugin_call_output("web_search", seq=6),
+        _response_completed(seq=7),
+    ]
+    result = diff(fingerprint(_tool_stream()), fingerprint(replay))
+    assert result["passed"], result["hard_failures"]
+
+
+def test_extra_business_tool_is_soft_not_fatal():
+    """An extra business tool the baseline never called is reported, not failed."""
+    replay = _tool_stream() + [
+        _plugin_call("read_file", seq=6), _plugin_call_output("read_file", seq=7),
+        _response_completed(seq=8),
+    ]
+    result = diff(fingerprint(_tool_stream()), fingerprint(replay))
+    assert result["passed"], result["hard_failures"]
+    assert any("absent from baseline" in s for s in result["soft_notes"])
+
+
+def test_bookkeeping_does_not_mask_dropped_business_tool():
+    """Bookkeeping noise must not hide a genuinely dropped business tool."""
+    base = fingerprint(_bookkeeping_stream(n_finish=2, n_search=1))  # web_search + 2x
+    replay = [_response_completed(seq=0, status="created")]  # finish_subtask x3, NO web_search
+    seq = 1
+    for _ in range(3):
+        replay.append(_plugin_call("finish_subtask", seq=seq)); seq += 1
+        replay.append(_plugin_call_output("finish_subtask", seq=seq)); seq += 1
+    replay.append(_response_completed(seq=seq))
+    result = diff(base, fingerprint(replay))
+    assert not result["passed"]
+    assert any("dropped" in h for h in result["hard_failures"])
+
+
+def test_bookkeeping_tools_cover_plan_touch_tools():
+    """core._BOOKKEEPING_TOOLS must cover react_agent._PLAN_TOUCH_TOOLS.
+
+    Drift guard: if someone adds a new plan tool to the authoritative
+    _PLAN_TOUCH_TOOLS set but forgets core._BOOKKEEPING_TOOLS, the new tool
+    would silently become a HARD gate and re-introduce the false-failure.
+    Parses the source (no heavy import of react_agent).
+    """
+    import re as _re
+    from core import _BOOKKEEPING_TOOLS
+    src_path = (Path(__file__).resolve().parent.parent
+                / "coapis" / "agents" / "react_agent.py")
+    src = src_path.read_text(encoding="utf-8")
+    m = _re.search(r"_PLAN_TOUCH_TOOLS[^=]*=\s*frozenset\(\s*\{(.*?)\}\s*,?\s*\)",
+                   src, _re.S)
+    assert m, "could not locate _PLAN_TOUCH_TOOLS in react_agent.py"
+    plan_tools = set(_re.findall(r'"([a-z_]+)"', m.group(1)))
+    assert plan_tools, "parsed an empty _PLAN_TOUCH_TOOLS set"
+    missing = plan_tools - set(_BOOKKEEPING_TOOLS)
+    assert not missing, (
+        f"core._BOOKKEEPING_TOOLS is missing plan tool(s) {sorted(missing)}; "
+        "keep it in sync with react_agent._PLAN_TOUCH_TOOLS so new plan tools "
+        "do not silently become HARD gates.")
