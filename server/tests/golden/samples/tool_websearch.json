@@ -1,0 +1,5894 @@
+{
+  "prompt": "请调用 web_search 工具搜索关键词 'Python 3.12 新特性'，只调用一次工具，然后简短说明。",
+  "agent_id": "user:admin",
+  "backend": "http://127.0.0.1:4308",
+  "session_id": "golden-acb9494c26f8",
+  "http_status": 200,
+  "recorded_at": "2026-12-21T00:31:05+0800",
+  "elapsed_seconds": 15.28,
+  "done_received": false,
+  "event_count": 397,
+  "signature": {
+    "event_type_counts": {
+      "response": 3,
+      "message": 10,
+      "content": 384
+    },
+    "tool_calls": [],
+    "completed": true,
+    "error": null
+  },
+  "events": [
+    {
+      "sequence_number": 0,
+      "object": "response",
+      "status": "created",
+      "error": null,
+      "id": "response_62da9439-f5b4-4ac3-a2a8-fcace296c704",
+      "created_at": 1797784250,
+      "completed_at": null,
+      "output": null,
+      "usage": null,
+      "session_id": "console:admin",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 1,
+      "object": "response",
+      "status": "in_progress",
+      "error": null,
+      "id": "response_62da9439-f5b4-4ac3-a2a8-fcace296c704",
+      "created_at": 1797784250,
+      "completed_at": null,
+      "output": null,
+      "usage": null,
+      "session_id": "console:admin",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 2,
+      "object": "message",
+      "status": "in_progress",
+      "error": null,
+      "id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "type": "reasoning",
+      "role": "assistant",
+      "content": null,
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": {
+        "invocation_id": "chatcmpl-eefb582bd6754ceba219b8eb",
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 3,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "用户",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 4,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "要求",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 5,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "调用",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 6,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": " web",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 7,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "_search",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 8,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 9,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "搜索",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 10,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": " '",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 11,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "Python",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 12,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 13,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "3",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 14,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": ".",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 15,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "1",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 16,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "2",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 17,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 18,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "新",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 19,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "特性",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 20,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "'",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 21,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 22,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "只",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 23,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "调用",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 24,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "一次",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 25,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 26,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "然后",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 27,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "简短",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 28,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "说明",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 29,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 30,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "直接",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 31,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "执行",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 32,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "text": "。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 33,
+      "object": "message",
+      "status": "in_progress",
+      "error": null,
+      "id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "type": "plugin_call",
+      "role": "assistant",
+      "content": null,
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": {
+        "invocation_id": "chatcmpl-eefb582bd6754ceba219b8eb",
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 34,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": ""
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 35,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 36,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 37,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 38,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 39,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 40,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "3"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 41,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 42,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "1"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 43,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "2"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 44,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 45,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 46,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 47,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 48,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 49,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "5"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 50,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 51,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 52,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{\"query\": \"Python 3.12 新特性\", \"max_results\": \"5\"}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 53,
+      "object": "content",
+      "status": "completed",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "arguments": "{\"query\": \"Python 3.12 新特性\", \"max_results\": \"5\"}"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 54,
+      "object": "message",
+      "status": "completed",
+      "error": null,
+      "id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+      "type": "plugin_call",
+      "role": "assistant",
+      "content": [
+        {
+          "sequence_number": null,
+          "object": "content",
+          "status": null,
+          "error": null,
+          "type": "data",
+          "index": null,
+          "delta": false,
+          "msg_id": null,
+          "data": {
+            "call_id": "call_9ce62e9cccc745f187c619de",
+            "name": "web_search",
+            "arguments": "{\"query\": \"Python 3.12 新特性\", \"max_results\": \"5\"}"
+          }
+        }
+      ],
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": {
+        "invocation_id": "chatcmpl-eefb582bd6754ceba219b8eb",
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 55,
+      "object": "message",
+      "status": "in_progress",
+      "error": null,
+      "id": "msg_73cbea37-aee5-46ad-861a-4ce00df331fd",
+      "type": "plugin_call_output",
+      "role": "tool",
+      "content": null,
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 56,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_73cbea37-aee5-46ad-861a-4ce00df331fd",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "output": ""
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 57,
+      "object": "content",
+      "status": "completed",
+      "error": null,
+      "type": "data",
+      "index": 0,
+      "delta": false,
+      "msg_id": "msg_73cbea37-aee5-46ad-861a-4ce00df331fd",
+      "data": {
+        "call_id": "call_9ce62e9cccc745f187c619de",
+        "name": "web_search",
+        "output": "[{\"type\": \"text\", \"text\": \"{\\\"results\\\": [{\\\"title\\\": \\\"Welcome to Python.org\\\", \\\"url\\\": \\\"https://www.python.org/\\\", \\\"snippet\\\": \\\"The mission of the Python Software Foundation is to promote, protect, and advance the Python programming language, and to …阅读更多\\\"}, {\\\"title\\\": \\\"Python 3.15 documentation\\\", \\\"url\\\": \\\"https://docs.python.org/zh-cn/\\\", \\\"snippet\\\": \\\"1 天前 · Python 开发者指南 有关如何为 Python 做贡献的信息 Python 打包用户指南 与 Python 打包有关的资源 音频/视频讲座 来自社 …阅读更多\\\"}, {\\\"title\\\": \\\"Python 基础教程 | 菜鸟教程\\\", \\\"url\\\": \\\"https://www.runoob.com/python/python-tutorial.html\\\", \\\"snippet\\\": \\\"Python 基础教程 Python 是一种解释型、面向对象、动态数据类型的高级程序设计语言。 Python 由 Guido van Rossum 于 1989 年底 …阅读更多\\\"}, {\\\"title\\\": \\\"欢迎来到 Python - Python 编程语言\\\", \\\"url\\\": \\\"https://pythonlang.cn/\\\", \\\"snippet\\\": \\\"了解更多简单数学函数。 掌握其他语言的资深程序员可以极快地上手 Python，初学者也会发现其清晰的语法和缩进结构易学易懂。 通 …阅读更多\\\"}], \\\"count\\\": 4, \\\"backend\\\": \\\"browser\\\", \\\"query\\\": \\\"Python 3.12 新特性\\\"}\", \"id\": \"67ec2cb5eaa04a789693218d301cded8\", \"created_at\": \"2026-12-21T00:31:01.654582\", \"finished_at\": null}]"
+      },
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 58,
+      "object": "message",
+      "status": "completed",
+      "error": null,
+      "id": "msg_73cbea37-aee5-46ad-861a-4ce00df331fd",
+      "type": "plugin_call_output",
+      "role": "tool",
+      "content": [
+        {
+          "sequence_number": null,
+          "object": "content",
+          "status": null,
+          "error": null,
+          "type": "data",
+          "index": null,
+          "delta": false,
+          "msg_id": null,
+          "data": {
+            "call_id": "call_9ce62e9cccc745f187c619de",
+            "name": "web_search",
+            "output": "[{\"type\": \"text\", \"text\": \"{\\\"results\\\": [{\\\"title\\\": \\\"Welcome to Python.org\\\", \\\"url\\\": \\\"https://www.python.org/\\\", \\\"snippet\\\": \\\"The mission of the Python Software Foundation is to promote, protect, and advance the Python programming language, and to …阅读更多\\\"}, {\\\"title\\\": \\\"Python 3.15 documentation\\\", \\\"url\\\": \\\"https://docs.python.org/zh-cn/\\\", \\\"snippet\\\": \\\"1 天前 · Python 开发者指南 有关如何为 Python 做贡献的信息 Python 打包用户指南 与 Python 打包有关的资源 音频/视频讲座 来自社 …阅读更多\\\"}, {\\\"title\\\": \\\"Python 基础教程 | 菜鸟教程\\\", \\\"url\\\": \\\"https://www.runoob.com/python/python-tutorial.html\\\", \\\"snippet\\\": \\\"Python 基础教程 Python 是一种解释型、面向对象、动态数据类型的高级程序设计语言。 Python 由 Guido van Rossum 于 1989 年底 …阅读更多\\\"}, {\\\"title\\\": \\\"欢迎来到 Python - Python 编程语言\\\", \\\"url\\\": \\\"https://pythonlang.cn/\\\", \\\"snippet\\\": \\\"了解更多简单数学函数。 掌握其他语言的资深程序员可以极快地上手 Python，初学者也会发现其清晰的语法和缩进结构易学易懂。 通 …阅读更多\\\"}], \\\"count\\\": 4, \\\"backend\\\": \\\"browser\\\", \\\"query\\\": \\\"Python 3.12 新特性\\\"}\", \"id\": \"67ec2cb5eaa04a789693218d301cded8\", \"created_at\": \"2026-12-21T00:31:01.654582\", \"finished_at\": null}]"
+          }
+        }
+      ],
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": null,
+      "object": "message",
+      "status": "completed",
+      "error": null,
+      "id": "msg_7bc4c16b-2a1f-421f-81ec-32d3d25f8fcf",
+      "type": "reasoning",
+      "role": "assistant",
+      "content": null,
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": null
+    },
+    {
+      "sequence_number": 59,
+      "object": "message",
+      "status": "in_progress",
+      "error": null,
+      "id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "type": "reasoning",
+      "role": "assistant",
+      "content": null,
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": {
+        "invocation_id": "chatcmpl-11d6482b5b194c9288d3f9b8",
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 60,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "搜索结果",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 61,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "质量",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 62,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "很差",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 63,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 64,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "没有",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 65,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "直接",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 66,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "命中",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 67,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": " Python",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 68,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 69,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "3",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 70,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": ".",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 71,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "1",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 72,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "2",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 73,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 74,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "新",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 75,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "特性的",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 76,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "内容",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 77,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 78,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "我应该",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 79,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "如实",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 80,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "说明",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 81,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 82,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "用户",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 83,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "要求",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 84,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "\"",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 85,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "简短",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 86,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "说明",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 87,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "\"",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 88,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 89,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "且",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 90,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "只",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 91,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "调用",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 92,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "一次",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 93,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "工具",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 94,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 95,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "\n\n",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 96,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "我要",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 97,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "诚实",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 98,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "说明",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 99,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "：",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 100,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "搜索",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 101,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "已",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 102,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "执行",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 103,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 104,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "但",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 105,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "返回",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 106,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "结果",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 107,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "都是",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 108,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": " Python",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 109,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 110,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "官网",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 111,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "首页",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 112,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "、",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 113,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "教程",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 114,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "类",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 115,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "页面",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 116,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 117,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "没有",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 118,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 119,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "3",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 120,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": ".",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 121,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "1",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 122,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "2",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 123,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 124,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "新",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 125,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "特性的",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 126,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "实质",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 127,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "内容",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 128,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 129,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "可以",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 130,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "基于",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 131,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "我的",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 132,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "已有",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 133,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "知识",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 134,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "补充",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 135,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "说明",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 136,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "（",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 137,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "标注",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 138,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "这是",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 139,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "我知道",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 140,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "的",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 141,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 142,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "不是",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 143,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "搜索结果",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 144,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "）。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 145,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "\n\n",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 146,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "按",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 147,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "用户",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 148,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "偏好",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 149,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "：",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 150,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "简洁",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 151,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "、",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 152,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "不",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 153,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "建",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 154,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "文件",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 155,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 156,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "回答",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 157,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "控制在",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 158,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "简短",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 159,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "范围",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 160,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 161,
+      "object": "message",
+      "status": "in_progress",
+      "error": null,
+      "id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "type": "message",
+      "role": "assistant",
+      "content": null,
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": {
+        "invocation_id": "chatcmpl-11d6482b5b194c9288d3f9b8",
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 162,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "搜索",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 163,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "已",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 164,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "执行",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 165,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "一次",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 166,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 167,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "但",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 168,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "**",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 169,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "结果",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 170,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "没有",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 171,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "实质",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 172,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "命中",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 173,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "**",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 174,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "：",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 175,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "返回",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 176,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "的",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 177,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 178,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "4",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 179,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 180,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "条",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 181,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "都是",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 182,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " Python",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 183,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 184,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "官网",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 185,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "首页",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 186,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "、",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 187,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "菜鸟",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 188,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "教程",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 189,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "和",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 190,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "文档",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 191,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "首页",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 192,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 193,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "没有",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 194,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "一条",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 195,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "讲",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 196,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 197,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "3",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 198,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": ".",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 199,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "1",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 200,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "2",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 201,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 202,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "具体",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 203,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "特性",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 204,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 205,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "搜索引擎",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 206,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "（",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 207,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "browser",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 208,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 209,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "后端",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 210,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "）",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 211,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "对",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 212,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "中文",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 213,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "关键词",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 214,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "的",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 215,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "长",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 216,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "尾",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 217,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "技术",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 218,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "话题",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 219,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "召回",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 220,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "很差",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 221,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 222,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "\n\n基于",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 223,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "我自己的",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 224,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "知识",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 225,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "补",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 226,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "一句",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 227,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "（",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 228,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "非",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 229,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "本次",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 230,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "搜索结果",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 231,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "）",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 232,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "：",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 233,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "Python",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 234,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 235,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "3",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 236,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": ".",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 237,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "1",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 238,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "2",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 239,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 240,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "的重点",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 241,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "是",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 242,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "**",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 243,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "性能",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 244,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "改进",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 245,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "（",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 246,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "提议",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 247,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "引入",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 248,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " \"",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 249,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "im",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 250,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "proved",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 251,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " error",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 252,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " messages",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 253,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "\"",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 254,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 255,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "之外的",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 256,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " f",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 257,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "-string",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 258,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 259,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "语法",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 260,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "放宽",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 261,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "、",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 262,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "PE",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 263,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "P",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 264,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 265,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "6",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 266,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "9",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 267,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "5",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 268,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 269,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "类型",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 270,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "参数",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 271,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "语法",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 272,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " `",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 273,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "def",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 274,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " f",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 275,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "[T",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 276,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "](",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 277,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "x",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 278,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": ":",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 279,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " T",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 280,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": ")`",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 281,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "、",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 282,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "PE",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 283,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "P",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 284,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 285,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "7",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 286,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "0",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 287,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "1",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 288,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 289,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "的",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 290,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " f",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 291,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "-string",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 292,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 293,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "嵌套",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 294,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "引",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 295,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "号",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 296,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "支持",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 297,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "）**",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 298,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 299,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "以及",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 300,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "标准",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 301,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "库",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 302,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "层面",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 303,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " `",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 304,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "path",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 305,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "lib",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 306,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "`",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 307,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "、",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 308,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "`",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 309,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "typing",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 310,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "`",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 311,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 312,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "的",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 313,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "增强",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 314,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "和",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 315,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "逐",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 316,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "解释",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 317,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "器",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 318,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " G",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 319,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "IL",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 320,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "（",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 321,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "PE",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 322,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "P",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 323,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 324,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "6",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 325,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "8",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 326,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "4",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 327,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 328,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "需",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 329,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " C",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 330,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "-API",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 331,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 332,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "层",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 333,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "使用",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 334,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "）。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 335,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "\n\n需要",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 336,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "更",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 337,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "准确",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 338,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "的内容",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 339,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "的话",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 340,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 341,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "两个",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 342,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "办法",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 343,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "：",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 344,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "换个",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 345,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "搜索",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 346,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "词",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 347,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "（",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 348,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "如",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 349,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " `",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 350,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "PE",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 351,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "P",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 352,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 353,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "6",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 354,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "9",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 355,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "5",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 356,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " Python",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 357,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 358,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "3",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 359,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": ".",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 360,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "1",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 361,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "2",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 362,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "`",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 363,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "）",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 364,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "再",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 365,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "搜",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 366,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 367,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "或直接",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 368,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "让我",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 369,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "读",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 370,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "官方",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 371,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " \"",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 372,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "What",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 373,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "'s",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 374,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " New",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 375,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " in",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 376,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " Python",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 377,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 378,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "3",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 379,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": ".",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 380,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "1",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 381,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "2",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 382,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "\"",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 383,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 384,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "页面",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 385,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 386,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "要我",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 387,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "继续",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 388,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "吗",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 389,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "？",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 390,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "搜索结果质量很差，没有直接命中 Python 3.12 新特性的内容。我应该如实说明。用户要求\"简短说明\"，且只调用一次工具。\n\n我要诚实说明：搜索已执行，但返回结果都是 Python 官网首页、教程类页面，没有 3.12 新特性的实质内容。可以基于我的已有知识补充说明（标注这是我知道的，不是搜索结果）。\n\n按用户偏好：简洁、不建文件。回答控制在简短范围。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 391,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "text": "搜索已执行一次，但**结果没有实质命中**：返回的 4 条都是 Python 官网首页、菜鸟教程和文档首页，没有一条讲 3.12 具体特性。搜索引擎（browser 后端）对中文关键词的长尾技术话题召回很差。\n\n基于我自己的知识补一句（非本次搜索结果）：Python 3.12 的重点是**性能改进（提议引入 \"improved error messages\" 之外的 f-string 语法放宽、PEP 695 类型参数语法 `def f[T](x: T)`、PEP 701 的 f-string 嵌套引号支持）**，以及标准库层面 `pathlib`、`typing` 的增强和逐解释器 GIL（PEP 684，需 C-API 层使用）。\n\n需要更准确的内容的话，两个办法：换个搜索词（如 `PEP 695 Python 3.12`）再搜，或直接让我读官方 \"What's New in Python 3.12\" 页面。要我继续吗？",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 392,
+      "object": "content",
+      "status": "completed",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": null,
+      "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "text": "搜索结果质量很差，没有直接命中 Python 3.12 新特性的内容。我应该如实说明。用户要求\"简短说明\"，且只调用一次工具。\n\n我要诚实说明：搜索已执行，但返回结果都是 Python 官网首页、教程类页面，没有 3.12 新特性的实质内容。可以基于我的已有知识补充说明（标注这是我知道的，不是搜索结果）。\n\n按用户偏好：简洁、不建文件。回答控制在简短范围。搜索结果质量很差，没有直接命中 Python 3.12 新特性的内容。我应该如实说明。用户要求\"简短说明\"，且只调用一次工具。\n\n我要诚实说明：搜索已执行，但返回结果都是 Python 官网首页、教程类页面，没有 3.12 新特性的实质内容。可以基于我的已有知识补充说明（标注这是我知道的，不是搜索结果）。\n\n按用户偏好：简洁、不建文件。回答控制在简短范围。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 393,
+      "object": "message",
+      "status": "completed",
+      "error": null,
+      "id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+      "type": "reasoning",
+      "role": "assistant",
+      "content": [
+        {
+          "sequence_number": 392,
+          "object": "content",
+          "status": "completed",
+          "error": null,
+          "type": "text",
+          "index": 0,
+          "delta": null,
+          "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+          "text": "搜索结果质量很差，没有直接命中 Python 3.12 新特性的内容。我应该如实说明。用户要求\"简短说明\"，且只调用一次工具。\n\n我要诚实说明：搜索已执行，但返回结果都是 Python 官网首页、教程类页面，没有 3.12 新特性的实质内容。可以基于我的已有知识补充说明（标注这是我知道的，不是搜索结果）。\n\n按用户偏好：简洁、不建文件。回答控制在简短范围。搜索结果质量很差，没有直接命中 Python 3.12 新特性的内容。我应该如实说明。用户要求\"简短说明\"，且只调用一次工具。\n\n我要诚实说明：搜索已执行，但返回结果都是 Python 官网首页、教程类页面，没有 3.12 新特性的实质内容。可以基于我的已有知识补充说明（标注这是我知道的，不是搜索结果）。\n\n按用户偏好：简洁、不建文件。回答控制在简短范围。"
+        }
+      ],
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": {
+        "invocation_id": "chatcmpl-11d6482b5b194c9288d3f9b8",
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 394,
+      "object": "message",
+      "status": "completed",
+      "error": null,
+      "id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "sequence_number": null,
+          "object": "content",
+          "status": null,
+          "error": null,
+          "type": "text",
+          "index": 0,
+          "delta": null,
+          "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+          "text": "搜索已执行一次，但**结果没有实质命中**：返回的 4 条都是 Python 官网首页、菜鸟教程和文档首页，没有一条讲 3.12 具体特性。搜索引擎（browser 后端）对中文关键词的长尾技术话题召回很差。\n\n基于我自己的知识补一句（非本次搜索结果）：Python 3.12 的重点是**性能改进（提议引入 \"improved error messages\" 之外的 f-string 语法放宽、PEP 695 类型参数语法 `def f[T](x: T)`、PEP 701 的 f-string 嵌套引号支持）**，以及标准库层面 `pathlib`、`typing` 的增强和逐解释器 GIL（PEP 684，需 C-API 层使用）。\n\n需要更准确的内容的话，两个办法：换个搜索词（如 `PEP 695 Python 3.12`）再搜，或直接让我读官方 \"What's New in Python 3.12\" 页面。要我继续吗？搜索已执行一次，但**结果没有实质命中**：返回的 4 条都是 Python 官网首页、菜鸟教程和文档首页，没有一条讲 3.12 具体特性。搜索引擎（browser 后端）对中文关键词的长尾技术话题召回很差。\n\n基于我自己的知识补一句（非本次搜索结果）：Python 3.12 的重点是**性能改进（提议引入 \"improved error messages\" 之外的 f-string 语法放宽、PEP 695 类型参数语法 `def f[T](x: T)`、PEP 701 的 f-string 嵌套引号支持）**，以及标准库层面 `pathlib`、`typing` 的增强和逐解释器 GIL（PEP 684，需 C-API 层使用）。\n\n需要更准确的内容的话，两个办法：换个搜索词（如 `PEP 695 Python 3.12`）再搜，或直接让我读官方 \"What's New in Python 3.12\" 页面。要我继续吗？"
+        },
+        {
+          "sequence_number": null,
+          "object": "content",
+          "status": null,
+          "error": null,
+          "type": "text",
+          "index": 1,
+          "delta": null,
+          "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+          "text": ""
+        }
+      ],
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": {
+        "invocation_id": "chatcmpl-11d6482b5b194c9288d3f9b8",
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 395,
+      "object": "response",
+      "status": "completed",
+      "error": null,
+      "id": "response_62da9439-f5b4-4ac3-a2a8-fcace296c704",
+      "created_at": 1797784250,
+      "completed_at": 1797784265,
+      "output": [
+        {
+          "sequence_number": 54,
+          "object": "message",
+          "status": "completed",
+          "error": null,
+          "id": "msg_be7371c8-001c-4057-9cfa-6f52213d353d",
+          "type": "plugin_call",
+          "role": "assistant",
+          "content": [
+            {
+              "sequence_number": null,
+              "object": "content",
+              "status": null,
+              "error": null,
+              "type": "data",
+              "index": null,
+              "delta": false,
+              "msg_id": null,
+              "data": {
+                "call_id": "call_9ce62e9cccc745f187c619de",
+                "name": "web_search",
+                "arguments": "{\"query\": \"Python 3.12 新特性\", \"max_results\": \"5\"}"
+              }
+            }
+          ],
+          "code": null,
+          "message": null,
+          "usage": null,
+          "metadata": {
+            "invocation_id": "chatcmpl-eefb582bd6754ceba219b8eb"
+          }
+        },
+        {
+          "sequence_number": 58,
+          "object": "message",
+          "status": "completed",
+          "error": null,
+          "id": "msg_73cbea37-aee5-46ad-861a-4ce00df331fd",
+          "type": "plugin_call_output",
+          "role": "tool",
+          "content": [
+            {
+              "sequence_number": null,
+              "object": "content",
+              "status": null,
+              "error": null,
+              "type": "data",
+              "index": null,
+              "delta": false,
+              "msg_id": null,
+              "data": {
+                "call_id": "call_9ce62e9cccc745f187c619de",
+                "name": "web_search",
+                "output": "[{\"type\": \"text\", \"text\": \"{\\\"results\\\": [{\\\"title\\\": \\\"Welcome to Python.org\\\", \\\"url\\\": \\\"https://www.python.org/\\\", \\\"snippet\\\": \\\"The mission of the Python Software Foundation is to promote, protect, and advance the Python programming language, and to …阅读更多\\\"}, {\\\"title\\\": \\\"Python 3.15 documentation\\\", \\\"url\\\": \\\"https://docs.python.org/zh-cn/\\\", \\\"snippet\\\": \\\"1 天前 · Python 开发者指南 有关如何为 Python 做贡献的信息 Python 打包用户指南 与 Python 打包有关的资源 音频/视频讲座 来自社 …阅读更多\\\"}, {\\\"title\\\": \\\"Python 基础教程 | 菜鸟教程\\\", \\\"url\\\": \\\"https://www.runoob.com/python/python-tutorial.html\\\", \\\"snippet\\\": \\\"Python 基础教程 Python 是一种解释型、面向对象、动态数据类型的高级程序设计语言。 Python 由 Guido van Rossum 于 1989 年底 …阅读更多\\\"}, {\\\"title\\\": \\\"欢迎来到 Python - Python 编程语言\\\", \\\"url\\\": \\\"https://pythonlang.cn/\\\", \\\"snippet\\\": \\\"了解更多简单数学函数。 掌握其他语言的资深程序员可以极快地上手 Python，初学者也会发现其清晰的语法和缩进结构易学易懂。 通 …阅读更多\\\"}], \\\"count\\\": 4, \\\"backend\\\": \\\"browser\\\", \\\"query\\\": \\\"Python 3.12 新特性\\\"}\", \"id\": \"67ec2cb5eaa04a789693218d301cded8\", \"created_at\": \"2026-12-21T00:31:01.654582\", \"finished_at\": null}]"
+              }
+            }
+          ],
+          "code": null,
+          "message": null,
+          "usage": null,
+          "metadata": {}
+        },
+        {
+          "sequence_number": 393,
+          "object": "message",
+          "status": "completed",
+          "error": null,
+          "id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+          "type": "reasoning",
+          "role": "assistant",
+          "content": [
+            {
+              "sequence_number": 392,
+              "object": "content",
+              "status": "completed",
+              "error": null,
+              "type": "text",
+              "index": 0,
+              "delta": null,
+              "msg_id": "msg_746c2546-ebd8-4436-81d9-eeabacfa4bd2",
+              "text": "搜索结果质量很差，没有直接命中 Python 3.12 新特性的内容。我应该如实说明。用户要求\"简短说明\"，且只调用一次工具。\n\n我要诚实说明：搜索已执行，但返回结果都是 Python 官网首页、教程类页面，没有 3.12 新特性的实质内容。可以基于我的已有知识补充说明（标注这是我知道的，不是搜索结果）。\n\n按用户偏好：简洁、不建文件。回答控制在简短范围。搜索结果质量很差，没有直接命中 Python 3.12 新特性的内容。我应该如实说明。用户要求\"简短说明\"，且只调用一次工具。\n\n我要诚实说明：搜索已执行，但返回结果都是 Python 官网首页、教程类页面，没有 3.12 新特性的实质内容。可以基于我的已有知识补充说明（标注这是我知道的，不是搜索结果）。\n\n按用户偏好：简洁、不建文件。回答控制在简短范围。"
+            }
+          ],
+          "code": null,
+          "message": null,
+          "usage": null,
+          "metadata": {
+            "invocation_id": "chatcmpl-11d6482b5b194c9288d3f9b8"
+          }
+        },
+        {
+          "sequence_number": 394,
+          "object": "message",
+          "status": "completed",
+          "error": null,
+          "id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "sequence_number": null,
+              "object": "content",
+              "status": null,
+              "error": null,
+              "type": "text",
+              "index": 0,
+              "delta": null,
+              "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+              "text": "搜索已执行一次，但**结果没有实质命中**：返回的 4 条都是 Python 官网首页、菜鸟教程和文档首页，没有一条讲 3.12 具体特性。搜索引擎（browser 后端）对中文关键词的长尾技术话题召回很差。\n\n基于我自己的知识补一句（非本次搜索结果）：Python 3.12 的重点是**性能改进（提议引入 \"improved error messages\" 之外的 f-string 语法放宽、PEP 695 类型参数语法 `def f[T](x: T)`、PEP 701 的 f-string 嵌套引号支持）**，以及标准库层面 `pathlib`、`typing` 的增强和逐解释器 GIL（PEP 684，需 C-API 层使用）。\n\n需要更准确的内容的话，两个办法：换个搜索词（如 `PEP 695 Python 3.12`）再搜，或直接让我读官方 \"What's New in Python 3.12\" 页面。要我继续吗？搜索已执行一次，但**结果没有实质命中**：返回的 4 条都是 Python 官网首页、菜鸟教程和文档首页，没有一条讲 3.12 具体特性。搜索引擎（browser 后端）对中文关键词的长尾技术话题召回很差。\n\n基于我自己的知识补一句（非本次搜索结果）：Python 3.12 的重点是**性能改进（提议引入 \"improved error messages\" 之外的 f-string 语法放宽、PEP 695 类型参数语法 `def f[T](x: T)`、PEP 701 的 f-string 嵌套引号支持）**，以及标准库层面 `pathlib`、`typing` 的增强和逐解释器 GIL（PEP 684，需 C-API 层使用）。\n\n需要更准确的内容的话，两个办法：换个搜索词（如 `PEP 695 Python 3.12`）再搜，或直接让我读官方 \"What's New in Python 3.12\" 页面。要我继续吗？"
+            },
+            {
+              "sequence_number": null,
+              "object": "content",
+              "status": null,
+              "error": null,
+              "type": "text",
+              "index": 1,
+              "delta": null,
+              "msg_id": "msg_abbf4661-0c35-44cd-8921-e4762d3efb21",
+              "text": ""
+            }
+          ],
+          "code": null,
+          "message": null,
+          "usage": null,
+          "metadata": {
+            "invocation_id": "chatcmpl-11d6482b5b194c9288d3f9b8"
+          }
+        }
+      ],
+      "usage": null,
+      "session_id": "console:admin",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    }
+  ]
+}
