@@ -14,7 +14,7 @@
 
 <img src="brand/logo/logo-icon-v5-512.png" alt="CoApis" width="110">
 
-[Website](https://coapis.cn) · [Documentation](https://coapis.cn/docs) · [Quick Start](#-quick-start) · [Open API](./docs/open-api-v1.md)
+[Website](https://coapis.cn) · [Documentation](https://coapis.cn/docs) · [Quick Start](#-quick-start) · [CoApis API](./docs/coapis-api-v1.md)
 
 </div>
 
@@ -54,7 +54,7 @@ CoApis is a **self-hosted, multi-user AI agent platform** for enterprises and te
 - Role-based access control with per-user isolated workspaces
 - Tool guard with content-level risk grading and command whitelists
 - Approval flows, full audit trail, and token-usage accounting
-- Open API key governance: IP/Origin allowlists, quotas, and rate limits
+- CoApis API key governance: IP/Origin allowlists, quotas, and rate limits
 
 ## Multi-channel access
 
@@ -64,7 +64,7 @@ Meet your agents wherever your team works — **15+ channels** out of the box:
 
 Every channel shares the same agent core, memory, and governance.
 
-## Open API
+## CoApis API
 
 CoApis exposes an **OpenAI-compatible API** so your own systems can plug into the same agents:
 
@@ -72,7 +72,7 @@ CoApis exposes an **OpenAI-compatible API** so your own systems can plug into th
 - File upload, usage query, and scene info endpoints
 - `X-API-Key` authentication with allowlists, quotas, and rate limits
 
-> Landed on `main`; ships with the release after v1.3.13. Full manual: [docs/open-api-v1.md](./docs/open-api-v1.md)
+> Landed on `main`; ships with the release after v1.3.13. Full manual: [docs/coapis-api-v1.md](./docs/coapis-api-v1.md)
 
 ## Screenshots
 
@@ -82,7 +82,7 @@ CoApis exposes an **OpenAI-compatible API** so your own systems can plug into th
 
 ## Architecture
 
-- `server/` — FastAPI backend (Python 3.11–3.13): REST API, agent runtime, channels, Open API, evolution engine
+- `server/` — FastAPI backend (Python 3.11–3.13): REST API, agent runtime, channels, CoApis API, evolution engine
 - `client/` — React single-page console, built into the server image and served by the backend
 - `docker/` — compose files for dev and production; the root `docker-compose.yml` runs a single production container
 - All state lives on your server: per-user file workspaces, session data, and the shared experience pool
@@ -126,7 +126,7 @@ Then open **http://localhost:4208** and sign in with `admin / admin123`.
 | Get running in minutes | [QUICKSTART.md](./QUICKSTART.md) |
 | Deploy, upgrade, troubleshoot | [DEPLOYMENT.md](./DEPLOYMENT.md) · [ENTERPRISE_DEPLOYMENT.md](./ENTERPRISE_DEPLOYMENT.md) |
 | Build from source | [docs/SOURCE_INSTALL_MANUAL.md](./docs/SOURCE_INSTALL_MANUAL.md) |
-| Integrate the Open API | [docs/open-api-v1.md](./docs/open-api-v1.md) |
+| Integrate the CoApis API | [docs/coapis-api-v1.md](./docs/coapis-api-v1.md) |
 | Embed chat into my site | [docs/embedded-chat.md](./docs/embedded-chat.md) |
 | Extend or hack the platform | [二次开发指南](./docs/developer/二次开发指南.md) · [API reference](./docs/developer/API参考.md) |
 | End-user help | [Help Center](./docs/help-html/index.html) |

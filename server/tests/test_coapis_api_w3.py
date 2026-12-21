@@ -20,7 +20,7 @@ import types
 import pytest
 from fastapi import HTTPException
 
-from coapis.app.open_api import chat as chat_mod
+from coapis.app.coapis_api import chat as chat_mod
 
 
 def _key(**kw):
@@ -33,9 +33,9 @@ def _key(**kw):
         last_used_at=None,
     )
     defaults.update(kw)
-    from coapis.foundation.db.models.open_api_key import OpenApiKey
+    from coapis.foundation.db.models.coapis_api_key import CoapisApiKey
 
-    return OpenApiKey(**defaults)
+    return CoapisApiKey(**defaults)
 
 
 def _fake_request(username="admin", role="admin"):
@@ -179,11 +179,11 @@ async def test_delete_missing_404(admin_mod):
 async def test_create_returns_plain_once(admin_mod, monkeypatch):
     m, _ = admin_mod
     monkeypatch.setattr(
-        "coapis.app.open_api.keys.create_key",
+        "coapis.app.coapis_api.keys.create_key",
         lambda **kw: "cak-newplainnewplainnewplainnewplainnewplain1234",
     )
     req = _fake_request()
-    payload = m.OpenKeyCreate(name="k", scene_id="s1")
+    payload = m.OpenKeyCreate(name="k", scene_id="s1", owner_user="admin")
     res = await m.create_open_key(req, payload=payload)
     assert res["api_key"].startswith("cak-")
     assert res["key_prefix"] == "cak-newp"  # 前缀 = plain[:8]
@@ -191,10 +191,35 @@ async def test_create_returns_plain_once(admin_mod, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_create_mode_a_requires_owner(admin_mod):
+    """模式 A（map_users=false）缺属主 → 400（否则聊天恒 500，创建即拦截）."""
+    m, _ = admin_mod
+    req = _fake_request()
+    payload = m.OpenKeyCreate(name="k", scene_id="s1")
+    with pytest.raises(HTTPException) as ei:
+        await m.create_open_key(req, payload=payload)
+    assert ei.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_create_mode_b_without_owner_ok(admin_mod, monkeypatch):
+    """模式 B（map_users=true）允许无属主."""
+    m, _ = admin_mod
+    monkeypatch.setattr(
+        "coapis.app.coapis_api.keys.create_key",
+        lambda **kw: "cak-modeBmodeBmodeBmodeBmodeBmodeBmodeB1234",
+    )
+    req = _fake_request()
+    payload = m.OpenKeyCreate(name="k", scene_id="s1", map_users=True)
+    res = await m.create_open_key(req, payload=payload)
+    assert res["api_key"].startswith("cak-")
+
+
+@pytest.mark.asyncio
 async def test_rotate_resets_hash_and_clears_used(admin_mod, monkeypatch):
     m, state = admin_mod
     monkeypatch.setattr(
-        "coapis.app.open_api.keys.generate_api_key",
+        "coapis.app.coapis_api.keys.generate_api_key",
         lambda: ("cak-rot", "hash-rot", "cak-rot", "rid"),
     )
     row = state["session"].rows["k1"]
@@ -237,7 +262,7 @@ def scene_endpoint(monkeypatch):
         "get_scene_service",
         lambda: types.SimpleNamespace(get_scene=lambda sid: state["config"]),
     )
-    from coapis.app.open_api.router import router
+    from coapis.app.coapis_api.router import router
 
     endpoint = next(
         r.endpoint for r in router.routes if getattr(r, "path", "") == "/open/v1/scene"
@@ -318,7 +343,7 @@ def test_stop_foreign_session_404(monkeypatch):
         return "svc_oa", {}
 
     monkeypatch.setattr(chat_mod, "resolve_identity", _fake_resolve)
-    chat = types.SimpleNamespace(id="c1", meta={"open_key_id": "OTHER"})
+    chat = types.SimpleNamespace(id="c1", meta={"coapis_api_key_id": "OTHER"})
     cm = _FakeCM({"c1": chat})
     req = _mgr(cm, _FakeTracker(), {})
     with pytest.raises(HTTPException) as ei:
@@ -331,7 +356,7 @@ def test_stop_own_session_ok(monkeypatch):
         return "svc_oa", {}
 
     monkeypatch.setattr(chat_mod, "resolve_identity", _fake_resolve)
-    chat = types.SimpleNamespace(id="c1", meta={"open_key_id": "k1"})
+    chat = types.SimpleNamespace(id="c1", meta={"coapis_api_key_id": "k1"})
     cm = _FakeCM({"c1": chat})
     tracker = _FakeTracker()
     ws = types.SimpleNamespace(task_tracker=tracker)

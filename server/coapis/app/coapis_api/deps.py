@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Open API 认证依赖与错误助手（W1-5，SSE 死锁红线）。
+"""CoApis API 认证依赖与错误助手（W1-5，SSE 死锁红线）。
 
 验 key 走**路由依赖注入**，绝不进中间件（auth_middleware.py:17-24 有
 SSE + BaseHTTPMiddleware 死锁注释实据）。错误响应统一 OpenAI 风格：
@@ -18,12 +18,12 @@ from fastapi import Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from ...foundation.db.models.open_api_key import OpenApiKey
+from ...foundation.db.models.coapis_api_key import CoapisApiKey
 from . import keys as _keys
 
 
 async def shaped_http_exception_handler(request, exc: StarletteHTTPException):
-    """Open API 错误形态适配（W2）。
+    """CoApis API 错误形态适配（W2）。
 
     open_error 的 detail 是 ``{"error": {code,message,type}}``（OpenAI 风格，
     对外契约）；FastAPI 默认会再包一层 ``{"detail": ...}``。此处仅对
@@ -45,11 +45,14 @@ async def shaped_http_exception_handler(request, exc: StarletteHTTPException):
     )
 
 
-def open_error(status_code: int, code: str, message: str) -> HTTPException:
+def open_error(
+    status_code: int, code: str, message: str, headers: dict | None = None
+) -> HTTPException:
     """构造 OpenAI 风格错误（§2.4 错误码表）。"""
     return HTTPException(
         status_code=status_code,
         detail={"error": {"code": code, "message": message, "type": code}},
+        headers=headers,
     )
 
 
@@ -58,7 +61,7 @@ _RATE_WINDOW_SECONDS = 60.0
 _rate_buckets: Dict[str, Deque[float]] = defaultdict(deque)
 
 
-def check_rate_limit(key: OpenApiKey) -> None:
+def check_rate_limit(key: CoapisApiKey) -> None:
     """超过 rate_limit_per_min → 429 rate_limit_exceeded（带 Retry-After）。"""
     limit = key.rate_limit_per_min
     if not limit or limit <= 0:
@@ -69,7 +72,12 @@ def check_rate_limit(key: OpenApiKey) -> None:
         bucket.popleft()
     if len(bucket) >= limit:
         retry_after = int(_RATE_WINDOW_SECONDS - (now - bucket[0])) + 1
-        raise open_error(429, "rate_limit_exceeded", "Too many requests")
+        raise open_error(
+            429,
+            "rate_limit_exceeded",
+            "Too many requests",
+            headers={"Retry-After": str(retry_after)},
+        )
     bucket.append(now)
 
 
@@ -133,10 +141,10 @@ def _origin_allowed(request: Request, raw: str) -> bool:
     return False
 
 
-async def require_open_api_key(
+async def require_coapis_api_key(
     request: Request,
     x_api_key: str = Header(default="", alias="X-API-Key"),
-) -> OpenApiKey:
+) -> CoapisApiKey:
     """X-API-Key 验 key 依赖：无效/停用/过期一律 401 invalid_api_key."""
     if not x_api_key:
         raise open_error(401, "invalid_api_key", "Missing API key")
@@ -152,5 +160,7 @@ async def require_open_api_key(
         raise open_error(403, "ip_not_whitelisted", "Client IP is not in the key whitelist")
     if not _origin_allowed(request, row.origin_whitelist):
         raise open_error(403, "origin_not_whitelisted", "Origin is not in the key whitelist")
+    # 限流前移至依赖：覆盖全部对外端点（此前仅 chat 设防，/scene 等裸奔）
+    check_rate_limit(row)
     _keys.touch_last_used(row.id)
     return row

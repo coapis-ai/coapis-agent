@@ -1,4 +1,4 @@
-# CoApis Open API v1 — 外部对接手册
+# CoApis API v1 — 外部对接手册
 
 > 面向外部系统开发者的完整 API 文档与对接说明。
 > 适用版本：CoApis 社区版 v1.3.13 之后的版本（功能已合入 main，尚未随 tag 发布）。
@@ -23,7 +23,7 @@
 
 ## 1. 概述
 
-CoApis Open API v1 是一套 **OpenAI 兼容形态** 的对外 HTTP API，允许外部系统以
+CoApis API v1 是一套 **OpenAI 兼容形态** 的对外 HTTP API，允许外部系统以
 API Key 方式调用 CoApis 的场景智能体能力：
 
 - **聊天补全**：`POST /api/open/v1/chat/completions`（流式 SSE / 非流式聚合）
@@ -120,7 +120,7 @@ X-API-Key: cak-<43 位随机串>
 |---|---|---|
 | 密钥属性 | `owner_user` 必填 | `owner_user` 可空 |
 | 请求 `user` 字段 | **禁止传**（传了 → 400） | **必填**（不传 → 400） |
-| 执行身份 | 密钥属主账号 | 终端用户标识映射到独立 CoApis 账号（`openapi_<标识>`），首次自动建号 |
+| 执行身份 | 密钥属主账号 | 终端用户标识映射到独立 CoApis 账号（`coapisapi_<标识>`），首次自动建号 |
 | 会话默认值 | `openapi:<key_id>` | `openapi:<key_id>:<username>` |
 | 用量/配额口径 | 属主账号当月累计 | 各终端用户分别累计 |
 
@@ -562,4 +562,4 @@ OpenAI 兼容占位。
 
 ---
 
-*文档版本：2026-12-18。如与实现不符，以 `server/coapis/app/open_api/` 源码实测为准。*
+*文档版本：2026-12-18。如与实现不符，以 `server/coapis/app/coapis_api/` 源码实测为准。*

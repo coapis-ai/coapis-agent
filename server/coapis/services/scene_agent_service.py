@@ -355,7 +355,7 @@ class SceneAgentService:
     def rename_scene(self, old_id: str, new_id: str, dry_run: bool = False) -> Dict[str, Any]:
         """改场景 ID 并级联更新全部引用点（社区版）。
 
-        级联面：scenes 行 / open_api_keys / resource_refs / user_scene_settings
+        级联面：scenes 行 / coapis_api_keys / resource_refs / user_scene_settings
         （仓储单事务原子），外加 agents/scene-<id> 目录与 scenes.json 回退。
         dry_run=True 只回引用计数不落盘（前端确认弹窗用）。
         企业版仓储 schema 不同 → 直接抛 ValueError（路由层映射 501）。
@@ -381,7 +381,7 @@ class SceneAgentService:
         else:
             counts = {
                 "scenes": 0,
-                "open_api_keys": 0,
+                "coapis_api_keys": 0,
                 "resource_refs": 0,
                 "user_scene_settings": 0,
             }

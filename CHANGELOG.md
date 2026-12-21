@@ -7,11 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-> 开发中，将随 v1.3.13 之后的下一个版本发布。主线：**对外 Open API v1、进度卡契约、上传交互契约锁**。
+> 开发中，将随 v1.3.13 之后的下一个版本发布。主线：**对外 CoApis API v1、进度卡契约、上传交互契约锁**。
 
 ### 新增
 
-- **Open API v1（W1–W3）** —— OpenAI 兼容的 `POST /api/open/v1/chat/completions`（流式 SSE / 非流式）、任务中断 `chat/stop`、用量查询、文件上传；`X-API-Key` 认证 + 双身份模式（模式 A 密钥自有 / 模式 B 外部用户绑定）；白名单、配额、限流、缓存计量；管理端密钥管理页（`/api/admin/open-keys`）。深查修复五处实锤缺陷。
+- **CoApis API v1（W1–W3）** —— OpenAI 兼容的 `POST /api/open/v1/chat/completions`（流式 SSE / 非流式）、任务中断 `chat/stop`、用量查询、文件上传；`X-API-Key` 认证 + 双身份模式（模式 A 密钥自有 / 模式 B 外部用户绑定）；白名单、配额、限流、缓存计量；管理端密钥管理页（`/api/admin/open-keys`）。深查修复五处实锤缺陷。
 - 场景手工排序（`sort_order`）与场景 ID 改名 + 引用级联（批 2）。
 - 正文引用交付文件自动入账资源台账（`finalize_file_citations`）。
 - 经验治理批次 1+2、意图锚点批次 1、触发可调试性。
@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - 会话与记忆 —— 后台压缩仅在真正改动记忆时回写会话（修复历史被覆盖丢失）；reasoning 收尾守卫补发 completed 事件（修复思考卡永不折叠）；台账检索带日期标签、HINT 临时消息不落盘、附件问答实时写台账；资源台账词汇归一（ref→path）修双显坏链 + 上传附件盖轮号 + 中断标记接线。
 - 安全 —— tool_guard 运行时配置陈旧自愈；链式命令分段判级、导航命令透明、L0 白名单扩充、基座输出卫生 v2。
 - 循环强停改「重复 ∧ 无进展」双条件（指纹补 ThinkingBlock）。
-- 迁移 0034 —— 分叉表缺列补齐、子查询派生表别名兼容企业版 PG；open-api PG 类型雷修复（SQLite 浮点写法撞 timestamptz/uuid 列）。
+- 迁移 0034 —— 分叉表缺列补齐、子查询派生表别名兼容企业版 PG；coapis-api PG 类型雷修复（SQLite 浮点写法撞 timestamptz/uuid 列）。
 - nginx —— SPA 回退 HTML 补 no-cache 头，断旧 bundle 复发根。
 - 会话列表当前会话补位定位与心跳会话过滤。
 

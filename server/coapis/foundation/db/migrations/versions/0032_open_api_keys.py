@@ -26,7 +26,7 @@ def upgrade() -> None:
     bind = op.get_bind()
     # 守卫（0006/0018 惯例）：0001_initial 按 ORM metadata 全量建表
     # （checkfirst），新库上本表已由 0001 建出；存量库缺表时才在这里补。
-    if "open_api_keys" in set(sa.inspect(bind).get_table_names()):
+    if {"open_api_keys", "coapis_api_keys"} & set(sa.inspect(bind).get_table_names()):  # 0036 改名：新库经 0001 已带新名表，两个名字任一存在即跳过
         return
     is_sqlite = bind.dialect.name == "sqlite"
     bool_default = (lambda on: "1" if on else "0") if is_sqlite else (lambda on: "true" if on else "false")

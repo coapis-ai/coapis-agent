@@ -9,7 +9,7 @@
 | 👤 新用户，想快速上手 | [QUICKSTART](../QUICKSTART.md)（30 秒跑起来） |
 | 📦 运维，负责部署 / 升级 | [DEPLOYMENT](../DEPLOYMENT.md) · [源码安装手册](./SOURCE_INSTALL_MANUAL.md) |
 | 🏢 企业版部署 | [ENTERPRISE_DEPLOYMENT](../ENTERPRISE_DEPLOYMENT.md) |
-| 🔌 对接外部系统 | [Open API v1 对接手册](./open-api-v1.md) · [嵌入式聊天](./embedded-chat.md) |
+| 🔌 对接外部系统 | [CoApis API v1 对接手册](./coapis-api-v1.md) · [嵌入式聊天](./embedded-chat.md) |
 | 💻 二次开发 | [二次开发指南](./developer/二次开发指南.md) · [API 参考](./developer/API参考.md) |
 | 📖 了解产品 | [产品介绍](./marketing/01-产品介绍.md) · [核心优势](./marketing/02-核心优势.md) · [官网](https://coapis.cn) |
 | 📋 查更新 / 安全 | [CHANGELOG](../CHANGELOG.md) · [SECURITY](../SECURITY.md) |
@@ -18,7 +18,7 @@
 
 ```
 docs/
-├── open-api-v1.md           ← 🔌 Open API v1 外部对接手册
+├── coapis-api-v1.md         ← 🔌 CoApis API v1 外部对接手册
 ├── embedded-chat.md         ← 🪟 嵌入式聊天窗口集成（iframe / SDK）
 ├── SOURCE_INSTALL_MANUAL.md ← 🛠 源码构建与安装
 ├── developer/               ← 🔧 开发文档

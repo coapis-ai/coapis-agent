@@ -384,7 +384,7 @@ class SqlaExternalIdentityStore:
     # Single-binding lookup & incremental upsert (Open-API mode-B contract)
     #
     # Signatures mirror the enterprise store (``identity_repository.py``
-    # ``get_binding``/``bind_user``, both ``async def``) so ``open_api/chat.py``
+    # ``get_binding``/``bind_user``, both ``async def``) so ``coapis_api/chat.py``
     # can ``await`` either implementation unchanged. The community bodies are
     # synchronous ORM calls behind an async signature — same dialect-neutral
     # discipline as the methods above (select-then-update-or-insert, no
@@ -424,7 +424,7 @@ class SqlaExternalIdentityStore:
         """Incremental binding upsert — never touches other providers' rows.
 
         ``user_id`` is stored verbatim: the community contract is *username*
-        (what ``open_api/chat.py`` passes), the enterprise contract is its
+        (what ``coapis_api/chat.py`` passes), the enterprise contract is its
         own caller-provided identifier. Unlike the enterprise store this
         implementation does not verify the user exists — callers provision
         first; protocol consumers only read ``user_id`` back.

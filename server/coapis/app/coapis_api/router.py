@@ -4,21 +4,21 @@
 红线（社区版执行方案 §七-4）：验 key 走**路由依赖注入**，绝不进中间件
 （SSE 与 BaseHTTPMiddleware 死锁坑，auth_middleware.py:17-24 有注释实据）。
 白名单在 constant.PUBLIC_PREFIXES 登记 ``/api/open/v1``（中间件放行），
-认证由 deps.require_open_api_key 依赖独立完成。
+认证由 deps.require_coapis_api_key 依赖独立完成。
 """
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
-from ...foundation.db.models.open_api_key import OpenApiKey
-from .deps import require_open_api_key
+from ...foundation.db.models.coapis_api_key import CoapisApiKey
+from .deps import require_coapis_api_key
 
-router = APIRouter(prefix="/open/v1", tags=["open-api"])
+router = APIRouter(prefix="/open/v1", tags=["coapis-api"])
 
 
 @router.get("/scene")
-async def get_scene(key: OpenApiKey = Depends(require_open_api_key)) -> dict:
+async def get_scene(key: CoapisApiKey = Depends(require_coapis_api_key)) -> dict:
     """密钥绑定信息 + 场景详情（W1 占位 → W3 补全）.
 
     ``scene`` 为 null 表示场景不存在（key 绑了一个被删除的场景）；

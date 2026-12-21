@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""W1 验收测试：open_api_keys 密钥体系 + 验 key 依赖 + 白名单契约.
+"""W1 验收测试：coapis_api_keys 密钥体系 + 验 key 依赖 + 白名单契约.
 
 验收口径（社区版执行方案 W1）：无 key/错 key/停用 key/过期 key → 401；
 合法 key 通过依赖进入业务（占位端点 200）；密钥生成符合 §3.1 规范。
@@ -14,8 +14,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import coapis.constant as constant_mod
-from coapis.app.open_api import keys as keys_mod
-from coapis.app.open_api.router import router
+from coapis.app.coapis_api import keys as keys_mod
+from coapis.app.coapis_api.router import router
 
 
 class _FakeKey:
@@ -29,6 +29,7 @@ class _FakeKey:
         self.expires_at = expires_at
         self.ip_whitelist = ""
         self.origin_whitelist = ""
+        self.rate_limit_per_min = None
 
 
 @pytest.fixture()
@@ -38,7 +39,7 @@ def client():
     # 与 _app.py 同一 handler（单一来源）：open 错误顶层 {"error": ...}
     from starlette.exceptions import HTTPException as StarletteHTTPException
 
-    from coapis.app.open_api.deps import shaped_http_exception_handler
+    from coapis.app.coapis_api.deps import shaped_http_exception_handler
 
     app.add_exception_handler(StarletteHTTPException, shaped_http_exception_handler)
     return TestClient(app)

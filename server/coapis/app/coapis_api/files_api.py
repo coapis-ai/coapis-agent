@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Open API 文件薄封装（W2-4）：上传 / 列表，归属校验在入口.
+"""CoApis API 文件薄封装（W2-4）：上传 / 列表，归属校验在入口.
 
 复用既有 FileService 存储路径（不另写存储层）；文件归属 = 执行密钥的
 ``owner_user``/映射用户自己的文件空间，请求方无法读写他人文件。
@@ -13,13 +13,13 @@ from typing import Any, Dict, List
 
 from fastapi import Depends, File, Form, UploadFile
 
-from ...foundation.db.models.open_api_key import OpenApiKey
-from .deps import open_error, require_open_api_key
+from ...foundation.db.models.coapis_api_key import CoapisApiKey
+from .deps import open_error, require_coapis_api_key
 
 _MAX_UPLOAD_BYTES = 64 * 1024 * 1024
 
 
-async def _resolve_username(key: OpenApiKey, user: str) -> str:
+async def _resolve_username(key: CoapisApiKey, user: str) -> str:
     from .chat import resolve_identity
 
     username, _ = await resolve_identity(key, user)
@@ -31,7 +31,7 @@ async def open_files_upload(
     path: str = Form("/"),
     category: str = Form("files"),
     user: str = Form(""),
-    key: OpenApiKey = Depends(require_open_api_key),
+    key: CoapisApiKey = Depends(require_coapis_api_key),
 ) -> Dict[str, Any]:
     """上传文件到执行者自己的文件空间，返回 file_ref（path 用于聊天引用）。"""
     from ..services.file_service import FileServiceFactory
@@ -72,7 +72,7 @@ async def open_files_list(
     path: str = "/",
     category: str = "files",
     user: str = "",
-    key: OpenApiKey = Depends(require_open_api_key),
+    key: CoapisApiKey = Depends(require_coapis_api_key),
 ) -> Dict[str, Any]:
     """列出执行者文件空间（只列自己，天然归属校验）。"""
     from ..services.file_service import FileServiceFactory

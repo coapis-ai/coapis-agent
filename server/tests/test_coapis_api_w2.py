@@ -13,9 +13,9 @@ import types
 import pytest
 from fastapi import HTTPException
 
-from coapis.app.open_api import chat as chat_mod
-from coapis.app.open_api import deps as deps_mod
-from coapis.foundation.db.models.open_api_key import OpenApiKey
+from coapis.app.coapis_api import chat as chat_mod
+from coapis.app.coapis_api import deps as deps_mod
+from coapis.foundation.db.models.coapis_api_key import CoapisApiKey
 
 
 def _key(**kw):
@@ -28,7 +28,7 @@ def _key(**kw):
         last_used_at=None,
     )
     defaults.update(kw)
-    return OpenApiKey(**defaults)
+    return CoapisApiKey(**defaults)
 
 
 # ── 输入归一 ────────────────────────────────────────────────────
@@ -157,11 +157,11 @@ def test_identity_mode_b_requires_user(fake_db):
 
 def test_identity_mode_b_existing_binding(fake_db, monkeypatch):
     binding = types.SimpleNamespace(user_id="7")
-    user = types.SimpleNamespace(username="openapi_cust1")
+    user = types.SimpleNamespace(username="coapisapi_cust1")
     fake_db["session"] = _FakeSession(binding=binding, user=user)
-    monkeypatch.setattr(chat_mod, "_user_row", lambda u: user if u == "openapi_cust1" else None)
+    monkeypatch.setattr(chat_mod, "_user_row", lambda u: user if u == "coapisapi_cust1" else None)
     username, _ = asyncio.run(chat_mod.resolve_identity(_key(map_users=True), "cust1"))
-    assert username == "openapi_cust1"
+    assert username == "coapisapi_cust1"
 
 
 def test_identity_mode_b_creates_and_binds(fake_db, monkeypatch):
@@ -173,11 +173,11 @@ def test_identity_mode_b_creates_and_binds(fake_db, monkeypatch):
         lambda u, dn: created.append(u) or True,
     )
     # _user_row 第二次调用（绑定写入前）返回已建用户
-    seq = [None, types.SimpleNamespace(id="9", username="openapi_cust2")]
+    seq = [None, types.SimpleNamespace(id="9", username="coapisapi_cust2")]
     monkeypatch.setattr(chat_mod, "_user_row", lambda u: seq.pop(0) if seq else None)
     username, _ = asyncio.run(chat_mod.resolve_identity(_key(map_users=True), "cust2"))
-    assert created == ["openapi_cust2"]
-    assert username == "openapi_cust2"
+    assert created == ["coapisapi_cust2"]
+    assert username == "coapisapi_cust2"
     assert fake_db["session"].added  # 绑定行已写入
 
 
@@ -192,7 +192,7 @@ class _FakeCM:
 
     async def get_chat_id_by_session(self, session_id, channel):
         for cid, spec in self.chats.items():
-            if getattr(spec, "session_id", None) == session_id and channel == "openapi":
+            if getattr(spec, "session_id", None) == session_id and channel == "coapisapi":
                 return cid
         return None
 
@@ -229,14 +229,15 @@ def fake_scene(monkeypatch):
 
 def test_resolve_session_creates_new(fake_scene):
     cm = _FakeCM()
-    chat_id, session_id = asyncio.run(
+    chat_id, session_id, is_new = asyncio.run(
         chat_mod.resolve_session(_fake_request(cm), _key(), "svc_oa", "")
     )
+    assert is_new is True
     assert len(cm.created) == 1
-    assert cm.created[0].channel == "openapi"
-    assert cm.created[0].meta["open_key_id"] == "k1"
+    assert cm.created[0].channel == "coapisapi"
+    assert cm.created[0].meta["coapis_api_key_id"] == "k1"
     assert cm.created[0].scene_config["name"] == "OA"  # 场景锁定落快照
-    assert session_id == "openapi:k1"
+    assert session_id == "coapisapi:k1"
 
 
 def test_resolve_session_missing_scene_404(monkeypatch):
@@ -260,15 +261,15 @@ def test_resolve_session_missing_scene_404(monkeypatch):
 
 def test_resolve_session_map_users_scoped(fake_scene):
     cm = _FakeCM()
-    _, session_id = asyncio.run(
+    _, session_id, _ = asyncio.run(
         chat_mod.resolve_session(
-            _fake_request(cm), _key(map_users=True), "openapi_cust1", "")
+            _fake_request(cm), _key(map_users=True), "coapisapi_cust1", "")
     )
-    assert session_id == "openapi:k1:openapi_cust1"
+    assert session_id == "coapisapi:k1:coapisapi_cust1"
 
 
 def test_resolve_session_foreign_404():
-    foreign = types.SimpleNamespace(id="c9", meta={"open_key_id": "OTHER"})
+    foreign = types.SimpleNamespace(id="c9", meta={"coapis_api_key_id": "OTHER"})
     cm = _FakeCM(chats={"c9": foreign})
     with pytest.raises(HTTPException) as ei:
         asyncio.run(
@@ -287,9 +288,9 @@ def test_resolve_session_missing_404():
 
 
 def test_resolve_session_own_ok(fake_scene):
-    own = types.SimpleNamespace(id="c1", meta={"open_key_id": "k1"})
+    own = types.SimpleNamespace(id="c1", meta={"coapis_api_key_id": "k1"})
     cm = _FakeCM(chats={"c1": own})
-    chat_id, _ = asyncio.run(
+    chat_id, _, _ = asyncio.run(
         chat_mod.resolve_session(_fake_request(cm), _key(), "svc_oa", "c1")
     )
     assert chat_id == "c1"

@@ -14,7 +14,7 @@
 
 <img src="brand/logo/logo-icon-v5-512.png" alt="CoApis" width="110">
 
-[官网](https://coapis.cn) · [文档](https://coapis.cn/docs) · [快速开始](#-快速开始) · [Open API](./docs/open-api-v1.md)
+[官网](https://coapis.cn) · [文档](https://coapis.cn/docs) · [快速开始](#-快速开始) · [CoApis API](./docs/coapis-api-v1.md)
 
 </div>
 
@@ -54,7 +54,7 @@ CoApis 是一个**私有化部署、多用户的企业级智能体平台**。不
 - 基于角色的权限控制，每个用户独立工作区
 - 工具守卫：内容级风险判级 + 命令白名单
 - 审批流、全程审计、Token 用量记账
-- Open API 密钥治理：IP/来源白名单、配额、限流
+- CoApis API 密钥治理：IP/来源白名单、配额、限流
 
 ## 多渠道接入
 
@@ -64,7 +64,7 @@ CoApis 是一个**私有化部署、多用户的企业级智能体平台**。不
 
 所有渠道共享同一套智能体内核、记忆与治理体系。
 
-## Open API
+## CoApis API
 
 CoApis 提供 **OpenAI 兼容 API**，让业务系统直接接入同一套智能体：
 
@@ -72,7 +72,7 @@ CoApis 提供 **OpenAI 兼容 API**，让业务系统直接接入同一套智能
 - 文件上传、用量查询、场景信息端点
 - `X-API-Key` 认证，带白名单、配额与限流
 
-> 已合入 `main` 分支，随 v1.3.13 之后的版本发布。完整手册：[docs/open-api-v1.md](./docs/open-api-v1.md)
+> 已合入 `main` 分支，随 v1.3.13 之后的版本发布。完整手册：[docs/coapis-api-v1.md](./docs/coapis-api-v1.md)
 
 ## 界面截图
 
@@ -82,7 +82,7 @@ CoApis 提供 **OpenAI 兼容 API**，让业务系统直接接入同一套智能
 
 ## 系统架构
 
-- `server/` —— FastAPI 后端（Python 3.11–3.13）：REST API、智能体运行时、渠道接入、Open API、进化引擎
+- `server/` —— FastAPI 后端（Python 3.11–3.13）：REST API、智能体运行时、渠道接入、CoApis API、进化引擎
 - `client/` —— React 单页控制台，构建进服务端镜像并由后端托管
 - `docker/` —— 开发与生产 compose 文件；根目录 `docker-compose.yml` 为单容器生产部署
 - 所有状态都在自己的服务器上：每用户文件工作区、会话数据、共享经验池
@@ -126,7 +126,7 @@ curl http://localhost:4208/api/health
 | 几分钟跑起来 | [QUICKSTART.md](./QUICKSTART.md) |
 | 部署、升级、排查 | [DEPLOYMENT.md](./DEPLOYMENT.md) · [ENTERPRISE_DEPLOYMENT.md](./ENTERPRISE_DEPLOYMENT.md) |
 | 源码构建 | [docs/SOURCE_INSTALL_MANUAL.md](./docs/SOURCE_INSTALL_MANUAL.md) |
-| 对接 Open API | [docs/open-api-v1.md](./docs/open-api-v1.md) |
+| 对接 CoApis API | [docs/coapis-api-v1.md](./docs/coapis-api-v1.md) |
 | 把聊天嵌进自己的网站 | [docs/embedded-chat.md](./docs/embedded-chat.md) |
 | 二次开发 | [二次开发指南](./docs/developer/二次开发指南.md) · [API 参考](./docs/developer/API参考.md) |
 | 使用说明 | [帮助中心](./docs/help-html/index.html) |

@@ -25,14 +25,14 @@ from pydantic import BaseModel
 
 from ...permissions import require_permission
 from ....foundation.db.engine import get_session_factory
-from ....foundation.db.models.open_api_key import OpenApiKey
+from ....foundation.db.models.coapis_api_key import CoapisApiKey
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["admin/open-keys"])
 
 
-def _to_dict(row: OpenApiKey) -> Dict[str, Any]:
+def _to_dict(row: CoapisApiKey) -> Dict[str, Any]:
     return {
         "id": row.id,
         "name": row.name,
@@ -53,10 +53,10 @@ def _to_dict(row: OpenApiKey) -> Dict[str, Any]:
     }
 
 
-def _get_row(key_id: str) -> OpenApiKey:
+def _get_row(key_id: str) -> CoapisApiKey:
     factory = get_session_factory()
     with factory() as session:
-        row = session.get(OpenApiKey, key_id)
+        row = session.get(CoapisApiKey, key_id)
         if row is None:
             raise HTTPException(status_code=404, detail="Key not found")
         session.expunge(row)
@@ -100,12 +100,12 @@ async def list_open_keys(
     """列出密钥（明文不回，仅前缀）."""
     factory = get_session_factory()
     with factory() as session:
-        q = session.query(OpenApiKey)
+        q = session.query(CoapisApiKey)
         if scene_id:
-            q = q.filter(OpenApiKey.scene_id == scene_id)
+            q = q.filter(CoapisApiKey.scene_id == scene_id)
         if not include_disabled:
-            q = q.filter(OpenApiKey.enabled.is_(True))
-        rows = q.order_by(OpenApiKey.created_at.desc()).all()
+            q = q.filter(CoapisApiKey.enabled.is_(True))
+        rows = q.order_by(CoapisApiKey.created_at.desc()).all()
         return {"keys": [_to_dict(r) for r in rows], "total": len(rows)}
 
 
@@ -116,9 +116,15 @@ async def create_open_key(
     payload: OpenKeyCreate = Body(...),
 ) -> Dict[str, Any]:
     """创建密钥，明文仅返回一次."""
-    from ....app.open_api import keys as keys_mod
+    from ....app.coapis_api import keys as keys_mod
 
     username = getattr(getattr(request.state, "user_info", None), "username", "") or ""
+    # 模式 A 属主必填（与 UI 契约一致）：否则 chat 恒 500 "no owner_user"
+    if not payload.map_users and not (payload.owner_user or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="owner_user is required when map_users is false (mode A)",
+        )
     plain = keys_mod.create_key(
         name=payload.name,
         scene_id=payload.scene_id,
@@ -145,7 +151,7 @@ async def update_open_key(
     """部分更新（name/限额/白名单/有效期/启停）."""
     factory = get_session_factory()
     with factory() as session:
-        row = session.get(OpenApiKey, key_id)
+        row = session.get(CoapisApiKey, key_id)
         if row is None:
             raise HTTPException(status_code=404, detail="Key not found")
         data = payload.model_dump(exclude_unset=True)
@@ -160,12 +166,12 @@ async def update_open_key(
 @require_permission("admin:admin")
 async def rotate_open_key(key_id: str, request: Request) -> Dict[str, Any]:
     """轮换密钥：生成新明文、重置哈希/前缀、清 last_used_at，旧明文即刻失效."""
-    from ....app.open_api import keys as keys_mod
+    from ....app.coapis_api import keys as keys_mod
 
     plain, key_hash, key_prefix, _ = keys_mod.generate_api_key()
     factory = get_session_factory()
     with factory() as session:
-        row = session.get(OpenApiKey, key_id)
+        row = session.get(CoapisApiKey, key_id)
         if row is None:
             raise HTTPException(status_code=404, detail="Key not found")
         row.key_hash = key_hash
@@ -181,7 +187,7 @@ async def delete_open_key(key_id: str, request: Request) -> Dict[str, Any]:
     """删除密钥."""
     factory = get_session_factory()
     with factory() as session:
-        row = session.get(OpenApiKey, key_id)
+        row = session.get(CoapisApiKey, key_id)
         if row is None:
             raise HTTPException(status_code=404, detail="Key not found")
         session.delete(row)

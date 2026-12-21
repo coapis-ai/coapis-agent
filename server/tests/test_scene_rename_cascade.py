@@ -2,7 +2,7 @@
 """场景 ID 改名级联测试 — 批2。
 
 覆盖：
-  1. 仓储 rename_cascade：scenes/open_api_keys/resource_refs(agent+scene 行)/
+  1. 仓储 rename_cascade：scenes/coapis_api_keys/resource_refs(agent+scene 行)/
      user_scene_settings 两 JSON 列同步换 id，计数正确；
   2. rename_preview 只读计数与 cascade 一致；
   3. 服务层：校验（格式/重复/不存在/同名）+ 智能体目录随改名 + dry_run 不落盘；
@@ -56,7 +56,7 @@ def _seed_refs(db_path, old="old-scene"):
     conn = sqlite3.connect(str(db_path))
     try:
         conn.execute(
-            "INSERT INTO open_api_keys (id, name, scene_id, owner_user, key_hash)"
+            "INSERT INTO coapis_api_keys (id, name, scene_id, owner_user, key_hash)"
             " VALUES ('k1', 'k1', ?, 'u1', 'h1')",
             (old,),
         )
@@ -97,7 +97,7 @@ def test_repo_cascade_renames_all_refs(db_path):
         _seed_refs(db_path)
         preview = repo.rename_preview("old-scene")
         assert preview == {
-            "open_api_keys": 1,
+            "coapis_api_keys": 1,
             "resource_refs": 2,
             "user_scene_settings": 1,
         }, f"preview 计数错: {preview}"
@@ -105,7 +105,7 @@ def test_repo_cascade_renames_all_refs(db_path):
         counts = repo.rename_cascade("old-scene", "new-scene")
         assert counts == {
             "scenes": 1,
-            "open_api_keys": 1,
+            "coapis_api_keys": 1,
             "resource_refs": 2,
             "user_scene_settings": 1,
         }, f"cascade 计数错: {counts}"
@@ -113,7 +113,7 @@ def test_repo_cascade_renames_all_refs(db_path):
         conn = sqlite3.connect(str(db_path))
         try:
             assert [r[0] for r in conn.execute("SELECT scene_id FROM scenes")] == ["new-scene"]
-            assert [r[0] for r in conn.execute("SELECT scene_id FROM open_api_keys")] == ["new-scene"]
+            assert [r[0] for r in conn.execute("SELECT scene_id FROM coapis_api_keys")] == ["new-scene"]
             kinds = list(
                 conn.execute(
                     "SELECT referrer_id FROM resource_refs ORDER BY id"
@@ -160,7 +160,7 @@ def test_service_rename_with_agent_dir_and_dry_run(tmp_path, db_path):
     # dry_run：只计数不落盘
     preview = svc.rename_scene("old-scene", "new-scene", dry_run=True)
     assert preview["dry_run"] is True
-    assert preview["open_api_keys"] == 1 and preview["resource_refs"] == 2
+    assert preview["coapis_api_keys"] == 1 and preview["resource_refs"] == 2
     assert preview["agent_dir"] == 1
     assert repo.get_scene("old-scene") is not None and repo.get_scene("new-scene") is None
     assert agent_dir.exists(), "dry_run 不得动目录"

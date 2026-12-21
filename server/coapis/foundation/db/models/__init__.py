@@ -18,7 +18,7 @@ from .external import ExternalBinding, ExternalSystem
 from .files import FileRecord
 from .memory import Memory
 from .memory_timeline import MemoryTimeline
-from .open_api_key import OpenApiKey
+from .coapis_api_key import CoapisApiKey
 from .runtime import PermissionsConfig, TokenUsageDaily
 from .resources import Resource, ResourceRef
 from .scene import Scene, Tag, UserSceneSettings
@@ -39,7 +39,7 @@ __all__ = [
     "Memory",
     "MemoryTimeline",
     "MigrationState",
-    "OpenApiKey",
+    "CoapisApiKey",
     "PermissionsConfig",
     "PointTransaction",
     "Resource",

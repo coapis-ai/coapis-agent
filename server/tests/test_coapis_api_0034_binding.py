@@ -19,8 +19,8 @@ import types
 import pytest
 import sqlalchemy as sa
 
-from coapis.app.open_api import chat as chat_mod
-from coapis.foundation.db.models.open_api_key import OpenApiKey
+from coapis.app.coapis_api import chat as chat_mod
+from coapis.foundation.db.models.coapis_api_key import CoapisApiKey
 from fastapi import HTTPException
 
 import coapis as _coapis_pkg
@@ -238,39 +238,39 @@ def store(tmp_path):
 
 
 def test_bind_insert_then_get(store):
-    out = asyncio.run(store.bind_user("openapi", "cust1", "alice",
-                                      external_name="cust1", source="openapi"))
+    out = asyncio.run(store.bind_user("coapisapi", "cust1", "alice",
+                                      external_name="cust1", source="coapisapi"))
     assert out["user_id"] == "alice"
-    assert out["provider"] == "openapi"
+    assert out["provider"] == "coapisapi"
     assert out["external_id"] == "cust1"
-    got = asyncio.run(store.get_binding("openapi", "cust1"))
+    got = asyncio.run(store.get_binding("coapisapi", "cust1"))
     assert got is not None and got["user_id"] == "alice"
     assert got["external_name"] == "cust1"
 
 
 def test_bind_update_reuses_row(store):
-    asyncio.run(store.bind_user("openapi", "cust1", "alice"))
-    asyncio.run(store.bind_user("openapi", "cust1", "bob"))
-    got = asyncio.run(store.get_binding("openapi", "cust1"))
+    asyncio.run(store.bind_user("coapisapi", "cust1", "alice"))
+    asyncio.run(store.bind_user("coapisapi", "cust1", "bob"))
+    got = asyncio.run(store.get_binding("coapisapi", "cust1"))
     assert got["user_id"] == "bob"  # update 分支，不新增行
 
 
 def test_bind_incremental_keeps_other_providers(store):
-    asyncio.run(store.bind_user("openapi", "cust1", "alice"))
+    asyncio.run(store.bind_user("coapisapi", "cust1", "alice"))
     asyncio.run(store.bind_user("dingtalk", "cust1", "ding-user"))
-    assert asyncio.run(store.get_binding("openapi", "cust1"))["user_id"] == "alice"
+    assert asyncio.run(store.get_binding("coapisapi", "cust1"))["user_id"] == "alice"
     assert asyncio.run(store.get_binding("dingtalk", "cust1"))["user_id"] == "ding-user"
 
 
 def test_get_binding_miss_and_empty_args(store):
-    assert asyncio.run(store.get_binding("openapi", "nope")) is None
+    assert asyncio.run(store.get_binding("coapisapi", "nope")) is None
     assert asyncio.run(store.get_binding("", "x")) is None
-    assert asyncio.run(store.get_binding("openapi", "")) is None
+    assert asyncio.run(store.get_binding("coapisapi", "")) is None
 
 
 def test_bind_requires_all_ids(store):
     with pytest.raises(ValueError):
-        asyncio.run(store.bind_user("openapi", "", "alice"))
+        asyncio.run(store.bind_user("coapisapi", "", "alice"))
 
 
 def test_bind_row_shape(store):
@@ -278,11 +278,11 @@ def test_bind_row_shape(store):
     from coapis.foundation.db.engine import get_session
     from coapis.foundation.db.models.external import ExternalBinding
 
-    asyncio.run(store.bind_user("openapi", "cust1", "alice", source="openapi"))
+    asyncio.run(store.bind_user("coapisapi", "cust1", "alice", source="coapisapi"))
     with get_session() as session:
         row = session.execute(
             sa.select(ExternalBinding).where(
-                ExternalBinding.external_system == "openapi"
+                ExternalBinding.external_system == "coapisapi"
             )
         ).scalars().one()
         assert row.external_access_token == ""
@@ -290,7 +290,7 @@ def test_bind_row_shape(store):
         assert row.token_expires_at == ""
         assert row.token_updated_at == ""
         import json
-        assert json.loads(row.extra_data) == {"source": "openapi"}
+        assert json.loads(row.extra_data) == {"source": "coapisapi"}
         assert row.created_at  # 与 save_bindings 同格式（非空）
 
 
@@ -305,7 +305,7 @@ def _key(**kw):
         last_used_at=None,
     )
     defaults.update(kw)
-    return OpenApiKey(**defaults)
+    return CoapisApiKey(**defaults)
 
 
 class _FakeStore:
@@ -350,7 +350,7 @@ def test_store_binding_pk_fallback(monkeypatch):
     store = _FakeStore(binding={"user_id": "9"})
     _install_store(monkeypatch, store)
     monkeypatch.setattr(chat_mod, "_user_row", lambda u: None)
-    user = types.SimpleNamespace(username="openapi_legacy")
+    user = types.SimpleNamespace(username="coapisapi_legacy")
 
     class _S:
         def __enter__(self):
@@ -366,7 +366,7 @@ def test_store_binding_pk_fallback(monkeypatch):
     monkeypatch.setattr(chat_mod, "get_session_factory", lambda: (lambda: _S()))
     username, _ = asyncio.run(chat_mod.resolve_identity(
         _key(map_users=True), "cust1"))
-    assert username == "openapi_legacy"
+    assert username == "coapisapi_legacy"
     assert store.bound == []
 
 
@@ -376,16 +376,16 @@ def test_store_miss_creates_and_binds_username(monkeypatch):
     created = []
     monkeypatch.setattr(chat_mod, "_ensure_local_user",
                         lambda u, dn: created.append(u) or True)
-    new_user = types.SimpleNamespace(username="openapi_cust2")
+    new_user = types.SimpleNamespace(username="coapisapi_cust2")
     seq = [None, new_user]  # 第一次查 miss → 建号 → 复查命中
     monkeypatch.setattr(chat_mod, "_user_row", lambda u: seq.pop(0) if seq else None)
     username, _ = asyncio.run(chat_mod.resolve_identity(
         _key(map_users=True), "cust2"))
-    assert created == ["openapi_cust2"]
-    assert username == "openapi_cust2"
-    # 先建号后 bind；user_id 传 username（存储契约）；source=openapi
-    assert store.bound == [("openapi", "cust2", "openapi_cust2",
-                            "cust2", "openapi")]
+    assert created == ["coapisapi_cust2"]
+    assert username == "coapisapi_cust2"
+    # 先建号后 bind；user_id 传 username（存储契约）；source=coapisapi
+    assert store.bound == [("coapisapi", "cust2", "coapisapi_cust2",
+                            "cust2", "coapisapi")]
 
 
 def test_store_dangling_binding_self_heals(monkeypatch):
@@ -406,17 +406,17 @@ def test_store_dangling_binding_self_heals(monkeypatch):
     monkeypatch.setattr(chat_mod, "get_session_factory", lambda: (lambda: _S()))
     monkeypatch.setattr(chat_mod, "_user_row", lambda u: None)
     monkeypatch.setattr(chat_mod, "_ensure_local_user", lambda u, dn: True)
-    new_user = types.SimpleNamespace(username="openapi_cust3")
+    new_user = types.SimpleNamespace(username="coapisapi_cust3")
     seq = [None, new_user]
     monkeypatch.setattr(
         chat_mod, "_user_row",
-        lambda u: (seq.pop(0) if seq else None) if u == "openapi_cust3" else None,
+        lambda u: (seq.pop(0) if seq else None) if u == "coapisapi_cust3" else None,
     )
     username, _ = asyncio.run(chat_mod.resolve_identity(
         _key(map_users=True), "cust3"))
-    assert username == "openapi_cust3"
-    assert store.bound == [("openapi", "cust3", "openapi_cust3",
-                            "cust3", "openapi")]
+    assert username == "coapisapi_cust3"
+    assert store.bound == [("coapisapi", "cust3", "coapisapi_cust3",
+                            "cust3", "coapisapi")]
 
 
 def test_store_provision_failure_500(monkeypatch):

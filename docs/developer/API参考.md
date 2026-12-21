@@ -1,6 +1,10 @@
 # CoApis API 参考
 
 > CoApis RESTful API 和 SSE 流式接口文档。
+>
+> **对外系统对接请看 [CoApis API v1 外部对接手册](../coapis-api-v1.md)**
+> （`X-API-Key` 认证、OpenAI 兼容聊天/文件/用量、错误码全表、限流配额说明）。
+> 本文档面向平台内部/控制台链路（JWT Bearer 认证）。
 
 ---
 
@@ -22,11 +26,9 @@ POST /api/auth/login
 ```json
 {
   "token": "eyJhbGciOiJIUzI1NiIs...",
-  "user": {
-    "username": "admin",
-    "level": 0,
-    "points": 100
-  }
+  "username": "admin",
+  "first_login": false,
+  "default_agent_id": "user:admin"
 }
 ```
 

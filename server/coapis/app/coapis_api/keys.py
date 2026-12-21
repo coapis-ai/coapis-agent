@@ -15,7 +15,7 @@ import uuid
 from typing import Optional, Tuple
 
 from ...foundation.db.engine import get_session_factory
-from ...foundation.db.models.open_api_key import OpenApiKey
+from ...foundation.db.models.coapis_api_key import CoapisApiKey
 
 KEY_PREFIX = "cak-"
 KEY_BODY_LEN = 43
@@ -49,7 +49,7 @@ def create_key(
     factory = get_session_factory()
     with factory() as session:
         session.add(
-            OpenApiKey(
+            CoapisApiKey(
                 id=row_id,
                 name=name,
                 scene_id=scene_id,
@@ -72,20 +72,20 @@ def create_key(
     return plain
 
 
-def get_by_plain(plain: str) -> Optional[OpenApiKey]:
+def get_by_plain(plain: str) -> Optional[CoapisApiKey]:
     """按明文密钥查行（哈希命中）；未命中返回 None."""
     if not plain:
         return None
     target = sha256_hex(plain)
     factory = get_session_factory()
     with factory() as session:
-        return session.query(OpenApiKey).filter(OpenApiKey.key_hash == target).one_or_none()
+        return session.query(CoapisApiKey).filter(CoapisApiKey.key_hash == target).one_or_none()
 
 
 def touch_last_used(key_id: str) -> None:
     factory = get_session_factory()
     with factory() as session:
-        row = session.get(OpenApiKey, key_id)
+        row = session.get(CoapisApiKey, key_id)
         if row is not None:
             row.last_used_at = time.time()
             session.commit()

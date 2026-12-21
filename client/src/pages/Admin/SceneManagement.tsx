@@ -823,7 +823,7 @@ const SceneManagement: React.FC = () => {
         />
         {renamePreview && (
           <div style={{ marginTop: 12, fontSize: 12, color: '#666' }}>
-            将同步更新：钥匙 {renamePreview.open_api_keys ?? 0} · 资源引用{' '}
+            将同步更新：钥匙 {renamePreview.coapis_api_keys ?? 0} · 资源引用{' '}
             {renamePreview.resource_refs ?? 0} · 用户场景配置 {renamePreview.user_scene_settings ?? 0} ·
             智能体目录 {renamePreview.agent_dir ?? 0}
           </div>

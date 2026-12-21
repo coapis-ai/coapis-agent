@@ -7,10 +7,10 @@
 - **场景锁定**：``biz_params.scene_id = key.scene_id``；agent_id 一律不传，
   由 console 回落到执行者自己的 ``user:{username}``——请求方无法切能力。
 - **身份两模式**：模式 A = key.owner_user（缺号时 create_local_user 兜底建号）；
-  模式 B（map_users）= ``user`` 字段经 external_bindings(provider=openapi)
+  模式 B（map_users）= ``user`` 字段经 external_bindings(provider=coapisapi)
   映射/建号；map_users 关闭时传 user → 400。
-- **会话分治与归属**：open 会话预建 ChatSpec(channel=openapi,
-  meta.open_key_id=key.id)；续接别人/别的 key 的会话一律 404（不泄漏存在性）。
+- **会话分治与归属**：open 会话预建 ChatSpec(channel=coapisapi,
+  meta.coapis_api_key_id=key.id)；续接别人/别的 key 的会话一律 404（不泄漏存在性）。
 - **context[] 唯一外部输入通道**：拼接在最后一条 user 消息前，带明确分隔符；
   system 角色消息同样并入该前缀（console input 契约无 system 语义保证）。
 - **限流/配额**：每密钥滑动窗口限流（429）；token_quota_monthly 对当月
@@ -36,14 +36,14 @@ from pydantic import BaseModel, Field
 
 from ...foundation.db.engine import get_session_factory
 from ...foundation.db.models.external import ExternalBinding
-from ...foundation.db.models.open_api_key import OpenApiKey
+from ...foundation.db.models.coapis_api_key import CoapisApiKey
 from ...foundation.db.models.usage import TokenUsage
 from ...foundation.db.models.user import AuditLog, User
-from .deps import check_rate_limit, open_error, require_open_api_key
+from .deps import open_error, require_coapis_api_key
 
 logger = logging.getLogger(__name__)
 
-OPEN_API_PROVIDER = "openapi"
+COAPIS_API_PROVIDER = "coapisapi"
 _CONTEXT_MAX_BYTES = 32 * 1024
 _USERNAME_SAFE = re.compile(r"[^A-Za-z0-9_-]+")
 
@@ -83,7 +83,7 @@ def _sanitize_ext_user(ext: str) -> str:
 
 
 async def resolve_identity(
-    key: OpenApiKey, user_field: str
+    key: CoapisApiKey, user_field: str
 ) -> Tuple[str, Dict[str, Any]]:
     """返回 (username, user_info)。模式 B 走外部身份存储协议（有 store
     时）；异常一律 4xx/5xx 显式。"""
@@ -141,7 +141,7 @@ async def _resolve_via_store(store: Any, ext: str) -> Tuple[str, Dict[str, Any]]
     miss 再按主键查。写入走 ``bind_user`` 增量 upsert（严禁 ``save_bindings``
     全量替换——会清掉其他 provider 的行）。
     """
-    binding = await store.get_binding(OPEN_API_PROVIDER, ext)
+    binding = await store.get_binding(COAPIS_API_PROVIDER, ext)
     uid = str(binding.get("user_id") or "") if binding else ""
     if uid:
         user = _user_row(uid)  # username 语义（存储契约）
@@ -154,9 +154,9 @@ async def _resolve_via_store(store: Any, ext: str) -> Tuple[str, Dict[str, Any]]
             return uname, {"username": uname, "role": "user"}
         # 绑定悬空（用户被删）→ 下面重建同名账号，再由 bind_user 的
         # update 分支把绑定指回新账号（自愈，不新增行）
-    username = f"openapi_{_sanitize_ext_user(ext)}"
+    username = f"coapisapi_{_sanitize_ext_user(ext)}"
     if _user_row(username) is None and not _ensure_local_user(
-        username, f"OpenAPI {ext}"
+        username, f"CoApis API {ext}"
     ):
         raise open_error(500, "server_error", f"Failed to provision user {username}")
     user = _user_row(username)
@@ -166,7 +166,7 @@ async def _resolve_via_store(store: Any, ext: str) -> Tuple[str, Dict[str, Any]]
     # user_id 传 username（存储契约，企业行 user_id 即调用方标识，
     # 真外键是企业的 local_user_id）。
     await store.bind_user(
-        OPEN_API_PROVIDER, ext, username, external_name=ext, source="openapi"
+        COAPIS_API_PROVIDER, ext, username, external_name=ext, source="coapisapi"
     )
     return username, {"username": username, "role": "user"}
 
@@ -178,7 +178,7 @@ async def _resolve_via_orm(ext: str) -> Tuple[str, Dict[str, Any]]:
         binding = (
             session.query(ExternalBinding)
             .filter(
-                ExternalBinding.external_system == OPEN_API_PROVIDER,
+                ExternalBinding.external_system == COAPIS_API_PROVIDER,
                 ExternalBinding.external_user_id == ext,
             )
             .one_or_none()
@@ -188,11 +188,11 @@ async def _resolve_via_orm(ext: str) -> Tuple[str, Dict[str, Any]]:
             if user is not None:
                 return user.username, {"username": user.username, "role": "user"}
             # 绑定悬空（用户被删）→ 按原 external_id 重建账号并修复绑定
-            username = f"openapi_{_sanitize_ext_user(ext)}"
+            username = f"coapisapi_{_sanitize_ext_user(ext)}"
         else:
-            username = f"openapi_{_sanitize_ext_user(ext)}"
+            username = f"coapisapi_{_sanitize_ext_user(ext)}"
     if _user_row(username) is None and not _ensure_local_user(
-        username, f"OpenAPI {ext}"
+        username, f"CoApis API {ext}"
     ):
         raise open_error(500, "server_error", f"Failed to provision user {username}")
     # 写入/修复绑定（增量 add，勿用 save_bindings 全量替换——会清掉其他 provider）
@@ -201,7 +201,7 @@ async def _resolve_via_orm(ext: str) -> Tuple[str, Dict[str, Any]]:
         exists = (
             session.query(ExternalBinding)
             .filter(
-                ExternalBinding.external_system == OPEN_API_PROVIDER,
+                ExternalBinding.external_system == COAPIS_API_PROVIDER,
                 ExternalBinding.external_user_id == ext,
             )
             .one_or_none()
@@ -219,7 +219,7 @@ async def _resolve_via_orm(ext: str) -> Tuple[str, Dict[str, Any]]:
             session.add(
                 ExternalBinding(
                     user_id=str(user_pk),
-                    external_system=OPEN_API_PROVIDER,
+                    external_system=COAPIS_API_PROVIDER,
                     external_user_id=ext,
                     display_name=ext,
                     created_at=time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -299,11 +299,11 @@ def _inject_context(console_msgs: List[Dict[str, Any]], context: List[Dict[str, 
 # ── 会话归属 ────────────────────────────────────────────────────
 async def resolve_session(
     request: Request,
-    key: OpenApiKey,
+    key: CoapisApiKey,
     username: str,
     session_id: str,
-) -> Tuple[str, str]:
-    """返回 (chat_id, session_id)。续接会话必须属于本 key，否则 404。"""
+) -> Tuple[str, str, bool]:
+    """返回 (chat_id, session_id, is_new)。续接会话必须属于本 key，否则 404。"""
     manager = request.app.state.multi_agent_manager
     if not manager:
         raise open_error(503, "server_error", "Service temporarily unavailable")
@@ -322,16 +322,16 @@ async def resolve_session(
         # 续接按 session_id 查（manager.get_chat 只认 chat_id 主键，
         # 拿 session_id 去查永远 miss → 续接必 404，2026-12-16 审查实锤）；
         # 查不到再按 chat_id 兜底（旧契约允许直接传 chat_id，w2 测试锁过）
-        found_id = await user_cm.get_chat_id_by_session(session_id, "openapi")
+        found_id = await user_cm.get_chat_id_by_session(session_id, "coapisapi")
         chat = await user_cm.get_chat(found_id or session_id)
         meta = getattr(chat, "meta", None) or {} if chat is not None else {}
-        if chat is None or meta.get("open_key_id") != key.id:
+        if chat is None or meta.get("coapis_api_key_id") != key.id:
             # 不泄漏存在性：别人/别 key/控制台会话一律 404
             raise open_error(404, "not_found", "Session not found for this API key")
-        return chat.id, session_id
+        return chat.id, session_id, False
 
     chat_id = uuid.uuid4().hex
-    default_session = f"openapi:{key.id}"
+    default_session = f"coapisapi:{key.id}"
     if key.map_users:
         default_session += f":{username}"
 
@@ -353,18 +353,73 @@ async def resolve_session(
         id=chat_id,
         session_id=default_session,
         user_id=username,
-        channel="openapi",
-        name=(key.name or "OpenAPI")[:20],
+        channel="coapisapi",
+        name=(key.name or "CoApis API")[:20],
         scene_id=key.scene_id,
         scene_config=snapshot,
         meta={
-            "open_key_id": key.id,
+            "coapis_api_key_id": key.id,
             "scene_id": key.scene_id,
             "scene_name": snapshot.get("name", ""),
         },
     )
     await user_cm.create_chat(spec)
-    return chat_id, default_session
+    return chat_id, default_session, True
+
+
+# ── 续接历史注入（open 路径专属）───────────────────────────────
+def _msg_text(m: Any) -> str:
+    c = getattr(m, "content", None)
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        return "".join(
+            str(b.get("text", ""))
+            for b in c
+            if isinstance(b, dict) and b.get("type") == "text"
+        )
+    return ""
+
+
+async def load_history_for_continuation(
+    username: str, chat_id: str, limit: int = 20
+) -> List[Dict[str, Any]]:
+    """续接会话时读取该 chat 的历史轮次（与 GET /chats/{id} 同源存储）。
+
+    平台 runtime 不做服务端历史注入（控制台靠前端库每请求重发全量
+    history）；open 路径的 session_id 承诺"续接会话"，故在此补注入。
+    只取 user/assistant 的纯文本轮次，工具结果与 system 不注入。
+    """
+    import json as _json
+    from pathlib import Path
+
+    from ...constant import WORKSPACES_DIR
+
+    f = Path(WORKSPACES_DIR) / username / "sessions" / f"{username}_{chat_id}.json"
+    if not f.exists():
+        return []
+    try:
+        state = _json.loads(f.read_text(encoding="utf-8"))
+        memory_state = (state or {}).get("agent", {}).get("memory", {})
+        if not memory_state:
+            return []
+        from coapis.compat import InMemoryMemory
+
+        mem = InMemoryMemory()
+        mem.load_state_dict(memory_state, strict=False)
+        memories = await mem.get_memory(prepend_summary=False)
+    except Exception:
+        logger.warning("open api history load failed", exc_info=True)
+        return []
+    out: List[Dict[str, Any]] = []
+    for m in list(memories)[-limit:]:
+        role = getattr(m, "role", "")
+        if role not in ("user", "assistant"):
+            continue
+        text = _msg_text(m)
+        if text.strip():
+            out.append({"role": role, "text": text})
+    return out
 
 
 # ── 配额与审计 ──────────────────────────────────────────────────
@@ -380,7 +435,7 @@ def _month_start_utc() -> datetime:
     return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
-def check_monthly_quota(key: OpenApiKey, username: str) -> None:
+def check_monthly_quota(key: CoapisApiKey, username: str) -> None:
     """token_quota_monthly：当月（UTC）token_usage 汇总超限 → 402。"""
     quota = key.token_quota_monthly
     if not quota or quota <= 0:
@@ -405,7 +460,7 @@ def check_monthly_quota(key: OpenApiKey, username: str) -> None:
 
 
 def write_audit(
-    key: OpenApiKey,
+    key: CoapisApiKey,
     username: str,
     chat_id: str,
     session_id: str,
@@ -431,8 +486,8 @@ def write_audit(
             AuditLog(
                 user_id=uid,
                 username=username,
-                action="openapi_chat",
-                resource_type="open_api_key",
+                action="coapisapi_chat",
+                resource_type="coapis_api_key",
                 resource_id=key.id,
                 details=json.dumps(
                     {
@@ -528,16 +583,29 @@ def _query_usage(chat_id: str) -> Dict[str, int]:
 async def open_chat_completions(
     request: Request,
     payload: ChatCompletionRequest,
-    key: OpenApiKey = Depends(require_open_api_key),
+    key: CoapisApiKey = Depends(require_coapis_api_key),
 ):
-    check_rate_limit(key)
+    # 限流已前移至依赖 require_coapis_api_key（覆盖全部对外端点）
     username, user_info = await resolve_identity(key, payload.user)
     check_monthly_quota(key, username)
 
     console_msgs = _to_console_input(payload.messages)
     if payload.context:
         _inject_context(console_msgs, payload.context)
-    chat_id, session_id = await resolve_session(request, key, username, payload.session_id)
+    chat_id, session_id, is_new = await resolve_session(
+        request, key, username, payload.session_id
+    )
+    if not is_new:
+        # 续接：把该会话历史轮次前插（调用方续接时只需发新消息）
+        hist = await load_history_for_continuation(username, chat_id)
+        if hist:
+            console_msgs = [
+                {
+                    "role": h["role"],
+                    "content": [{"type": "text", "text": h["text"]}],
+                }
+                for h in hist
+            ] + console_msgs
 
     files = [str(f).strip() for f in (payload.files or []) if str(f).strip()]
     biz_params: Dict[str, Any] = {"scene_id": key.scene_id}
@@ -555,7 +623,7 @@ async def open_chat_completions(
         "input": console_msgs,
         "session_id": session_id,
         "chat_id": chat_id,
-        "channel": "openapi",
+        "channel": "coapisapi",
         "biz_params": biz_params,
     }
     write_audit(key, username, chat_id, session_id, payload.stream)
@@ -577,6 +645,8 @@ async def open_chat_completions(
                 }
             ],
             "usage": usage,
+            "session_id": session_id,
+            "chat_id": chat_id,
         }
 
     raw = await console_chat(request, console_payload)
@@ -586,7 +656,12 @@ async def open_chat_completions(
     return StreamingResponse(
         _translate_sse(body, chat_id),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "X-CoApis-Session-Id": session_id,
+            "X-CoApis-Chat-Id": chat_id,
+        },
     )
 
 
@@ -644,7 +719,7 @@ class StopRequest(BaseModel):
 async def open_stop(
     request: Request,
     body: StopRequest = None,
-    key: OpenApiKey = Depends(require_open_api_key),
+    key: CoapisApiKey = Depends(require_coapis_api_key),
 ) -> Dict[str, Any]:
     """中断本 key 名下会话的进行中任务；非本 key 会话一律 404（同归属校验）."""
     chat_id = (body.chat_id if body else "") or ""
@@ -658,7 +733,7 @@ async def open_stop(
         user_cm = manager.get_user_chat_manager(username)
         chat = await user_cm.get_chat(chat_id) if user_cm else None
         meta = (getattr(chat, "meta", None) or {}) if chat is not None else {}
-        if chat is None or meta.get("open_key_id") != key.id:
+        if chat is None or meta.get("coapis_api_key_id") != key.id:
             raise open_error(404, "not_found", "Session not found for this API key")
 
     agent_id = f"user:{username}"
@@ -680,7 +755,7 @@ async def open_stop(
 
 # ── usage 端点 ──────────────────────────────────────────────────
 async def open_usage(
-    key: OpenApiKey = Depends(require_open_api_key),
+    key: CoapisApiKey = Depends(require_coapis_api_key),
     user: str = "",
 ) -> Dict[str, Any]:
     """当月用量（模式 B 需 user 字段对应终端账号；模式 A 为属主账号）。"""

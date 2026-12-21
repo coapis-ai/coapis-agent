@@ -897,7 +897,7 @@ app = FastAPI(
 
 @app.exception_handler(StarletteHTTPException)
 async def _shaped_http_exception_handler(request, exc: StarletteHTTPException):
-    from .open_api.deps import shaped_http_exception_handler
+    from .coapis_api.deps import shaped_http_exception_handler
 
     return await shaped_http_exception_handler(request, exc)
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""对外 API 密钥台账（open_api_keys，W1）。
+"""对外 API 密钥台账（coapis_api_keys，W1）。
 
 一把钥匙 = 属主用户 + 一个场景（scene_id 必填锁定），请求方不可切换能力。
 明文密钥永不落库：只存 SHA-256 哈希 + 前 8 位前缀（列表展示 ``cak-ab12…``）。
@@ -17,10 +17,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ..base import BaseRow
 
 
-class OpenApiKey(BaseRow):
+class CoapisApiKey(BaseRow):
     """对外 API 密钥行。"""
 
-    __tablename__ = "open_api_keys"
+    __tablename__ = "coapis_api_keys"
 
     # 主键（uuid4 hex）
     id: Mapped[str] = mapped_column(Text, primary_key=True, nullable=False)
@@ -64,6 +64,6 @@ class OpenApiKey(BaseRow):
     last_used_at: Mapped[float] = mapped_column(Float, nullable=True)
 
     __table_args__ = (
-        Index("uq_open_api_keys_key_hash", "key_hash", unique=True),
-        Index("ix_open_api_keys_scene", "scene_id"),
+        Index("uq_coapis_api_keys_key_hash", "key_hash", unique=True),
+        Index("ix_coapis_api_keys_scene", "scene_id"),
     )

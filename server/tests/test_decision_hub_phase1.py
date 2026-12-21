@@ -687,10 +687,10 @@ _JUDGMENT_ALLOWLIST = {
     # 判断岗：模型配置必须来自中枢 resolver（下面单独断言）
     "coapis/agents/plan_gate.py": "判断岗（复杂度判级）",
     "coapis/agents/utils/intent_classifier.py": "判断岗（意图分类）",
-    # OpenAPI 对外兼容端点：/chat/completions 是本服务**提供**的路由 URL，
+    # CoApis API 对外兼容端点：/chat/completions 是本服务**提供**的路由 URL，
     # 非构造模型客户端调用 OpenAI（W2 误报登记，模式命中的是字面量路由）
-    "coapis/app/open_api/router.py": "对外兼容端点（服务端，非调用方）",
-    "coapis/app/open_api/chat.py": "对外兼容端点（服务端，非调用方）",
+    "coapis/app/coapis_api/router.py": "对外兼容端点（服务端，非调用方）",
+    "coapis/app/coapis_api/chat.py": "对外兼容端点（服务端，非调用方）",
 }
 
 _JUDGMENT_PATTERNS = (

@@ -196,7 +196,7 @@ class SqliteSceneRepository:
         """改名级联引用计数预览（只读，供前端确认弹窗）。"""
         with self._lock:
             keys = self._conn.execute(
-                "SELECT COUNT(*) FROM open_api_keys WHERE scene_id = ?",
+                "SELECT COUNT(*) FROM coapis_api_keys WHERE scene_id = ?",
                 (old_id,),
             ).fetchone()[0]
             refs = self._conn.execute(
@@ -211,7 +211,7 @@ class SqliteSceneRepository:
                 (f'%"{old_id}"%', f'%"{old_id}"%'),
             ).fetchone()[0]
         return {
-            "open_api_keys": int(keys),
+            "coapis_api_keys": int(keys),
             "resource_refs": int(refs),
             "user_scene_settings": int(settings),
         }
@@ -220,7 +220,7 @@ class SqliteSceneRepository:
         """scenes.scene_id 改名 + 引用表级联更新，单事务原子执行。
 
         级联面（2026-12-18 实测）：
-          - open_api_keys.scene_id（钥匙锁场景）
+          - coapis_api_keys.scene_id（钥匙锁场景）
           - resource_refs：agent 行（referrer_id=scene-<id>）+ scene 行（防御）
           - user_scene_settings.enabled_scenes/custom_scenes JSON 数组
         智能体目录（agents/scene-<id>）与 scenes.json 回退由服务层处理。
@@ -236,10 +236,10 @@ class SqliteSceneRepository:
             if counts["scenes"] != 1:
                 raise ValueError(f"scene not found: {old_id}")
             cur = self._conn.execute(
-                "UPDATE open_api_keys SET scene_id = ? WHERE scene_id = ?",
+                "UPDATE coapis_api_keys SET scene_id = ? WHERE scene_id = ?",
                 (new_id, old_id),
             )
-            counts["open_api_keys"] = cur.rowcount
+            counts["coapis_api_keys"] = cur.rowcount
             cur = self._conn.execute(
                 "UPDATE resource_refs SET referrer_id = ?"
                 " WHERE referrer_kind = 'agent' AND referrer_id = ?",
