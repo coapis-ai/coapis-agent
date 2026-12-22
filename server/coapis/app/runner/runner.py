@@ -53,7 +53,7 @@ from .mission_dispatch import (
 from .session import SafeJSONSession
 from .utils import build_env_context
 from ..channels.schema import DEFAULT_CHANNEL
-from ...agents.react_agent import CoApisAgent
+from ...agents import CoApisAgent  # W2.7: 走双轨 loader（COAPIS_AGENT_NATIVE=1 → native）
 from ...exceptions import convert_model_exception
 from ...agents.utils.file_handling import (
     read_text_file_with_encoding_fallback,

@@ -1530,7 +1530,11 @@ class ToolGuardMixin:
                     # This chunk timed out — send heartbeat and continue
                     elapsed += chunk
                     try:
-                        self.print(
+                        # W2.7 修复：print 是 async（react_agent.py:3220），
+                        # 漏 await 会产生未等待协程告警且审批等待心跳
+                        # 静默丢失（用户在审批等待期看不到任何反馈）。
+                        # 2026-12-23 聊天全面验证探针实锤。
+                        await self.print(
                             Msg(
                                 role="assistant",
                                 name=self.name,

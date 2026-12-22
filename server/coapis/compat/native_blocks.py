@@ -250,9 +250,42 @@ def to_native_msg(msg: Any) -> Any:
 
     不需要转时**原对象直接返回**（零拷贝，热路径友好）；转换失败也返回原对象
     并告警 —— 在这里静默丢消息比让上层按原路径报错更难查。
+
+    dict 兜底（2026-12-23 聊天全面验证探针实锤）：``fit_prompt_to_budget``
+    等按 OpenAI wire 契约会返回 ``dict(m)`` 形态的 rows；这种 dict 直入
+    2.x 原生 ``generate_structured_output`` 会在 ``copied_messages[-1].role``
+    处炸 ``AttributeError: 'dict' object has no attribute 'role'``，
+    表现为后台压缩（compaction）每次触发都失败、历史永不收敛。
+    出站边界在此把带 role 的 wire dict 重建回原生 Msg。
     """
     if not NATIVE_BLOCKS_AVAILABLE:
         return msg
+
+    if isinstance(msg, dict):
+        role = msg.get("role")
+        if not role:
+            return msg
+        try:
+            from agentscope.message import Msg as _NativeMsg
+
+            rebuild_kwargs: dict[str, Any] = {}
+            if msg.get("id"):
+                rebuild_kwargs["id"] = msg["id"]
+            if msg.get("metadata"):
+                rebuild_kwargs["metadata"] = msg["metadata"]
+            return _NativeMsg(
+                name=msg.get("name") or role,
+                content=to_native_content(msg.get("content")),
+                role=role,
+                **rebuild_kwargs,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "native_blocks: wire dict 重建 Msg 失败(%s)，按原对象透传: %s",
+                type(exc).__name__,
+                exc,
+            )
+            return msg
 
     content = getattr(msg, "content", None)
     if not needs_conversion(content):

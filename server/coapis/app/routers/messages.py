@@ -19,11 +19,13 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from typing import Optional
 
 from coapis.compat.runtime_exceptions import (
     AppBaseException,
 )
+from coapis.foundation.message_bus import MessageEvent, publish_message
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -204,6 +206,37 @@ async def send_message(
             meta={"agent_id": x_agent_id} if x_agent_id else None,
         )
 
+        # 消息中心归集（2026-12-22 W2 · 渠道回执）：推送动作由渠道完成
+        # （消息中心不反向依赖渠道），这里只归集一张「已送达」回执。
+        # 接收人=调用方用户名（平台身份，企业版 sink 可解析）；无调用方
+        # 身份时 best-effort 落目标用户。source_ref=目标会话 → 前端可拼
+        # /chat/<session> 回到现场。
+        publish_message(
+            MessageEvent(
+                key=str(uuid.uuid4()),
+                user=str(caller or request.target_user or ""),
+                title=f"主动推送：{request.channel}",
+                summary=(request.text or "")[:80],
+                content=(
+                    f"渠道：{request.channel}\n"
+                    f"目标用户：{request.target_user}\n"
+                    f"目标会话：{request.target_session}\n"
+                    f"内容长度：{len(request.text or '')}"
+                ),
+                business_type="ai_agent_task",
+                status="completed",
+                priority="low",
+                source_type="channel_send",
+                source_ref=request.target_session or "",
+                extra={
+                    "channel": request.channel,
+                    "target_user": request.target_user,
+                    "agent_id": agent_id,
+                    "text_len": len(request.text or ""),
+                },
+            )
+        )
+
         return SendMessageResponse(
             success=True,
             message=f"Message sent successfully to {request.channel}",
@@ -211,6 +244,25 @@ async def send_message(
 
     except KeyError as e:
         logger.warning("Channel not found: %s", e)
+        # 归集失败回执（渠道不存在）：失败也要留痕，用户才知道没发出去。
+        publish_message(
+            MessageEvent(
+                key=str(uuid.uuid4()),
+                user=str(caller or request.target_user or ""),
+                title=f"主动推送失败：{request.channel}",
+                summary=f"渠道不存在：{request.channel}"[:200],
+                business_type="ai_agent_task",
+                status="failed",
+                priority="medium",
+                source_type="channel_send",
+                source_ref=request.target_session or "",
+                extra={
+                    "channel": request.channel,
+                    "target_user": request.target_user,
+                    "agent_id": agent_id,
+                },
+            )
+        )
         raise HTTPException(
             status_code=404,
             detail=f"Channel not found: {request.channel}",
@@ -222,6 +274,25 @@ async def send_message(
             request.channel,
             e,
             exc_info=True,
+        )
+        # 归集失败回执（发送异常）
+        publish_message(
+            MessageEvent(
+                key=str(uuid.uuid4()),
+                user=str(caller or request.target_user or ""),
+                title=f"主动推送失败：{request.channel}",
+                summary=f"发送失败：{e}"[:200],
+                business_type="ai_agent_task",
+                status="failed",
+                priority="medium",
+                source_type="channel_send",
+                source_ref=request.target_session or "",
+                extra={
+                    "channel": request.channel,
+                    "target_user": request.target_user,
+                    "agent_id": agent_id,
+                },
+            )
         )
         raise HTTPException(
             status_code=500,

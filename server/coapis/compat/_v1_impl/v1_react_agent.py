@@ -622,6 +622,17 @@ class ReActAgent(ReActAgentBase):
                 msg = Msg(name=self.name, content=[], role="assistant")
                 if self.model.stream:
                     async for content_chunk in res:
+                        # 2.x 原生流契约（_openai_chat + _base.__call__）：
+                        # 增量 chunk（is_last=False）之后还有**一条
+                        # is_last=True 的全量快照**。v1 的
+                        # msg.content 覆写式 print 会把快照当最新状态
+                        # 再推一次，下游 diff 泵将全量 reasoning/正文
+                        # 当 delta 重发——用户侧表现为思考过程重复两份
+                        # （2026-12-23 聊天全面验证 SSE 实锤）。已有内容
+                        # 时跳过收尾快照；msg 仍空（极端兜底流）则照常
+                        # print，避免丢全部内容。
+                        if content_chunk.is_last and msg.content:
+                            break
                         set_invocation_id(msg, content_chunk.id)
                         msg.content = content_chunk.content
 
@@ -796,6 +807,10 @@ class ReActAgent(ReActAgentBase):
             res_msg = Msg(self.name, [], "assistant")
             if isinstance(res, AsyncGenerator):
                 async for chunk in res:
+                    # 与 _reasoning 同款守卫：跳过 2.x 流末尾的 is_last
+                    # 全量快照，防止 reasoning/正文在事件流中重复两份。
+                    if chunk.is_last and res_msg.content:
+                        break
                     set_invocation_id(res_msg, chunk.id)
                     res_msg.content = chunk.content
 
@@ -1142,7 +1157,12 @@ class ReActAgent(ReActAgentBase):
 
             # Obtain the structured output from the model response
             last_chunk = None
-            if compression_model.stream:
+            # 2.x GSO 恒返回单个 StructuredResponse（call_structured 内部
+            # 强制非流式），包装层 .stream 为 True 也不可迭代——按返回值
+            # 实际形态判断（2026-12-23 压缩探针实锤：TypeError: 'async
+            # for' requires an object with __aiter__ method, got
+            # StructuredResponse，后台压缩因此失败）。
+            if compression_model.stream and hasattr(res, "__aiter__"):
                 async for chunk in res:
                     last_chunk = chunk
             else:

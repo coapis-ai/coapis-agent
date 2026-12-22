@@ -352,6 +352,15 @@ def _sanitize_tool_messages(msgs: list) -> list:
     needs_fix = False
     for msg in msgs:
         msg_uses, msg_results = extract_tool_ids(msg)
+        # 先记账本消息的 use 再查 result（W2.3 修复，2026-12-22 实锤）：
+        # 2.x 原生历史把 tool_result 与 tool_call 放在**同一条** assistant
+        # 消息里；旧序先查 result 会把同条消息内的合法配对误判为"孤儿
+        # result"，触发 _remove_unpaired_tool_messages 把整轮（含文本与
+        # 工具调用）删光——模型看不到自己的工具调用与结果，死循环重试。
+        # v1 分消息布局不受影响：result 所在消息自身无 use，记账先后
+        # 无差别；跨消息的孤儿调用仍由末尾 pending 检查兜住。
+        for uid in msg_uses:
+            pending[uid] = pending.get(uid, 0) + 1
         for rid in msg_results:
             if pending.get(rid, 0) <= 0:
                 needs_fix = True
@@ -361,11 +370,9 @@ def _sanitize_tool_messages(msgs: list) -> list:
                 del pending[rid]
         if needs_fix:
             break
-        if pending and not msg_results:
+        if pending and not msg_results and not msg_uses:
             needs_fix = True
             break
-        for uid in msg_uses:
-            pending[uid] = pending.get(uid, 0) + 1
     if not needs_fix and not pending:
         return msgs
 

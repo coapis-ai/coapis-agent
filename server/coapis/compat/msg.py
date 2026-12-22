@@ -199,6 +199,59 @@ def normalize_content(value: Any) -> list[Any] | str:
     return value
 
 
+# ── 反向转换：原生 2.x 块 → v1 尺子形态 ─────────────────────────
+# 与 native_blocks.to_native_* 方向相反。存在的理由（W2.3 真模型 E2E
+# 实锤，2026-12-22）：请求治理管线（message_request_normalizer 的配对/
+# 清洗/strict 链）按 v1 尺子（dict 块、tool_use/tool_result）读写，喂给
+# 它原生 pydantic 块会把带工具块的 assistant 消息**整条吞掉**（模型看不到
+# 自己的工具调用 → 死循环重试）。native 轨在 formatter 边界先转 v1 形态，
+# 过完治理管线再由 native_messages 原生化回 2.x 块。
+#
+# 热路径保护：v1 轨消息（CompatBlock=dict 子类）判定为"无需转换"原样
+# 透传（零拷贝）；只转换混有非 dict 块的 content。
+
+def needs_compat_conversion(content: Any) -> bool:
+    """content 里是否混着非 v1 尺子形态的块（原生 pydantic 块）。"""
+    if content is None or content == []:
+        return False
+    if isinstance(content, str):
+        return False
+    if isinstance(content, (list, tuple)):
+        return any(not isinstance(item, dict) for item in content)
+    return True
+
+
+def to_compat_msg(msg: Any) -> Any:
+    """一条消息的 content 换成 v1 尺子形态；无需转换原对象返回。"""
+    content = getattr(msg, "content", None)
+    if not needs_compat_conversion(content):
+        return msg
+    try:
+        if isinstance(content, (list, tuple)):
+            new_content = [_normalize_block(item) for item in content]
+        else:
+            new_content = _normalize_block(content)
+        return msg.model_copy(update={"content": new_content})
+    except Exception as exc:  # noqa: BLE001 - 与 to_native_msg 同策略
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "compat: content 转 v1 尺子失败(%s)，按原对象透传: %s",
+            type(exc).__name__,
+            exc,
+        )
+        return msg
+
+
+def compat_messages(msgs: Any) -> Any:
+    """一条或一批消息转 v1 尺子形态（保持输入形态；镜像 native_messages）。"""
+    if msgs is None:
+        return msgs
+    if isinstance(msgs, (list, tuple)):
+        return [to_compat_msg(msg) for msg in msgs]
+    return to_compat_msg(msgs)
+
+
 if V2:  # pragma: no cover - 由 as2-lab 容器覆盖
     import shortuuid
     from agentscope.message import Msg as _BaseMsg

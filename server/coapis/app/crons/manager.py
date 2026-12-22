@@ -37,6 +37,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from coapis.compat.runtime_exceptions import ConfigurationException
+from coapis.foundation.message_bus import MessageEvent, publish_message
 
 from ...config import get_dream_cron
 
@@ -460,6 +461,57 @@ class CronManager:
                 asyncio.ensure_future(
                     push_store_append(cron_session_id, error_text),
                 )
+            # 消息中心归集（2026-12-22 W2）：失败是用户不在现场也想知道的
+            # 事，归集一条高优先级消息。console_push_store 原样保留——消息
+            # 中心是独立模块，两条管道互不依赖。
+            # 注意：本函数内有函数级 `import time`，此处一律用模块级
+            # datetime 取时间戳，避免 UnboundLocalError。
+            _run_tag = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
+            publish_message(
+                MessageEvent(
+                    key=f"{job.id}:fail:{_run_tag}",
+                    user=job.dispatch.target.user_id or "",
+                    title=f"定时任务失败：{job.name}",
+                    summary=repr(exc)[:200],
+                    content=(
+                        f"任务 ID：{job.id}\n"
+                        f"智能体：{job.agent_id or 'default'}\n"
+                        f"错误：{exc!r}"
+                    ),
+                    business_type="ai_agent_task",
+                    status="failed",
+                    priority="high",
+                    source_type="cron",
+                    source_ref=job.id or "",
+                    extra={
+                        "job_id": job.id,
+                        "job_name": job.name,
+                        "agent_id": job.agent_id,
+                    },
+                )
+            )
+        elif job.meta.get("notify_on_success"):
+            # 成功归集默认关闭、任务元数据显式开启才归集：定时任务高频
+            # 运行，全量归集会刷爆消息中心——归集规范：只归集值得回看的。
+            _run_tag = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
+            publish_message(
+                MessageEvent(
+                    key=f"{job.id}:done:{_run_tag}",
+                    user=job.dispatch.target.user_id or "",
+                    title=f"定时任务完成：{job.name}",
+                    summary=f"定时任务 [{job.name}] 执行成功",
+                    business_type="ai_agent_task",
+                    status="completed",
+                    priority="low",
+                    source_type="cron",
+                    source_ref=job.id or "",
+                    extra={
+                        "job_id": job.id,
+                        "job_name": job.name,
+                        "agent_id": job.agent_id,
+                    },
+                )
+            )
 
     # ----- internal -----
 

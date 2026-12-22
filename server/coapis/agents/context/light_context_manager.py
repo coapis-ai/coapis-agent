@@ -652,7 +652,10 @@ class LightContextManager(BaseContextManager):
                 structured_model=compression_config.summary_schema,
             )
             last_chunk = res
-            if getattr(model, "stream", False):
+            # 2.x GSO 恒返回单个 StructuredResponse，不可迭代；与
+            # v1_react_agent._compress_memory_if_needed 同款守卫
+            # （2026-12-23 压缩链路修复，防同型 TypeError）。
+            if getattr(model, "stream", False) and hasattr(res, "__aiter__"):
                 last_chunk = None
                 async for chunk in res:
                     last_chunk = chunk

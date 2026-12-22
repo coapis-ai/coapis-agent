@@ -32,6 +32,11 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from ...constant import TOOL_GUARD_APPROVAL_TIMEOUT_SECONDS
+from ...foundation.message_bus import (
+    MessageEvent,
+    advance_message,
+    publish_message,
+)
 from ...security.tool_guard.approval import ApprovalDecision
 from .intent_ledger import (
     intent_stats as _intent_stats,
@@ -372,6 +377,43 @@ class ApprovalService:
         # 「用户到底批过什么」在盘上没有任何证据。
         record_intent(pending)
 
+        # 消息中心归集（2026-12-22 W1）：入队即归集一条「待审批」消息，
+        # 裁决时由 resolve_request 按同一 key（request_id）推进**同一条**
+        # 消息的状态并追加时间线——一次审批永远只有一条消息，不刷列表。
+        # 旁路纪律：publish_message 永不抛异常，未注入 sink（社区版）时
+        # 静默退化为日志，绝不影响审批主链路。
+        # source_ref=根会话 ID：前端「前往现场」拼 /chat/<root_session_id>
+        # 直接跳回审批发生的会话（消息中心只存锚点，不反向调用业务）。
+        publish_message(
+            MessageEvent(
+                key=request_id,
+                user=str(getattr(pending, "owner_user_id", "") or pending.user_id or ""),
+                title=f"审批请求：{tool_name}",
+                summary=pending.result_summary or f"工具 {tool_name} 需要你审批",
+                content=(
+                    f"严重级别：{pending.severity}\n"
+                    f"风险项数：{pending.findings_count}\n"
+                    f"来源渠道：{channel}\n"
+                    f"超时（秒）：{int(timeout_seconds)}"
+                ),
+                business_type="approval_request",
+                status="pending_approval",
+                priority=(
+                    "high" if pending.severity in ("high", "critical") else "medium"
+                ),
+                source_type="approval",
+                source_ref=root_session_id or session_id,
+                extra={
+                    "request_id": request_id,
+                    "agent_id": agent_id,
+                    "tool_name": tool_name,
+                    "severity": pending.severity,
+                    "session_id": session_id,
+                    "channel": channel,
+                },
+            )
+        )
+
         logger.info(
             "Approval pending created: request_id=%s agent_id=%s tool=%s "
             "severity=%s session=%s root=%s",
@@ -484,6 +526,32 @@ class ApprovalService:
             decided_by=str(getattr(actor, "user_id", "") or ""),
             decide_source=_decide_source,
             why=str(getattr(actor, "reason", "") or ""),
+        )
+
+        # 消息中心归集（W1）：把创建时那条消息推进到终态 + 追加时间线。
+        # 尺子与台账同源：超时/系统取消按「默认拒绝」口径归入 failed/rejected，
+        # operator 记实际裁决人（管理员代批时能看到"谁替谁批的"）。
+        # 身份拒绝路径（上面的 refused 分支）不归集——那不是用户裁决结果。
+        _msg_status, _msg_event, _msg_desc = (
+            ("completed", "approval_approved", "用户批准，工具调用已放行")
+            if decision == ApprovalDecision.APPROVED
+            else (
+                "failed",
+                "approval_timed_out",
+                "审批超时未处理，已自动关闭（按默认拒绝计）",
+            )
+            if decision in (ApprovalDecision.TIMEOUT, ApprovalDecision.TIMED_OUT)
+            else ("rejected", "approval_rejected", "审批被拒绝，工具调用已拦截")
+        )
+        advance_message(
+            pending.request_id,
+            user=str(
+                getattr(pending, "owner_user_id", "") or pending.user_id or ""
+            ),
+            status=_msg_status,
+            description=_msg_desc,
+            event_type=_msg_event,
+            operator=str(getattr(actor, "user_id", "") or _decide_source or "system"),
         )
 
         logger.info(

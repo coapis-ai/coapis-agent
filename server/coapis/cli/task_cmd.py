@@ -110,7 +110,7 @@ async def _run_task(
     skills_dir: str | None = None,
 ) -> dict:
     from coapis.compat import Msg
-    from ..agents.react_agent import CoApisAgent
+    from coapis.agents import CoApisAgent  # W2.7: 走双轨 loader
 
     agent_config.running.max_iters = max_iters
 

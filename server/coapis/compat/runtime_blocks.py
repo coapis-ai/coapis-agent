@@ -20,6 +20,28 @@ from typing import Any
 __all__ = ["block_to_dict", "to_runtime_blocks"]
 
 
+def _tool_call_to_v1_tool_use(d: dict) -> dict:
+    """原生 ToolCallBlock dump → v1 tool_use 形态（W2.3 §3.1 事件泵配套）。
+
+    2.x ToolCallBlock：``type="tool_call"``、``input`` 为 JSON **字符串**；
+    agentscope_runtime 适配器按 1.x ``tool_use`` 形态消费（``type=
+    "tool_use"``、``input`` 为 dict，适配器自行 ``json.dumps``）。此处只做
+    形态翻译，返回新 dict，绝不改动传入对象；input 非法 JSON 时原样保留
+    字符串，让适配器按 str 兜底。
+    """
+    out = dict(d)
+    out["type"] = "tool_use"
+    raw = out.get("input")
+    if isinstance(raw, str):
+        try:
+            import json
+
+            out["input"] = json.loads(raw)
+        except Exception:  # noqa: BLE001 - 非法 JSON 原样交还
+            pass
+    return out
+
+
 def block_to_dict(block: Any) -> Any:
     """单个内容块 → dict。已是 dict 的原样返回，保持零开销。"""
     if isinstance(block, dict):
@@ -27,7 +49,10 @@ def block_to_dict(block: Any) -> Any:
     dumper = getattr(block, "model_dump", None)
     if callable(dumper):
         try:
-            return dumper()
+            dumped = dumper()
+            if isinstance(dumped, dict) and dumped.get("type") == "tool_call":
+                return _tool_call_to_v1_tool_use(dumped)
+            return dumped
         except Exception:  # pragma: no cover - 非 pydantic 对象兜底
             pass
     return block

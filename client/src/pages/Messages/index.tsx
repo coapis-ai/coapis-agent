@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Layout, Spin } from "antd";
 import MessageStatisticsPanel from "./components/MessageStatisticsPanel";
 import CategoryStatisticsPanel from "./components/CategoryStatisticsPanel";
@@ -11,6 +12,7 @@ import { messageService } from "@/api/modules/message";
 const { Content } = Layout;
 
 export default function MessagesPage() {
+  const navigate = useNavigate();
   const [stats, setStats] = useState<MessageStats | null>(null);
   const [categories, setCategories] = useState<CategoryStats[]>([]);
   const [messages, setMessages] = useState<MessageItem[]>([]);
@@ -90,8 +92,8 @@ export default function MessagesPage() {
   };
 
   const handleMessageClick = (messageId: string) => {
-    // TODO: Navigate to message detail page /messages/:id
-    console.log("Message clicked:", messageId);
+    // 2026-12-22 W3：进入详情页（/messages/:id），详情内可「前往现场」跳转
+    navigate(`/messages/${messageId}`);
   };
 
   return (

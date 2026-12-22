@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 
 from ..permissions.decorators import require_perm, require_permission
+from ...foundation.message_bus import MessageEvent, publish_message
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
@@ -80,7 +81,7 @@ def _cleanup_stale_uploads() -> None:
 
 
 @router.post("/stream", summary="Create backup with SSE progress stream", dependencies=[Depends(require_perm("admin:admin"))])
-async def create_backup_stream(req: CreateBackupRequest):
+async def create_backup_stream(req: CreateBackupRequest, request: Request):
     """Create a backup and stream progress via SSE.
 
     When the client disconnects the background thread stops at the next agent
@@ -89,12 +90,61 @@ async def create_backup_stream(req: CreateBackupRequest):
     """
 
     async def generate():
+        done_meta = None
+        error_msg = None
         try:
             async for event in create_stream(req):
+                if isinstance(event, dict):
+                    if event.get("type") == "done":
+                        done_meta = event.get("meta") or {}
+                    elif event.get("type") == "error":
+                        error_msg = str(event.get("message") or "")
                 yield f"data: {json.dumps(event)}\n\n"
         except Exception as exc:
             payload = {"type": "error", "message": str(exc)}
+            error_msg = str(exc)
             yield f"data: {json.dumps(payload)}\n\n"
+
+        # 消息中心归集（2026-12-22 W2 · 系统事件）：备份结束（成功/失败）
+        # 归集一条 system_notification。只有流正常走完才执行到这里——客户
+        # 端断开时生成器被取消，本段不会运行，天然避免「假成功」留痕。
+        username = ""
+        state = getattr(request, "state", None)
+        if state is not None:
+            username = str(getattr(state, "username", "") or "")
+        if done_meta is not None:
+            backup_id = str(done_meta.get("id") or "")
+            publish_message(
+                MessageEvent(
+                    key=f"backup:{backup_id or int(time.time())}",
+                    user=username,
+                    title="系统备份完成",
+                    summary=(
+                        f"备份「{done_meta.get('name') or backup_id}」已生成"
+                    )[:200],
+                    business_type="system_notification",
+                    status="completed",
+                    priority="low",
+                    source_type="backup",
+                    source_ref=backup_id,
+                    extra={"backup_id": backup_id},
+                )
+            )
+        elif error_msg:
+            publish_message(
+                MessageEvent(
+                    key=f"backup:err:{int(time.time())}",
+                    user=username,
+                    title="系统备份失败",
+                    summary=error_msg[:200],
+                    business_type="system_notification",
+                    status="failed",
+                    priority="high",
+                    source_type="backup",
+                    source_ref="",
+                    extra={},
+                )
+            )
 
     return StreamingResponse(
         generate(),

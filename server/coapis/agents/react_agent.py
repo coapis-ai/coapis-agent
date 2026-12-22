@@ -77,6 +77,7 @@ from .skills_manager import (
 )
 from ..skills.manager import SKILL_INDEX_HINT_CHARS
 from .tool_guard_mixin import ToolGuardMixin
+from .media_layer import CoApisMediaMixin
 from ..security.skill_scanner import scan_skill_directory, SkillScanError
 from .utils.usage_tracker import record_tool_call, record_skill_trigger
 from .utils.trigger_tracker import get_trigger_tracker, TriggerTracker
@@ -88,7 +89,6 @@ from .utils import process_file_and_media_blocks_in_message
 from .runtime_dependency import RuntimeDependencyManager, _install_dependency_from_error
 from ..constant import (
     AGENTS_DIR,
-    MEDIA_UNSUPPORTED_PLACEHOLDER,
     WORKING_DIR,
 )
 from ..providers.model_capability_cache import get_capability_cache
@@ -105,7 +105,6 @@ from .agent_business import (
     _tolerate_plan_arg_aliases,
     _wrap_tool_for_fault_tolerance,
 )
-
 
 if TYPE_CHECKING:  # annotation-only names (no runtime import)
     from coapis.compat.agent import CompressionConfig
@@ -151,7 +150,6 @@ _LIVE_AGENTS: "weakref.WeakSet" = weakref.WeakSet()
 #: 预判就变成碰运气——与后台补判同一个坑，见 gateway._BG_TASKS）。
 _PREFETCH_TASKS: set[asyncio.Task] = set()
 
-
 def compaction_slots() -> int:
     """How many compactions may run at once, from the current queue."""
     due = 0
@@ -165,7 +163,6 @@ def compaction_slots() -> int:
             due // _COMPACTION_SESSION_DIVISOR,
         ),
     )
-
 
 def schedule_background_compaction(
     agent: Any,
@@ -204,7 +201,6 @@ def schedule_background_compaction(
     task.add_done_callback(_COMPACTION_TASKS.discard)
     return task
 
-
 def _search_query_for(query: str) -> str:
     """检索用 query 改写（2026-12-14 执行计划步骤2）。
 
@@ -222,7 +218,6 @@ def _search_query_for(query: str) -> str:
         pass
     return query
 
-
 def _read_compressed_summary(agent: Any) -> str:
     """The memory's running summary, or "" when there is none."""
     memory = getattr(agent, "memory", None)
@@ -232,7 +227,6 @@ def _read_compressed_summary(agent: Any) -> str:
         return memory.get_compressed_summary() or ""
     except Exception:
         return ""
-
 
 async def fold_pruned_history(agent: Any) -> int:
     """Give hard-pruned rows the summary pruning never gave them.
@@ -256,7 +250,6 @@ async def fold_pruned_history(agent: Any) -> int:
             exc_info=True,
         )
         return 0
-
 
 async def _run_background_compaction(
     agent: Any,
@@ -355,7 +348,6 @@ async def _run_background_compaction(
         # would otherwise leave permanent credit for extra rounds.
         _COMPACTION_IN_FLIGHT = max(0, _COMPACTION_IN_FLIGHT - 1)
 
-
 def compaction_budget_seconds(agent: Any) -> float:
     """Wall-clock ceiling for one deferred compaction, from agent config."""
     try:
@@ -377,7 +369,6 @@ def compaction_budget_seconds(agent: Any) -> float:
 # (full SKILL.md injected into the prompt) per request. Beyond this cap the
 # remaining scene skills stay on-demand and trigger by keyword only.
 
-
 # ── Compact skill index (S1, 2026-10-17) ──
 # Upstream's ``get_agent_skill_prompt`` emits one instruction block plus
 # ``name / description / absolute dir`` per skill: measured 335 + 72 chars of
@@ -387,7 +378,6 @@ def compaction_budget_seconds(agent: Any) -> float:
 # use a skill — so the index only has to say *what exists*.  Visibility stays
 # resident (the model cannot ask for a capability it has never heard of);
 # usage moves behind the SkillManager tool.
-
 
 # 工具"软失败"签名：工具正常返回、但内容是错误文本。
 # _wrap_tool_for_fault_tolerance 会把异常吞成 "[Tool Error] ..." 后正常返回，
@@ -412,7 +402,6 @@ _SOFT_FAILURE_NEEDLES: tuple[tuple[str, str], ...] = (
     ("所有搜索后端均无结果", "no_search_backend"),
     ("Tool execution failed", "tool_execution_failed"),
 )
-
 
 def _extract_result_text(result: Any) -> str:
     """把工具返回值拍平成纯文本，供失败判定与长度统计共用。"""
@@ -449,7 +438,6 @@ def _extract_result_text(result: Any) -> str:
         return " ".join(parts)
     return str(blocks)
 
-
 def _detect_soft_failure(text: str) -> str | None:
     """命中返回失败原因码，未命中返回 None。"""
     if not text:
@@ -464,12 +452,10 @@ def _detect_soft_failure(text: str) -> str | None:
             return code
     return None
 
-
 # 模型对计划簿记工具的参数名幻觉 → 真实参数名。
 # 实测 760 次工具调用中 10 次因 unexpected keyword argument 失败，集中在
 # finish_subtask 被传成 outcome / subject_idx（真名为 subtask_outcome /
 # subtask_idx）。工具定义在第三方包里不可改，故在注册前包一层。
-
 
 async def _tool_result_text_from_memory(memory: Any, tool_call_id: str) -> str:
     """从 memory 里按 tool_call_id 取本次工具结果的文本。
@@ -499,13 +485,11 @@ async def _tool_result_text_from_memory(memory: Any, tool_call_id: str) -> str:
         return ""
     return ""
 
-
 # 计划收口后模型常再重复调一次簿记工具，agentscope 便回
 # ``Error: The current plan is None``。实测 8 次全部是这个模式（finish_plan
 # 成功后又调 finish_subtask），并非跨轮持久化断链。这类调用重试也只会再
 # 失败一次，故在调用前就拦下，返回明确的"无需重复登记"提示：既停止重试，
 # 也停止把幂等噪音记成真失败。
-
 
 # v21-C（决策 D2）：判断「这一轮到底有没有在做计划」只认这几个工具名。
 # 计划生命周期层的轮次归属用它打点，取代旧的「消息里有 tool_use 就算」。
@@ -518,7 +502,6 @@ _PLAN_TOUCH_TOOLS: frozenset[str] = frozenset(
         "update_subtask_state",
     },
 )
-
 
 async def _run_scene_evolution(
     agent: "CoApisAgent",
@@ -563,7 +546,6 @@ async def _run_scene_evolution(
     except Exception as exc:
         logger.warning("Scene evolution failed for %s: %s", scene_id, exc)
 
-
 def _memory_retrieval_timeout_seconds() -> float:
     """记忆检索的硬预算（秒）。
 
@@ -581,13 +563,11 @@ def _memory_retrieval_timeout_seconds() -> float:
         return 8.0
     return raw if 0.0 < raw <= 60.0 else 8.0
 
-
 # ── P0-2/P0-3 纯规则辅助（2026-12-18 拍板）：不依赖决策模型/网络，可单测 ──
 _DELIVERABLE_EXT_RE = _re.compile(
     r"[\w一-鿿./-]*[.](?:xlsx|xls|docx|doc|pdf|pptx|ppt|csv|zip)",
     _re.IGNORECASE,
 )
-
 
 def _verify_delivery_freshness(outcome: str, workspace, cutoff) -> list:
     """P0-2：校验 outcome 引用的交付文件是否本会话真实产出。
@@ -630,7 +610,6 @@ def _verify_delivery_freshness(outcome: str, workspace, cutoff) -> list:
             )
     return viols
 
-
 def _should_archive_plan(text: str, plan, prev_goal: str) -> bool:
     """P0-3：新问题不延续现行计划时是否归档。
 
@@ -659,8 +638,7 @@ def _should_archive_plan(text: str, plan, prev_goal: str) -> bool:
             return False
     return True
 
-
-class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
+class CoApisAgent(CoApisMediaMixin, ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
     """CoApis Agent with integrated tools, skills, and memory management.
 
     This agent extends ReActAgent with:
@@ -1038,7 +1016,6 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
         if ctx.errors:
             logger.debug("Hook errors in %s: %s", phase, ctx.errors)
 
-
     #: Plan tools kept in the schema from step 1: enough to open a plan and
     #: to close one.  The other six (subtask bookkeeping, revision, history)
     #: are equipped by the plan-change hook the moment a plan exists.
@@ -1046,7 +1023,6 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
     #: every turn**, including the chatty turns that never plan — 13% of the
     #: fixed overhead for a capability most turns do not use.
     PLAN_CORE_TOOLS: frozenset[str] = frozenset({"create_plan", "finish_plan"})
-
 
     def _on_plan_change_equip_tools(self, _nb: Any, plan: Any) -> None:
         """Plan-change hook: a plan means the bookkeeping tools are needed."""
@@ -1107,7 +1083,6 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
         except Exception:  # pragma: no cover
             logger.debug("plan-review hint injection skipped", exc_info=True)
 
-
     def apply_query_preactivation(self, query: str) -> list[str]:
         """Pre-equip tool groups whose keywords match the incoming *query*.
 
@@ -1136,7 +1111,6 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
         logger.info("Tool groups pre-activated for query: %s", ", ".join(groups))
         return groups
 
-
     @staticmethod
     def _get_skill_intent_hints(skill_dir: Path) -> list[str]:
         """Extract intent_hints from SKILL.md frontmatter triggers block."""
@@ -1159,7 +1133,6 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
         except Exception:
             pass
         return []
-
 
     async def _load_on_demand_skills(self, user_message: str) -> None:
         """Load on-demand skills matching user intent.
@@ -1649,7 +1622,6 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
                 "purpose": purpose,
             }
 
-
     async def _llm_classify_skills(
         self,
         user_message: str,
@@ -1825,7 +1797,6 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
         except Exception as e:
             logger.debug("[MemorySearch] Search failed: %s", e)
             return []
-
 
     def _register_hooks(self) -> None:
         """Register pre-reasoning and pre-acting hooks."""
@@ -2154,13 +2125,6 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
             return rebuilt_client
         except Exception:  # pylint: disable=broad-except
             return None
-
-    # ------------------------------------------------------------------
-    # Media-block fallback: strip unsupported media blocks (image, audio,
-    # video) from memory and retry when the model rejects them.
-    # ------------------------------------------------------------------
-
-    _MEDIA_BLOCK_TYPES = {"image", "audio", "video"}
 
     # ------------------------------------------------------------------
     # Plan gate: block non-create_plan tools when /plan gate is active
@@ -2610,37 +2574,6 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
             break
 
         return msg
-
-    def _get_model_key(self) -> str | None:
-        """Return the capability-cache key for the active model."""
-        model = getattr(self, "model", None)
-        return getattr(model, "model_key", None)
-
-    def _model_rejects_media(self) -> bool:
-        """Check the capability cache for a learned ``rejects_media`` flag."""
-        key = self._get_model_key()
-        if key is None:
-            return False
-        return get_capability_cache().get(key, "rejects_media", False)
-
-    def _proactive_strip_media_blocks(self) -> int:
-        """Proactively strip media blocks from memory before model call.
-
-        Only called when the active model does not support multimodal.
-        Returns the number of blocks stripped.
-        """
-        return self._strip_media_blocks_from_memory()
-
-    def _uses_request_time_media_normalization(self) -> bool:
-        """Return True when request-time normalization can handle media."""
-        return getattr(self, "formatter", None) is not None
-
-    def _set_formatter_media_strip(self, enabled: bool) -> None:
-        """Toggle request-time media stripping on the active formatter."""
-        formatter = getattr(self, "formatter", None)
-        if formatter is None:
-            return
-        setattr(formatter, "_coapis_force_strip_media", enabled)
 
     async def _sync_plan_scope(self) -> None:
         """按当前计划同步方案授权域（片0 · 计划门禁）。
@@ -3372,92 +3305,6 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
         msg.content = filtered
         return msg
 
-    @staticmethod
-    def _is_bad_request_or_media_error(exc: Exception) -> bool:
-        """Return True for 400-class or media-related model errors.
-
-        Targets bad-request (400) errors because unsupported media
-        content typically causes request validation failures.  Keyword
-        matching provides an extra safety net for providers that use
-        non-standard status codes.
-        """
-        status = getattr(exc, "status_code", None)
-        if status == 400:
-            return True
-
-        error_str = str(exc).lower()
-        keywords = [
-            "image",
-            "audio",
-            "video",
-            "vision",
-            "multimodal",
-            "image_url",
-        ]
-        return any(kw in error_str for kw in keywords)
-
-    def _strip_media_blocks_from_memory(self) -> int:
-        """Remove media blocks (image/audio/video) from all messages.
-
-        Also strips media blocks nested inside ToolResultBlock outputs.
-        Inserts placeholder text when stripping leaves content empty to
-        avoid malformed API requests.
-
-        Returns:
-            Total number of media blocks removed.
-        """
-        media_types = self._MEDIA_BLOCK_TYPES
-        total_stripped = 0
-
-        for msg, _marks in self.memory.content:
-            if not isinstance(msg.content, list):
-                continue
-
-            new_content = []
-            stripped_this_message = 0
-            for block in msg.content:
-                if (
-                    isinstance(block, dict)
-                    and block.get("type") in media_types
-                ):
-                    total_stripped += 1
-                    stripped_this_message += 1
-                    continue
-
-                if (
-                    isinstance(block, dict)
-                    and block.get("type") == "tool_result"
-                    and isinstance(block.get("output"), list)
-                ):
-                    original_len = len(block["output"])
-                    block["output"] = [
-                        item
-                        for item in block["output"]
-                        if not (
-                            isinstance(item, dict)
-                            and item.get("type") in media_types
-                        )
-                    ]
-                    stripped_count = original_len - len(block["output"])
-                    total_stripped += stripped_count
-                    stripped_this_message += stripped_count
-                    if stripped_count > 0 and not block["output"]:
-                        block["output"] = MEDIA_UNSUPPORTED_PLACEHOLDER
-
-                new_content.append(block)
-
-            if not new_content and stripped_this_message > 0:
-                new_content.append(
-                    {
-                        "type": "text",
-                        "text": MEDIA_UNSUPPORTED_PLACEHOLDER,
-                    },
-                )
-
-            msg.content = new_content
-
-        return total_stripped
-
     # pylint: disable=protected-access
     # ── 长任务计划骨架 ────────────────────────────────────────────
     _PLAN_SKELETON_HINT = (
@@ -3853,7 +3700,6 @@ class CoApisAgent(ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
         from ..plan.lifecycle import mark_plan_turn_touched
 
         mark_plan_turn_touched(notebook)
-
 
     async def _closeout_plan_progress(self) -> None:
         """轮末兜底（2026-11-28 用户拍板 B 方案）。

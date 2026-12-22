@@ -821,6 +821,15 @@ def _create_file_block_support_formatter(
                 这里先做我方归一化，再把块换成原生块交给上游。
                 """
                 msgs = _coerce_msgs_for_v2(msgs)
+                # W2.3：native 轨历史里是 2.x 原生 pydantic 块，而治理管线
+                # （配对/清洗/strict 链）按 v1 尺子（dict 块）读写——直接喂
+                # 会把带工具块的 assistant 消息整条吞掉（模型看不到自己的
+                # 工具调用与结果 → 死循环重试；2026-12-22 真模型 E2E 实锤）。
+                # 先转 v1 尺子形态，过完管线再由下方 native_messages 原生化
+                # 回去；v1 轨消息全是 dict 块，此步零拷贝透传。
+                from ..compat.msg import compat_messages
+
+                msgs = compat_messages(msgs)
                 normalized, is_anthropic, _is_gemini = (
                     _normalize_messages_for_formatter(
                         msgs,

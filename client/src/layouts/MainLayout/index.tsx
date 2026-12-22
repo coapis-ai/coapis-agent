@@ -52,6 +52,7 @@ const BackupsPage = lazyImportWithRetry("../../pages/Settings/Backups");
 const MyScenesPage = lazyImportWithRetry("../../pages/MyScenes/index");
 const MySpacePage = lazyImportWithRetry("../../pages/MySpace/index");
 const MessagesPage = lazyImportWithRetry("../../pages/Messages/index");
+const MessageDetailPage = lazyImportWithRetry("../../pages/Messages/MessageDetailPage");
 const CrossAgentPage = lazyImportWithRetry("../../pages/CrossAgent/index");
 const UserSystemPage = lazyImportWithRetry("../../pages/UserSystem/index");
 const UserProfilePage = lazyImportWithRetry("../../pages/UserProfile/index");
@@ -227,6 +228,7 @@ export default function MainLayout() {
                       让「删不掉的菜单」换个名字继续存在。 */}
                   {/* 消息中心 - 通知栏/消息卡落地页（E1） */}
                   <Route path="/messages" element={<MessagesPage />} />
+                  <Route path="/messages/:id" element={<MessageDetailPage />} />
                   <Route path="/chat/*" element={<div />} />
                   <Route path="/channels" element={<ChannelsPage />} />
                   <Route path="/sessions" element={<SessionsPage />} />

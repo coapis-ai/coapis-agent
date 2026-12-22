@@ -3,8 +3,9 @@
 
 验证 `_assemble_business` 的编排顺序与产物（2.x 契约：先建 toolkit/prompt/model
 再传 super，区别于 v1 的占位后覆写）：
-  1. 业务路径（传 agent_config）：mixin 装配方法被调、业务属性被设、
-     toolkit/prompt/model/max_iters 正确传给 super（2.x 构造期捕获）。
+  1. 业务路径（传 agent_config）：W2.0 接线（原生 toolkit builder；compat 的
+     _create_toolkit/_register_skills/_register_plan_tools 均不再被调）、
+     业务属性被设、toolkit/prompt/model/max_iters 正确传给 super（2.x 构造期捕获）。
   2. 最小路径（不传 agent_config）：不触发 _assemble_business（骨架测试覆盖其行为）。
   3. 场景绑定：request_context 带 binding_key 时走 create_model_and_formatter_from_ref。
 
@@ -56,6 +57,15 @@ def assembly_mocks(monkeypatch):
             calls.append(("create_toolkit", namesake_strategy)) or fake_toolkit
         ),
     )
+    # W2.0：native 侧改用原生 toolkit builder（mock 之；旧 _create_toolkit mock
+    # 保留用于断言 compat 路径不再被触碰）
+    monkeypatch.setattr(
+        CoApisAgentNative, "_create_native_toolkit",
+        lambda self, namesake_strategy="skip": (
+            calls.append(("create_native_toolkit", namesake_strategy))
+            or fake_toolkit
+        ),
+    )
     monkeypatch.setattr(
         CoApisBusinessMixin, "_register_skills",
         lambda self, tk: calls.append(("register_skills", tk is fake_toolkit)),
@@ -101,12 +111,14 @@ def test_业务路径_业务属性在super前被设(assembly_mocks):
     )
     # 业务属性已设（_assemble_business 在 super 前设置，供 mixin 方法使用）
     assert agent._agent_config is cfg
-    assert agent._workspace_dir == "/tmp/fake-ws"
+    # W2.3 全面检查修复：_workspace_dir 统一 coerce 成 Path（调用方传 str 时
+    # ``_build_sys_prompt`` 的 ``working_dir / filename`` 会 TypeError）。
+    assert str(agent._workspace_dir) == "/tmp/fake-ws"
     assert agent._language == "zh"
     assert agent._request_context == {"binding_key": ""}
 
 
-def test_业务路径_mixin装配方法被调且顺序正确(assembly_mocks):
+def test_业务路径_W20接线_原生toolkit且compat注册全跳过(assembly_mocks):
     cfg = _FakeAgentConfig()
     notebook = mock.MagicMock()
     notebook.list_tools.return_value = ["plan_tool"]
@@ -116,15 +128,15 @@ def test_业务路径_mixin装配方法被调且顺序正确(assembly_mocks):
         request_context={"binding_key": ""},
     )
     method_names = [c[0] for c in assembly_mocks["calls"]]
-    # create_toolkit → register_skills → ... → register_plan_tools
-    assert method_names.index("create_toolkit") < method_names.index("register_skills")
-    assert "register_plan_tools" in method_names
-    # create_toolkit 收到 namesake_strategy（默认 skip）
-    assert assembly_mocks["calls"][0] == ("create_toolkit", "skip")
-    # register_skills 收到的是 _create_toolkit 建的同一个 toolkit
-    assert ("register_skills", True) in assembly_mocks["calls"]
-    # register_plan_tools 收到 notebook.list_tools() 的产物
-    assert ("register_plan_tools", ["plan_tool"]) in assembly_mocks["calls"]
+    # W2.0：切原生 toolkit builder；compat 三注册方法均不再被调
+    assert ("create_native_toolkit", "skip") in assembly_mocks["calls"]
+    assert "create_toolkit" not in method_names
+    assert "register_skills" not in method_names
+    assert "register_plan_tools" not in method_names
+    # v1 计划工具未被触碰：list_tools 从未被调（W2.0 跳过分支）
+    notebook.list_tools.assert_not_called()
+    # 原生 builder 恰被调一次（W2.0 接线唯一入口）
+    assert method_names.count("create_native_toolkit") == 1
 
 
 def test_业务路径_产物正确传给super_2x构造期捕获(assembly_mocks):

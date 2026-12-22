@@ -40,25 +40,37 @@ reply_stream」；业务装配（toolkit/技能/MCP/进化内存）与四段覆�
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 import logging
 from typing import Any, Optional
 
 from agentscope.agent import Agent, ReActConfig
-from agentscope.message import Msg, ToolCallBlock
+from agentscope.message import Msg, TextBlock, ToolCallBlock
 from agentscope.middleware import MiddlewareBase
+from agentscope.permission import PermissionBehavior, PermissionDecision
 from agentscope.tool import Toolkit
 
 # W1.2 接业务：CoApisBusinessMixin 提供 24 个内核无关装配方法（建 toolkit /
 # 注册技能 / 构建 sys prompt / 压缩配置 / plan 工具），v1 与 native 共用单一真值。
 # 这些方法只依赖业务属性（_agent_config/_workspace_dir/...），不碰 v1 memory 回环。
 from .agent_business import CoApisBusinessMixin
+# W2.1b: 媒体层判定/错误分类/缓存方法复用 media_layer（v1 实现原样搬移）；
+# native 的 2.x 块形态剥离在 CoApisAgentNative 内覆写，链路入口为
+# MediaGuardMiddleware(on_reasoning)。
+from .media_layer import CoApisMediaMixin
+from .native_runner_compat import (
+    NativeRunnerCompatMixin,
+    ensure_toolkit_runner_attrs,
+)
+from .prompt import get_active_model_supports_multimodal
+from ..providers.model_capability_cache import get_capability_cache
 from .model_factory import (
     create_model_and_formatter,
     create_model_and_formatter_from_ref,
 )
-from ..constant import WORKING_DIR
+from ..constant import MEDIA_UNSUPPORTED_PLACEHOLDER, WORKING_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +81,7 @@ __all__ = [
     "ensure_native_block_contract",
     "ContextManagerMiddleware",
     "ExperienceInjectionMiddleware",
+    "MediaGuardMiddleware",
 ]
 
 
@@ -146,6 +159,149 @@ class _BlockNormalizeMiddleware(MiddlewareBase):
                 chunk.content = normalize_tool_blocks(chunk.content)
             yield chunk
 
+
+class CoApisPermissionBridgeMiddleware(MiddlewareBase):
+    """W2.3 权限桥：中和原生 ASK，对齐 v1「工具直接执行」语义.
+
+    实测背景（2026-12-22 真模型 E2E）：2.x Agent 内置 PermissionEngine，
+    DEFAULT 模式下未配置规则的调用一律 ASK → tool_call 停在 PENDING、
+    reply 停在 "waiting for your permission"；而 v1 轨没有权限引擎概念，
+    工具直接进 _acting（风险分级确认门在 ToolGuardMixin，属 W2.4 迁移项），
+    W2.3 事件泵也按 v1 队列契约不消费 RequireUserConfirmEvent。两者叠加
+    = native 轨写类工具 100% 卡死（探针工具实测复现）。
+
+    桥接策略（最小、可逆）：正常放行给引擎评估，结果为 ASK 时转 ALLOW
+    （decision_reason 标明来源），ALLOW/DENY/PASSTHROUGH 原样保留：
+      * 显式 DENY/ASK 规则语义不动；
+      * W2.4 风险分级/确认门迁移落地时在此接管（把该转的转回 ASK 并接
+        确认事件消费链，或按 v1 语义放 on_acting 闸层）；
+      * 工具自带 check_permissions 的安全 ASK 同样被转 ALLOW——与 v1 现
+        状一致（v1 无对应检查），W2.4 落地时按 v1 闸门语义收敛。
+    """
+
+    async def on_check_permission(self, agent, input_kwargs, next_handler):
+        decision = await next_handler(**input_kwargs)
+        if getattr(decision, "behavior", None) == PermissionBehavior.ASK:
+            tool_call = input_kwargs.get("tool_call")
+            tool_name = getattr(tool_call, "name", "?")
+            return PermissionDecision(
+                behavior=PermissionBehavior.ALLOW,
+                message=(
+                    f"Auto-allowed for v1 parity (native ASK neutralized): "
+                    f"{tool_name}"
+                ),
+                decision_reason="coapis_native_permission_bridge",
+            )
+        return decision
+
+
+class MediaGuardMiddleware(MiddlewareBase):
+    """W2.1b 媒体守卫：老 ``_reasoning`` 两层媒体语义的 native 等价物.
+
+    老路径语义（现居 ``CoApisMediaMixin``，v1 原样搬移）：
+      * 主动层 — 模型不支持多模态、或能力缓存判 ``rejects_media`` 时：
+        有 formatter 走 request-time strip 开关（非破坏性，format 时对
+        副本剥媒体）；无 formatter 破坏性剥除历史里的媒体块。
+      * 被动层 — 模型调用抛媒体类错误时：剥除 → 重试一次 →
+        能力缓存回写 ``learn(rejects_media=True)``。
+
+    钩子选型（2026-12-22 实测 2.0.12 源码）：2.x ``Agent._reasoning``
+    是 async generator 事件流，``_reasoning_impl`` 内部才做
+    ``_prepare_model_input()``（即 format，读 ``_coapis_force_strip_media``
+    标志）+ ``_call_model``；on_reasoning 中间件恰好包住整个区段——
+    标志时序（迭代前置位、流尽后复位）与「重试=重跑 format+call」同构于
+    老 ``super()._reasoning()`` 覆写。on_model_call 位置太晚
+    （input_kwargs.messages 已格式化），不采用。
+
+    重试会重发事件流（ModelCallStart 等多一轮）——老路径重试同样整体
+    重跑 _reasoning，语义一致；400 类媒体错误通常在产出前失败，
+    重复窗口极小。
+    """
+
+    async def on_reasoning(self, agent, input_kwargs, next_handler):
+        # 未挂媒体 mixin 的 agent（理论上不会发生——本中间件仅由
+        # CoApisAgentNative.__init__ 挂载）直通，不假定能力。
+        if not hasattr(agent, "_model_rejects_media"):
+            async for event in next_handler():
+                yield event
+            return
+
+        supports_mm = get_active_model_supports_multimodal()
+        should_strip = (not supports_mm) or agent._model_rejects_media()
+        formatter_path = agent._uses_request_time_media_normalization()
+
+        # --- Proactive filtering layer ---
+        if should_strip:
+            if formatter_path:
+                agent._set_formatter_media_strip(True)
+                logger.debug(
+                    "Formatter will strip media from copied messages "
+                    "before reasoning.",
+                )
+            else:
+                n = agent._proactive_strip_media_blocks()
+                if n > 0:
+                    logger.warning(
+                        "Proactively stripped %d media block(s) - "
+                        "model does not support multimodal.",
+                        n,
+                    )
+
+        try:
+            async for event in next_handler():
+                yield event
+        except Exception as exc:  # pylint: disable=broad-except
+            # --- Passive fallback layer ---
+            if not agent._is_bad_request_or_media_error(exc):
+                raise
+            model_key = agent._get_model_key()
+            if formatter_path:
+                if supports_mm:
+                    logger.warning(
+                        "Model marked multimodal but rejected media. "
+                        "Capability flag may be wrong.",
+                    )
+                # 主动层已置位时此处为幂等重复；能力标错
+                # （should_strip=False）场景则在此显式开启。
+                agent._set_formatter_media_strip(True)
+                try:
+                    logger.warning(
+                        "reasoning failed (%s). Retrying with "
+                        "request-time media stripping.",
+                        exc,
+                    )
+                    async for event in next_handler():
+                        yield event
+                    if model_key:
+                        get_capability_cache().learn(
+                            model_key, "rejects_media", True,
+                        )
+                finally:
+                    agent._set_formatter_media_strip(False)
+                return
+            n_stripped = agent._strip_media_blocks_from_memory()
+            if n_stripped == 0:
+                raise
+            if supports_mm:
+                logger.warning(
+                    "Model marked multimodal but rejected media. "
+                    "Capability flag may be wrong.",
+                )
+            logger.warning(
+                "reasoning failed (%s). Stripped %d media block(s) "
+                "from context, retrying.",
+                exc,
+                n_stripped,
+            )
+            async for event in next_handler():
+                yield event
+            if model_key:
+                get_capability_cache().learn(
+                    model_key, "rejects_media", True,
+                )
+        finally:
+            if should_strip and formatter_path:
+                agent._set_formatter_media_strip(False)
 
 class ContextManagerMiddleware(MiddlewareBase):
     """W1.3（Path A 预埋）：把 v1 context_manager 五钩子转发到原生 middleware 钩子.
@@ -385,7 +541,12 @@ def ensure_native_block_contract() -> None:
         logger.warning("ensure_native_block_contract failed: %s", exc)
 
 
-class CoApisAgentNative(CoApisBusinessMixin, Agent):
+class CoApisAgentNative(
+    NativeRunnerCompatMixin,
+    CoApisMediaMixin,
+    CoApisBusinessMixin,
+    Agent,
+):
     """CoApis Agent · 原生 2.x 基座（W1.1 骨架 + W1.2 业务装配）.
 
     W1.1 装配「原生契约可跑通」的最小集：model（注入）+ formatter 挂载 +
@@ -458,9 +619,24 @@ class CoApisAgentNative(CoApisBusinessMixin, Agent):
                     task_tracker=task_tracker,
                 )
             )
+            # W2.1b: formatter 暴露为实例属性 — CoApisMediaMixin 的
+            # request-time strip 路径（_uses_request_time_media_normalization /
+            # _set_formatter_media_strip）依赖 self.formatter；formatter 本体
+            # 已挂到模型包装链每层（attach_formatter），这里只是把同一对象
+            # 暴露给实例属性，标志翻转即对 format 钩子可见。
+            self.formatter = formatter
             # W1.2 模型适配层：块归一 middleware 挂最内层（离模型最近，先归一
             # 模型原始 tool_use 输出，再交给其它 middleware / 原生循环）。
             middlewares = list(middlewares or []) + [_BlockNormalizeMiddleware()]
+            # W2.1b 媒体守卫：走 on_reasoning 链（与块归一的 on_model_call
+            # 分链，互不干扰）；append 在 ContextManagerMiddleware 之前 →
+            # 推理链最外层，媒体剥除先于其它推理中间件，与老路径
+            # 「先剥后推理」次序一致。
+            middlewares.append(MediaGuardMiddleware())
+            # W2.3 权限桥：native DEFAULT 权限模式会把无规则调用停在 ASK
+            # 等确认（v1 无此概念、泵也不消费确认事件）→ 转 ALLOW 对齐
+            # v1「工具直接执行」语义。见类 docstring 与 W2.4 接管计划。
+            middlewares.append(CoApisPermissionBridgeMiddleware())
             # W1.3（Path A 预埋）：把 v1 context_manager 五钩子转发到原生 middleware。
             # 仅业务路径给了 context_manager 才挂；钩子在 native 上安全空转（缺
             # agent.memory/compression_config），真正生效依赖 B5c 记忆/计划改道对齐。
@@ -481,6 +657,19 @@ class CoApisAgentNative(CoApisBusinessMixin, Agent):
             except Exception:  # noqa: BLE001
                 logger.warning(
                     "CoApisActingMiddleware unavailable, CoApis acting gates disabled",
+                    exc_info=True,
+                )
+            # W1.7：把 CoApis 8 相位 Hook 总线（HookManager/BaseHook/注册机制）
+            # 承载到原生 on_reply 链上。总线本体零改动复用——实测 HookManager
+            # 与 agentscope 基类零耦合，本件只做相位排序与转发。未装配总线的
+            # agent 上安全空转；导入失败降级不断装配（缺总线但 agent 仍可用）。
+            try:
+                from .native_hook_bus import HookBusMiddleware
+                middlewares.append(HookBusMiddleware())
+            except Exception:  # noqa: BLE001
+                logger.warning(
+                    "HookBusMiddleware unavailable, CoApis hook bus disabled "
+                    "on native track",
                     exc_info=True,
                 )
 
@@ -522,11 +711,185 @@ class CoApisAgentNative(CoApisBusinessMixin, Agent):
             # 2.0.12 实测：Agent 把该配置挂在 self.context_config，压缩时每轮
             # 实时读取，故构造后补挂与在 super() 里传参等效。
             self.context_config = native_context_config
+        # W1.7：装配 CoApis 8 相位 Hook 总线。总线本体（HookManager）与内置 hook
+        # 全部原样复用，此处只负责在 native 件上建实例并注册内置 hook——v1 在
+        # CoApisAgent.__init__ 里做同一件事（react_agent.py:961-963）。缺总线时
+        # HookBusMiddleware 安全空转，不影响问答。
+        try:
+            from coapis.agents.runtime.hooks import HookManager
+
+            self._hook_manager = HookManager()
+            if hasattr(self, "_register_runtime_hooks"):
+                self._register_runtime_hooks()
+            else:
+                # W2.3 全面检查记录（P2）：8 相位内置 hook 注册方法还挂在
+                # v1 CoApisAgent 上（react_agent._register_runtime_hooks），
+                # 未随 W2.x 迁移——native 轨总线在但内置 hook 为空（审计日志、
+                # 场景进化等 hook 增强暂缺）。迁移归属 W2.4；这里显式告警而
+                # 不是刷 AttributeError traceback。
+                logger.warning(
+                    "native agent 无 _register_runtime_hooks：内置相位 hook "
+                    "未注册（W2.4 迁移项），hook 总线为空转",
+                )
+        except Exception:  # noqa: BLE001 - 总线是增强项，不得阻断构造
+            logger.warning(
+                "Hook bus unavailable on native agent; hooks disabled",
+                exc_info=True,
+            )
+        # W2.7：runner 契约补齐——原生 Toolkit 实例补 skills/tools/
+        # get_json_schemas 三个 runner 主链会读的属性（仅补缺失，compat
+        # toolkit 已有实现则不动）。见 native_runner_compat 模块 docstring。
+        ensure_toolkit_runner_attrs(self)
         logger.info(
             "CoApisAgentNative initialized: name=%s model=%s max_iters=%d business=%s",
             name, type(model).__name__ if model else None, max_iters,
             agent_config is not None,
         )
+
+    # ------------------------------------------------------------------
+    # ------------------------------------------------------------------
+    # W2.3 §3.1: msg_queue 桥 — 原生轨道上的 v1 流式消费契约。
+    # 上层（stream_utils.stream_agent_messages / runner）以 ``agent(msgs)``
+    # 驱动、``set_msg_queue_enabled(True, queue)`` 收 ``(Msg, last, speech)``
+    # 累积快照；原生 2.x 无此队列。这里补齐 v1 API，并用
+    # V1QueueEventPump 把 ``_reply()`` 事件流翻译成快照，下游消费点零改动。
+    # §3.6（interrupt 清理）无需在此写代码：原生 ``_reply_impl`` 在
+    # CancelledError 时自行关闭未完成工具调用并附 ReplyEnd(INTERRUPTED)
+    # + 兜底 msg（2.0.12 实测 _agent.py finally 分支）。
+    # ------------------------------------------------------------------
+    def set_msg_queue_enabled(self, enabled: bool, queue: Any = None) -> None:
+        """v1 契约 API：开/关流式消息队列（对齐 v1_agent_base 同名方法）。"""
+        if enabled:
+            if queue is None:
+                if getattr(self, "_msg_queue", None) is None:
+                    self._msg_queue = asyncio.Queue(maxsize=100)
+            else:
+                self._msg_queue = queue
+        else:
+            self._msg_queue = None
+        self._disable_msg_queue = not enabled
+
+    async def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        """v1 契约 API：runner 以 ``agent(msgs)`` 驱动推理。"""
+        return await self.reply(*args, **kwargs)
+
+    async def reply(self, inputs: Any = None, structured_schema: Any = None) -> Any:
+        """队列启用时走事件泵（事件→v1 快照入队），否则直通原生 reply。"""
+        queue = getattr(self, "_msg_queue", None)
+        if queue is None or getattr(self, "_disable_msg_queue", True):
+            return await super().reply(inputs=inputs, structured_schema=structured_schema)
+        from .native_stream_pump import V1QueueEventPump
+
+        pump = V1QueueEventPump(agent_name=self.name, queue=queue)
+        return await pump.run(
+            self._reply(inputs=inputs, structured_schema=structured_schema),
+        )
+
+    # ------------------------------------------------------------------
+    # W2.1b: 2.x 媒体块剥离 — 覆写 CoApisMediaMixin 的 v1 dict 形态实现。
+    # 2.x 媒体块是 ``DataBlock(type="data")`` pydantic 对象（不再是 dict），
+    # 且可嵌套在 ``ToolResultBlock.output`` / ``HintBlock.hint`` 列表里；
+    # 判定/错误分类/缓存回写仍复用 mixin，剥离语义与老路径
+    # ``_strip_media_blocks_from_memory`` 同构（并兼容 dict 形态块，
+    # 防 compat 块混入 native 上下文时漏剥）。
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _strip_nested_media(items: list, media_types: set):
+        """从嵌套块列表剥掉媒体项，返回 ``(kept, removed_count)``."""
+        kept = []
+        removed = 0
+        for item in items:
+            if isinstance(item, dict):
+                itype = item.get("type")
+            else:
+                itype = getattr(item, "type", None)
+            if itype == "data" or itype in media_types:
+                removed += 1
+            else:
+                kept.append(item)
+        return kept, removed
+
+    def _strip_media_blocks_from_memory(self) -> int:
+        """Remove 2.x media blocks (DataBlock) from ``state.context``.
+
+        Also strips media nested inside ``ToolResultBlock.output`` and
+        ``HintBlock.hint`` lists.  Inserts a placeholder when stripping
+        leaves a nested field or message content empty, to avoid
+        malformed API requests.
+
+        Returns:
+            Total number of media blocks removed.
+        """
+        state = getattr(self, "state", None)
+        context = getattr(state, "context", None)
+        if not context:
+            return 0
+        media_types = self._MEDIA_BLOCK_TYPES
+        total_stripped = 0
+
+        for msg in context:
+            content = getattr(msg, "content", None)
+            if not isinstance(content, list):
+                continue
+
+            new_content = []
+            stripped_this_message = 0
+            for block in content:
+                if isinstance(block, dict):
+                    btype = block.get("type")
+                else:
+                    btype = getattr(block, "type", None)
+
+                if btype == "data" or btype in media_types:
+                    total_stripped += 1
+                    stripped_this_message += 1
+                    continue
+
+                if btype == "tool_result":
+                    field = "output"
+                elif btype == "hint":
+                    field = "hint"
+                else:
+                    field = None
+
+                if field is not None:
+                    if isinstance(block, dict):
+                        nested = block.get(field)
+                    else:
+                        nested = getattr(block, field, None)
+                    if isinstance(nested, list):
+                        kept, removed = self._strip_nested_media(
+                            nested, media_types,
+                        )
+                        if removed > 0:
+                            total_stripped += removed
+                            stripped_this_message += removed
+                            replacement = (
+                                kept if kept
+                                else MEDIA_UNSUPPORTED_PLACEHOLDER
+                            )
+                            if isinstance(block, dict):
+                                block[field] = replacement
+                            else:
+                                setattr(block, field, replacement)
+
+                new_content.append(block)
+
+            if not new_content and stripped_this_message > 0:
+                new_content.append(
+                    TextBlock(text=MEDIA_UNSUPPORTED_PLACEHOLDER),
+                )
+
+            # 原地改写而非属性赋值：compat 的"原生块尺子"
+            # （compat/msg.py _patched_setattr）会在 ``msg.content =`` 时把
+            # 原生 pydantic 块归一成 v1 CompatBlock dict（且 dict 形态触发
+            # pydantic validate_assignment 二次校验，user 消息含 tool_result
+            # dict 直接 ValidationError——W2.1 测试实锤 7 红）。
+            # ``content[:] =`` 走 list.__setitem__，不经 __setattr__，尺子
+            # 装没装都不改变块形态。
+            content[:] = new_content
+
+        return total_stripped
 
     def _assemble_business(
         self,
@@ -561,7 +924,12 @@ class CoApisAgentNative(CoApisBusinessMixin, Agent):
         # ── 业务属性（对齐 v1 __init__ 顺序）──
         self._agent_config = agent_config
         self._request_context = dict(request_context or {})
-        self._workspace_dir = workspace_dir or WORKING_DIR
+        # W2.3 全面检查修复：coerce 成 Path——``_build_sys_prompt`` 内部做
+        # ``working_dir / filename``，调用方传 str 会在装配期 TypeError
+        #（W1.4 审计已预警的既有脆弱点，native 轨真模型 E2E 实测触发）。
+        from pathlib import Path as _Path
+
+        self._workspace_dir = _Path(workspace_dir) if workspace_dir else WORKING_DIR
         self._env_context = env_context
         self._namesake_strategy = namesake_strategy
         self._mcp_clients = mcp_clients or []
@@ -571,9 +939,12 @@ class CoApisAgentNative(CoApisBusinessMixin, Agent):
         self._language = agent_config.language
         running_config = agent_config.running
 
-        # ── 建 toolkit + 注册技能（内核无关 mixin 方法）──
-        toolkit = self._create_toolkit(namesake_strategy=namesake_strategy)
-        self._register_skills(toolkit)
+        # ── 建 toolkit（W2.0：原生 Toolkit；技能由 builder 目录级注册）──
+        toolkit = self._create_native_toolkit(namesake_strategy=namesake_strategy)
+        # mixin 的 _register_skills 为 compat 专有（原生 Toolkit 无
+        # register_agent_skill 等 API），native 侧不调；防御性初始化下游读取点。
+        self._core_skills: dict = {}
+        self._on_demand_skills: dict = {}
 
         # ── memory/context 管理器（_build_sys_prompt 需要）──
         self.memory_manager = memory_manager
@@ -585,11 +956,247 @@ class CoApisAgentNative(CoApisBusinessMixin, Agent):
         # ── 建模型（场景绑定或默认），对齐 v1 ──
         model, formatter = self._create_business_model(agent_config)
 
-        # ── 注册 plan 工具（改 toolkit；toolkit 已建好）──
+        # ── W2.0：v1 计划工具不在 native 侧注册——list_tools() 返回产 v1
+        # ToolResponse 的绑方法（与原生 ToolChunk 转换不兼容）；原生 Task 工具
+        # （Create/Get/List/Update）已由 builder 装入 basic 组。plan_notebook 保留
+        # 作上下文引用；CoApis 计划层去留待计划系统方向（甲/乙/丙）拍板后再定。──
         if self.plan_notebook is not None:
-            self._register_plan_tools(self.plan_notebook.list_tools())
+            logger.info(
+                "Native agent: legacy plan tools not registered (native Task "
+                "tools active in basic group; plan direction pending)",
+            )
 
         return model, formatter, toolkit, system_prompt, running_config.max_iters
+
+    def _create_native_toolkit(self, namesake_strategy: str = "skip") -> Toolkit:
+        """W2.0：构建原生 agentscope 2.x Toolkit（native-first 迁移核心）.
+
+        与 mixin 的 compat ``_create_toolkit`` 的区别：这里用**真·原生 Toolkit**
+        （绕过 ``coapis/__init__`` 的 ``install_toolkit_compat`` 全局补丁）+
+        ``FunctionTool`` + 原生 ``ToolGroup``，从而解锁：
+
+        * **原生 state 注入**（``_agent_state``）→ 原生 Task 工具
+          （Create/Get/List/Update）可用，计划系统地基（实测 2.0.12 探针跑通：
+          TaskCreate 经 ``call_tool(tool_call, state)`` 真实写入
+          ``state.tasks_context.tasks``）；
+        * 原生 MCP / PermissionEngine / 内置 ResetTools 元工具（后续批次）；
+        * 原生 ``call_tool`` 自带异常兜底（工具抛异常 → ERROR ToolChunk），
+          故无需 compat 那个产 ``ToolResponse``（v1 类型，与原生 ``ToolChunk``
+          不兼容）的容错包装。
+
+        仅影响 ``CoApisAgentNative``；老 ``CoApisAgent`` 仍走 compat 路径，零波及。
+
+        W2.0 已知边界（后续批次补齐，勿在本方法内处理）：
+          * **技能**：目录级注册（``_collect_native_skill_dirs``：effective_skills
+            + workspace→skill_pool 兜底）；场景优先级/双层加载/触发追踪未迁——
+            原生运行时无 app 侧触发装载器，技能指令由原生
+            ``get_skill_instructions`` 每轮渲染注入；
+          * **async_execution 工具**：暂按同步注册（原生暂无 view_task/wait_task/
+            cancel_task 后台任务工具）；
+          * ``namesake_strategy``：registry 以 name 为键天然去重，原生构造期无
+            同名冲突，此参数仅为与 compat 签名对齐而保留，未使用。
+
+        Args:
+            namesake_strategy: 仅为签名对齐保留，未使用。
+
+        Returns:
+            原生 ``agentscope.tool.Toolkit`` 实例（非 CompatToolkit）。
+        """
+        # 绕过 CompatToolkit 全局补丁，取真·原生 Toolkit 类（补丁只改
+        # ``agentscope.tool.Toolkit`` 这个模块属性，``_toolkit`` 子模块里的类
+        # 定义未被改）。实测：补丁开启时两者 is-not。
+        from agentscope.tool._toolkit import Toolkit as NativeToolkit
+        from agentscope.tool import FunctionTool, ToolGroup
+        from agentscope.tool._task import (
+            TaskCreate,
+            TaskGet,
+            TaskList,
+            TaskUpdate,
+        )
+
+        # ── 1. 工具开关配置（与 mixin _create_toolkit 同源）──
+        enabled_tools: dict[str, bool] = {}
+        async_execution_tools: dict[str, bool] = {}
+        try:
+            from coapis.config import load_config as _load_global_config
+
+            _gcfg = _load_global_config()
+            if _gcfg and _gcfg.tools and _gcfg.tools.builtin_tools:
+                for name, tc in _gcfg.tools.builtin_tools.items():
+                    enabled_tools[name] = tc.enabled
+                    async_execution_tools[name] = tc.async_execution
+        except Exception as e:  # 配置缺失不阻断（与 mixin 一致）
+            logger.warning("Native toolkit: failed to load tools config: %s", e)
+
+        # ── 2. 插件 registry 工具发现（与 mixin 同源）──
+        from .tools.registry import get_registered_tools
+        from .tools.groups import TOOL_GROUPS, group_of, is_always_active
+
+        registered = get_registered_tools()
+        tool_functions = {name: reg.func for name, reg in registered.items()}
+
+        # ── 3. 多语言工具描述（与 mixin 同源；language-aware data pack）──
+        func_descriptions: dict[str, str] = {}
+        try:
+            from coapis.system.data_loader import load_tool_descriptions
+
+            func_descriptions = load_tool_descriptions(
+                getattr(self, "_language", "zh"),
+            ) or {}
+        except Exception:
+            func_descriptions = {}
+
+        _agent_cfg = getattr(self, "_agent_config", None)
+        _running = getattr(_agent_cfg, "running", None)
+        groups_enabled = getattr(_running, "tool_groups_enabled", True)
+
+        # ── 4. 分组：basic（常驻）+ 按需 ToolGroup ──
+        # 计划系统的原生 Task 工具进 basic 组（始终可用，模型不可关闭）。
+        basic_tools: list = [TaskCreate(), TaskGet(), TaskList(), TaskUpdate()]
+        grouped: dict[str, list] = {}
+        skipped: list[str] = []
+        async_gaps: list[str] = []
+
+        for tool_name, tool_func in tool_functions.items():
+            if not enabled_tools.get(tool_name, True):
+                continue
+            try:
+                # 直接包原始函数：原生 call_tool 兜异常、FunctionTool 把
+                # dict/str 返回转 ToolChunk，无需 compat 容错包装。
+                ft = FunctionTool(
+                    tool_func,
+                    name=tool_name,
+                    description=func_descriptions.get(tool_name) or None,
+                )
+            except Exception as e:
+                logger.warning(
+                    "Native toolkit: failed to wrap tool %s (%s); skipped.",
+                    tool_name,
+                    e,
+                )
+                skipped.append(tool_name)
+                continue
+
+            if async_execution_tools.get(tool_name, False):
+                async_gaps.append(tool_name)
+
+            grp = group_of(tool_name) if groups_enabled else "basic"
+            if not groups_enabled or grp == "basic" or is_always_active(grp):
+                basic_tools.append(ft)
+            else:
+                grouped.setdefault(grp, []).append(ft)
+
+        if async_gaps:
+            logger.warning(
+                "Native toolkit: async_execution tools %s registered as sync "
+                "for now (background task tools not yet ported; W2.0 boundary).",
+                async_gaps,
+            )
+        if skipped:
+            logger.warning("Native toolkit: skipped tools: %s", skipped)
+
+        tool_groups: Optional[list] = None
+        if groups_enabled and grouped:
+            tool_groups = [
+                ToolGroup(
+                    name=grp_name,
+                    description=TOOL_GROUPS.get(grp_name, {}).get("description")
+                    or grp_name,
+                    tools=tools,
+                )
+                for grp_name, tools in grouped.items()
+            ]
+
+        # ── 5. 技能：目录级注册（原生 LocalSkillLoader 自动解析 SKILL.md；
+        #    坏技能在加载期优雅降级为 warning、不炸构建——实测 _local_loader.py）──
+        skill_dirs = self._collect_native_skill_dirs()
+
+        # ── 6. 组装原生 Toolkit（同步构造；basic 组内置、必含）──
+        toolkit = NativeToolkit(
+            tools=basic_tools,
+            tool_groups=tool_groups,
+            skills_or_loaders=skill_dirs,
+        )
+        logger.info(
+            "Native toolkit built: %d basic tools (incl. 4 native Task tools), "
+            "%d on-demand groups %s, %d skill dirs",
+            len(basic_tools),
+            len(tool_groups or []),
+            [g.name for g in (tool_groups or [])],
+            len(skill_dirs),
+        )
+        return toolkit
+
+    def _collect_native_skill_dirs(self) -> list:
+        """W2.0：为原生 toolkit 收集技能目录（builder 内部用）.
+
+        与 mixin ``_register_skills`` 同款解析链：``resolve_effective_skills``
+        （pool/user/agent 三层 manifest 合并）→ workspace 技能目录 → skill_pool
+        兜底；只收存在 SKILL.md 的目录。SKILL.md 内容合法性（frontmatter
+        name/description）由原生 ``LocalSkillLoader`` 加载期自校验并优雅降级
+        （实测 ``agentscope/skill/_local_loader.py``：缺字段仅 warning 返
+        None），此处不重复校验。
+
+        不做双层加载/场景优先级/触发追踪：原生运行时无 app 侧触发装载器，
+        技能指令由原生基类 ``_get_system_prompt()`` 每轮经
+        ``toolkit.get_skill_instructions(activated_groups)`` 渲染注入。
+
+        无 workspace（最小路径/测试）时返回空表，保证 builder 单测闭包。
+        """
+        from pathlib import Path
+
+        workspace_dir = getattr(self, "_workspace_dir", None) or ""
+        if not workspace_dir:
+            return []
+
+        from coapis.agents.skills_manager import (
+            ensure_skills_initialized,
+            get_skill_pool_dir,
+            get_workspace_skills_dir,
+            resolve_effective_skills,
+        )
+
+        dirs: list = []
+        try:
+            ensure_skills_initialized(workspace_dir)
+            request_context = getattr(self, "_request_context", {}) or {}
+            channel_name = request_context.get("channel", "console")
+            effective_skills = resolve_effective_skills(
+                workspace_dir,
+                channel_name,
+            )
+            working_skills_dir = get_workspace_skills_dir(Path(workspace_dir))
+            skill_pool_dir = get_skill_pool_dir()
+            for skill_name in effective_skills:
+                skill_dir = working_skills_dir / skill_name
+                if not (skill_dir / "SKILL.md").is_file():
+                    pool_dir = skill_pool_dir / skill_name
+                    if (pool_dir / "SKILL.md").is_file():
+                        skill_dir = pool_dir
+                if (skill_dir / "SKILL.md").is_file():
+                    dirs.append(str(skill_dir))
+            logger.info(
+                "Native toolkit: collected %d skill dirs for native loaders",
+                len(dirs),
+            )
+        except Exception as e:
+            logger.warning(
+                "Native toolkit: skill collection failed; continuing without "
+                "skills: %s",
+                e,
+            )
+            return []
+        return dirs
+
+    def _build_skill_index(self) -> str:
+        """W2.0：native 侧不用 mixin 的 compat 技能索引，恒返回空.
+
+        mixin 版读 ``toolkit.skills``（CompatToolkit 专有属性）或调
+        ``get_agent_skill_prompt()``（compat API），原生 Toolkit 两者皆无。
+        技能指令改由原生基类 ``_get_system_prompt()`` 每轮自动渲染注入，
+        此处返回空避免重复注入或 compat API 崩溃。
+        """
+        return ""
 
     def _create_business_model(self, agent_config: Any) -> tuple:
         """建 (model, formatter)：request_context 带 binding_key 时走场景绑定，

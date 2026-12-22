@@ -46,7 +46,18 @@ def __getattr__(name: str):
         from coapis.compat.agent import IS_NATIVE_AGENT
 
         if IS_NATIVE_AGENT:
-            from .native_agent import CoApisAgentNative as CoApisAgent
+            from .native_agent import (
+                CoApisAgentNative,
+                ensure_native_block_contract,
+            )
+
+            # W2.3 接线补全：compat 尺子会把原生 Msg 的 tool_call 改写成
+            # tool_use+dict，原生内核必须在尺子失效下运行（W1.8 约定由
+            # loader 装/卸，此前漏接线 → native 轨工具调用 100%
+            # ValidationError，纯文本轮不触发故未暴露）。幂等；v1 分支
+            # 不卸尺子（v1 依赖尺子）。
+            ensure_native_block_contract()
+            return CoApisAgentNative
         else:
             from .react_agent import CoApisAgent
 
