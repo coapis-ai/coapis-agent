@@ -280,11 +280,14 @@ def test_业务路径_挂块归一middleware于最内层(assembly_mocks):
                    for m in agent._reply_middlewares)
     assert not any(isinstance(m, _BlockNormalizeMiddleware)
                    for m in agent._acting_middlewares)
-    # W1.4：reply 链新增 ExperienceInjectionMiddleware（只实现 on_reply）；
-    # acting 链仍空。块归一只在模型调用链，与 W1.4 件分链互不干扰。
+    # W1.4：reply 链新增 ExperienceInjectionMiddleware（只实现 on_reply）。
+    # W1.5：acting 链新增 CoApisActingMiddleware（只实现 on_acting，v1 _acting 闸层
+    #       迁移）；块归一只在模型调用链，与 reply/acting 链的分链件互不干扰。
     assert any(isinstance(m, ExperienceInjectionMiddleware)
                for m in agent._reply_middlewares)
-    assert agent._acting_middlewares == []
+    from coapis.agents.acting_middleware import CoApisActingMiddleware
+    assert any(isinstance(m, CoApisActingMiddleware)
+               for m in agent._acting_middlewares)
 
 
 def test_最小路径_不挂块归一middleware(monkeypatch):

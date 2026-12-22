@@ -470,11 +470,44 @@ class CoApisAgentNative(CoApisBusinessMixin, Agent):
             # [P5] 意图过滤。无条件挂（不依赖 context_manager）；决策模型无关，
             # 重建失败降级沿用旧 prompt、绝不断 reply。
             middlewares.append(ExperienceInjectionMiddleware())
+            # W1.5：把 v1 CoApisAgent._acting 的 CoApis 闸层（计划工具闸 / 交付
+            # 新鲜度 / 循环保护 / 幂等缓存 / 低频工具按需注册 / 依赖预检 / 软失败
+            # 观测 / 用量台账）忠实迁到原生 on_acting 中间件。懒导入：acting_middleware
+            # 顶部 import react_agent（重），只在业务路径真建 agent 时加载；失败降级
+            # 不断装配（缺闸层但 agent 仍可用，与决策模型依赖铁律同保守姿态）。
+            try:
+                from .acting_middleware import CoApisActingMiddleware
+                middlewares.append(CoApisActingMiddleware())
+            except Exception:  # noqa: BLE001
+                logger.warning(
+                    "CoApisActingMiddleware unavailable, CoApis acting gates disabled",
+                    exc_info=True,
+                )
 
         if formatter is not None and model is not None:
             attach_formatter(model, formatter)
 
         react_config = ReActConfig(max_iters=max_iters)
+        # W1.6: CoApis 压缩口径 → 原生 ContextConfig。翻译不可用时返回 None，
+        # 此时**不传** context_config，让原生走它自己的默认值（而非塞一个错的）。
+        native_context_config = None
+        if agent_config is not None:
+            try:
+                from coapis.agents.native_assembly import (
+                    build_native_context_config,
+                )
+
+                native_context_config = build_native_context_config(
+                    agent_config.running,
+                    model,
+                )
+            except Exception:  # noqa: BLE001 - 压缩是增强项，不得阻断构造
+                logger.warning(
+                    "Native ContextConfig build raised; continuing with "
+                    "native defaults",
+                    exc_info=True,
+                )
+                native_context_config = None
         super().__init__(
             name=name,
             system_prompt=system_prompt,
@@ -485,6 +518,10 @@ class CoApisAgentNative(CoApisBusinessMixin, Agent):
             react_config=react_config,
             **kwargs,
         )
+        if native_context_config is not None:
+            # 2.0.12 实测：Agent 把该配置挂在 self.context_config，压缩时每轮
+            # 实时读取，故构造后补挂与在 super() 里传参等效。
+            self.context_config = native_context_config
         logger.info(
             "CoApisAgentNative initialized: name=%s model=%s max_iters=%d business=%s",
             name, type(model).__name__ if model else None, max_iters,

@@ -23,7 +23,12 @@ from __future__ import annotations
 
 from typing import Any
 
-__all__ = ["CompressionConfig", "IS_V1_AGENT", "ReActAgent"]
+__all__ = [
+    "CompressionConfig",
+    "IS_NATIVE_AGENT",
+    "IS_V1_AGENT",
+    "ReActAgent",
+]
 
 
 def _load_react_agent() -> tuple[Any, bool]:
@@ -51,6 +56,34 @@ def _load_react_agent() -> tuple[Any, bool]:
 
 
 ReActAgent, IS_V1_REACT_AGENT = _load_react_agent()
+
+
+def _native_agent_enabled() -> bool:
+    """W1.8：是否让 ``CoApisAgent`` 走原生 2.x ``Agent`` 轨道.
+
+    判据取自环境变量 ``COAPIS_AGENT_NATIVE=1``，**默认关闭**。
+
+    默认关闭是刻意的：原生轨道（``CoApisAgentNative``）的 W1.7 reply 级接线
+    在 agentscope 2.0.12 下命中蓝图停手判据、尚未补齐，且 B5c 的上下文组装
+    仍未随迁。在双轨并行期内，生产与 dev 必须继续跑已验证的
+    ``CoApisBusinessMixin`` 轨道，只有显式打开开关才切原生。
+
+    该开关只影响 ``coapis.agents.CoApisAgent`` 的解析结果；
+    ``ReActAgent`` / ``CompressionConfig`` 等符号仍按各自的版本判据加载，
+    以免一处开关牵动全局符号（实测：容器内 IS_V1_AGENT=False，
+    说明 compat 的符号选择已走 2.x 分支，与本开关互不干扰）。
+    """
+    import os
+
+    return os.environ.get("COAPIS_AGENT_NATIVE", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+
+
+IS_NATIVE_AGENT = _native_agent_enabled()
 
 
 def _load_compression_config() -> tuple[Any, bool]:

@@ -40,7 +40,15 @@ __all__ = ["CoApisAgent", "create_model_and_formatter"]
 def __getattr__(name: str):
     """Lazy load heavy imports."""
     if name == "CoApisAgent":
-        from .react_agent import CoApisAgent
+        # W1.8 双轨开关（COAPIS_AGENT_NATIVE=1，默认关）：打开则解析到原生
+        # 2.x Agent 轨道的 CoApisAgentNative，否则维持已验证的 v1 形状轨道。
+        # 两轨都提供同名 CoApisAgent 契约，调用点无需改动。
+        from coapis.compat.agent import IS_NATIVE_AGENT
+
+        if IS_NATIVE_AGENT:
+            from .native_agent import CoApisAgentNative as CoApisAgent
+        else:
+            from .react_agent import CoApisAgent
 
         return CoApisAgent
     if name == "create_model_and_formatter":
