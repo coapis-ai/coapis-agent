@@ -4,14 +4,16 @@ import {
   Button,
   Card,
   Descriptions,
+  Popconfirm,
   Result,
   Space,
   Spin,
   Tag,
   Timeline,
   Typography,
+  message as antdMessage,
 } from "antd";
-import { ArrowLeftOutlined, LinkOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, DeleteOutlined, LinkOutlined } from "@ant-design/icons";
 import { messageService } from "@/api/modules/message";
 import type { MessageDetail } from "@/api/types/message";
 
@@ -91,6 +93,21 @@ export default function MessageDetailPage() {
   const [detail, setDetail] = useState<MessageDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  // P52/T5：删除本人消息（全库唯一删除入口；删除后回消息中心）
+  const handleDelete = async () => {
+    if (!id || deleting) return;
+    setDeleting(true);
+    try {
+      await messageService.deleteMessage(id);
+      antdMessage.success("消息已删除");
+      navigate("/messages");
+    } catch {
+      antdMessage.error("删除失败，请稍后重试");
+      setDeleting(false);
+    }
+  };
 
   useEffect(() => {
     if (!id) {
@@ -173,6 +190,18 @@ export default function MessageDetailPage() {
             {sceneLink.label}
           </Button>
         )}
+        <Popconfirm
+          title="删除这条消息？"
+          description="时间线会一并删除，删后不可恢复。"
+          okText="删除"
+          cancelText="取消"
+          okButtonProps={{ danger: true }}
+          onConfirm={handleDelete}
+        >
+          <Button danger icon={<DeleteOutlined />} loading={deleting}>
+            删除
+          </Button>
+        </Popconfirm>
       </Space>
 
       <Card>
