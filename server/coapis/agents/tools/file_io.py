@@ -17,6 +17,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import asyncio
 import os
 from pathlib import Path
 from typing import Optional
@@ -27,7 +28,9 @@ from agentscope.tool import ToolResponse
 from .registry import register_tool
 from .utils import (
     truncate_text_output,
+    read_file_native,
     read_file_safe,
+    replace_text_preserving_newlines,
     DEFAULT_MAX_BYTES,
 )
 from ...config.context import (
@@ -586,7 +589,7 @@ async def edit_file(
         )
 
     try:
-        content = await read_file_safe(resolved_path)
+        original = await read_file_native(resolved_path)
     except Exception as e:
         return ToolResponse(
             content=[
@@ -597,7 +600,13 @@ async def edit_file(
             ],
         )
 
-    if old_text not in content:
+    new_content = await asyncio.to_thread(
+        replace_text_preserving_newlines,
+        original,
+        old_text,
+        new_text,
+    )
+    if new_content is None:
         return ToolResponse(
             content=[
                 TextBlock(
@@ -607,7 +616,6 @@ async def edit_file(
             ],
         )
 
-    new_content = content.replace(old_text, new_text)
     write_response = await write_file(
         file_path=resolved_path,
         content=new_content,
@@ -627,6 +635,17 @@ async def edit_file(
             ),
         ],
     )
+
+
+def _append_file_sync(file_path: str, content: str) -> None:
+    """编码选择与追加在同一线程事务内完成。
+
+    对齐 QwenPaw 上游 ``_append_file``：大文件追加不阻塞事件循环；
+    编码决策与 write_file 一致（Windows Excel 兼容 BOM 策略）。
+    """
+    encoding = _get_encoding_for_file(file_path)
+    with open(file_path, "a", encoding=encoding) as file:
+        file.write(content)
 
 
 @register_tool(
@@ -662,11 +681,9 @@ async def append_file(
         )
 
     file_path = await _resolve_write_path(file_path)
-    encoding = _get_encoding_for_file(file_path)
 
     try:
-        with open(file_path, "a", encoding=encoding) as file:
-            file.write(content)
+        await asyncio.to_thread(_append_file_sync, file_path, content)
 
         _ledger_record(file_path, "append_file")
 
