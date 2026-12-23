@@ -64,7 +64,11 @@ from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["NATIVE_COMPRESSION_FIELD_GAPS", "build_native_context_config"]
+__all__ = [
+    "NATIVE_COMPRESSION_FIELD_GAPS",
+    "build_native_context_config",
+    "build_native_injection_config",
+]
 
 #: 翻译过程中被丢弃/无法表达的原生缺口，供测试与排障直接引用（避免各处
 #: 手抄字段名手抖）。这里的每一项都是「CoApis 有、原生 ContextConfig 没有」。
@@ -140,3 +144,23 @@ def build_native_context_config(
         ", ".join(NATIVE_COMPRESSION_FIELD_GAPS),
     )
     return config
+
+def build_native_injection_config() -> Any:
+    """B2b：CoApis 口径的原生 ``InjectionConfig``（重复工具失败检测）.
+
+    v1 自建 ``_get_repeated_tool_error``（react_agent.py）检测"同工具同参
+    连续失败"；原生 2.x 的 ``InjectionConfig.tool_retries_limit``（默认 3，
+    ``agent/_config.py:289``）+ ``tool_retries_hint`` 是同语义内建，且默认
+    即启用（Agent 构造缺省 ``InjectionConfig()``，``_agent.py:192``）。
+    本函数只做一件事：把英文缺省 hint 换成中文口径并显式钉住 limit，
+    **不自建**平行检测机制（B2 计划工作项 3 的决策）。
+    """
+    from agentscope.agent import InjectionConfig
+
+    return InjectionConfig(
+        tool_retries_limit=3,
+        tool_retries_hint=(
+            "最近 {count} 次以相同参数调用 '{tool_name}' 全部失败。"
+            "请停止原样重试，检查错误信息并换一种方法。"
+        ),
+    )

@@ -541,6 +541,46 @@ def ensure_native_block_contract() -> None:
         logger.warning("ensure_native_block_contract failed: %s", exc)
 
 
+class CoreSkillsMiddleware(MiddlewareBase):
+    """B2a：核心技能全文注入（承接 v1 双层加载语义）.
+
+    native Toolkit 技能机制是渐进披露（``get_skill_instructions`` 只注入
+    name/description/dir 摘要 + 内置 ``skill_viewer`` 按需读全文，实测
+    ``_toolkit.py:51``）；v1 的 always_load / 场景优先 core 技能「全文常驻
+    系统提示、零工具调用」特性无原生对应。本中间件走 ``on_system_prompt``
+    transformer 链（``_agent.py:3348`` 顺序应用），把核心技能集
+    （= always_load ∪ 场景优先，见 ``_compute_native_core_skill_blocks``）
+    的 SKILL.md 全文拼接在系统提示尾部。
+
+    失败安全（决策模型依赖铁律同款保守姿态）：provider 任何异常都原样返回
+    旧 prompt，绝不断系统提示渲染。
+    """
+
+    def __init__(self, blocks_provider: Any) -> None:
+        self._blocks_provider = blocks_provider
+
+    async def on_system_prompt(self, agent: Any, current_prompt: str) -> str:
+        try:
+            blocks = self._blocks_provider()
+        except Exception:  # noqa: BLE001 - 注入失败不阻断系统提示
+            logger.warning(
+                "CoreSkillsMiddleware: blocks provider failed; "
+                "continuing without core-skill fulltext",
+                exc_info=True,
+            )
+            return current_prompt
+        if not blocks:
+            return current_prompt
+        body = "\n\n".join(blocks)
+        return (
+            current_prompt
+            + "\n\n<agent-core-skills>\n"
+            + "The following core skills are ALWAYS active; their full "
+            "instructions are inlined below — follow them directly without "
+            "calling the skill viewer.\n"
+            + body
+            + "\n</agent-core-skills>"
+        )
 class CoApisAgentNative(
     NativeRunnerCompatMixin,
     CoApisMediaMixin,
@@ -646,6 +686,12 @@ class CoApisAgentNative(
             # [P5] 意图过滤。无条件挂（不依赖 context_manager）；决策模型无关，
             # 重建失败降级沿用旧 prompt、绝不断 reply。
             middlewares.append(ExperienceInjectionMiddleware())
+            # B2a：核心技能全文注入（always_load ∪ 场景优先）；其余技能走
+            # native 摘要+skill_viewer 渐进披露。on_system_prompt 独立链，
+            # 与 ExperienceInjection 的 _system_prompt 重建不重叠。
+            middlewares.append(
+                CoreSkillsMiddleware(self._compute_native_core_skill_blocks),
+            )
             # W1.5：把 v1 CoApisAgent._acting 的 CoApis 闸层（计划工具闸 / 交付
             # 新鲜度 / 循环保护 / 幂等缓存 / 低频工具按需注册 / 依赖预检 / 软失败
             # 观测 / 用量台账）忠实迁到原生 on_acting 中间件。懒导入：acting_middleware
@@ -672,11 +718,42 @@ class CoApisAgentNative(
                     "on native track",
                     exc_info=True,
                 )
+            # B2b：循环三件套 + 触发台账（v1 _auto_continue_if_text_only /
+            # _observe_loop_stop_phrase / _reset_loop_gates / begin_turn /
+            # 技能触发记账）迁原生三钩子。重复失败检测不自建——原生
+            # InjectionConfig.tool_retries 已承接（见下方显式注入）。
+            try:
+                from .loop_guard_middleware import LoopGuardMiddleware
+                middlewares.append(LoopGuardMiddleware())
+            except Exception:  # noqa: BLE001
+                logger.warning(
+                    "LoopGuardMiddleware unavailable, CoApis loop guards "
+                    "disabled on native track",
+                    exc_info=True,
+                )
 
         if formatter is not None and model is not None:
             attach_formatter(model, formatter)
 
         react_config = ReActConfig(max_iters=max_iters)
+        # B2b：显式注入 CoApis 口径的 InjectionConfig（中文 tool_retries_hint，
+        # limit=3）——重复工具失败检测由原生内建机制承接，不自建平行件。
+        # 调用方已传 injection_config 时不覆盖（kwargs 优先）。
+        try:
+            from coapis.agents.native_assembly import (
+                build_native_injection_config,
+            )
+
+            kwargs.setdefault(
+                "injection_config",
+                build_native_injection_config(),
+            )
+        except Exception:  # noqa: BLE001 - 注入配置是增强项
+            logger.warning(
+                "Native InjectionConfig build raised; falling back to "
+                "agentscope defaults",
+                exc_info=True,
+            )
         # W1.6: CoApis 压缩口径 → 原生 ContextConfig。翻译不可用时返回 None，
         # 此时**不传** context_config，让原生走它自己的默认值（而非塞一个错的）。
         native_context_config = None
@@ -722,14 +799,14 @@ class CoApisAgentNative(
             if hasattr(self, "_register_runtime_hooks"):
                 self._register_runtime_hooks()
             else:
-                # W2.3 全面检查记录（P2）：8 相位内置 hook 注册方法还挂在
-                # v1 CoApisAgent 上（react_agent._register_runtime_hooks），
-                # 未随 W2.x 迁移——native 轨总线在但内置 hook 为空（审计日志、
-                # 场景进化等 hook 增强暂缺）。迁移归属 W2.4；这里显式告警而
-                # 不是刷 AttributeError traceback。
+                # B2c 勘误（2026-12-23）：此处原注释称内置 hook"未随 W2.x
+                # 迁移、归属 W2.4"——已过期。W2.7 起 NativeRunnerCompatMixin
+                # 携带 _register_runtime_hooks 真实现（共享 runtime/
+                # builtin_hooks.py），hasattr 探测必然命中，本分支为死路；
+                # 保留仅作防御。闭环验证见 tests/test_b5b_b2c_hook_closure.py。
                 logger.warning(
                     "native agent 无 _register_runtime_hooks：内置相位 hook "
-                    "未注册（W2.4 迁移项），hook 总线为空转",
+                    "未注册，hook 总线为空转",
                 )
         except Exception:  # noqa: BLE001 - 总线是增强项，不得阻断构造
             logger.warning(
@@ -1188,6 +1265,113 @@ class CoApisAgentNative(
             return []
         return dirs
 
+    def _compute_native_core_skill_blocks(self) -> list:
+        """B2a：计算核心技能全文块（always_load ∪ 场景优先）.
+
+        承接 v1 ``_register_skills`` S1 语义：场景表顺序即优先级，前
+        ``MAX_SCENE_CORE_SKILLS`` 个已安装技能进核心；ghost（声明未安装）
+        warning 跳过；随后 ``resolve_effective_skills`` 链上 always_load=True
+        （或 legacy priority=core）的技能并入。其余技能不在此列——由原生
+        摘要 + ``skill_viewer`` 渐进披露（替代 v1 按需装载链：SkillSelector /
+        LLM 分类在 native 轨不再触发，agent 自主决定何时读全文）。
+
+        无 workspace（最小路径/测试）或任何失败时返回空表，
+        保证 builder/中间件闭包（与 ``_collect_native_skill_dirs`` 同姿态）。
+        """
+        from pathlib import Path
+
+        workspace_dir = getattr(self, "_workspace_dir", None) or ""
+        if not workspace_dir:
+            return []
+
+        try:
+            from coapis.agents.skills_manager import (
+                ensure_skills_initialized,
+                get_skill_pool_dir,
+                get_workspace_skills_dir,
+                resolve_effective_skills,
+            )
+            from .agent_business import MAX_SCENE_CORE_SKILLS
+
+            ensure_skills_initialized(Path(workspace_dir))
+            request_context = getattr(self, "_request_context", {}) or {}
+            channel_name = request_context.get("channel", "console")
+            effective_skills = resolve_effective_skills(
+                workspace_dir, channel_name,
+            )
+            working_skills_dir = get_workspace_skills_dir(Path(workspace_dir))
+            skill_pool_dir = get_skill_pool_dir()
+
+            def _locate(skill_name: str):
+                skill_dir = working_skills_dir / skill_name
+                if not (skill_dir / "SKILL.md").is_file():
+                    pool_dir = skill_pool_dir / skill_name
+                    if (pool_dir / "SKILL.md").is_file():
+                        skill_dir = pool_dir
+                    else:
+                        return None
+                return skill_dir
+
+            core_names: list = []
+            # S1：场景优先（表顺序即优先级，cap 截断，溢出留渐进披露）
+            scene_names = [
+                s for s in (request_context.get("scene_skills") or []) if s
+            ]
+            for skill_name in scene_names:
+                if len(core_names) >= MAX_SCENE_CORE_SKILLS:
+                    break
+                if _locate(skill_name) is None:
+                    logger.warning(
+                        "[SceneGhost] scene declares skill '%s' not installed "
+                        "in workspace nor skill pool — skipped (native core "
+                        "set).", skill_name,
+                    )
+                    continue
+                if skill_name not in core_names:
+                    core_names.append(skill_name)
+            # always_load / legacy priority=core
+            for skill_name in effective_skills:
+                if skill_name in core_names:
+                    continue
+                if _locate(skill_name) is None:
+                    continue
+                if (
+                    self._get_skill_always_load(_locate(skill_name))
+                    or self._get_skill_priority(_locate(skill_name)) == "core"
+                ):
+                    core_names.append(skill_name)
+
+            blocks: list = []
+            for skill_name in core_names:
+                skill_dir = _locate(skill_name)
+                if skill_dir is None:
+                    continue
+                try:
+                    fulltext = (skill_dir / "SKILL.md").read_text(
+                        encoding="utf-8",
+                    )
+                except OSError as exc:
+                    logger.warning(
+                        "Core skill '%s' fulltext read failed: %s",
+                        skill_name, exc,
+                    )
+                    continue
+                blocks.append(
+                    f"<skill><name>{skill_name}</name>"
+                    f"<dir>{skill_dir}</dir>\n{fulltext}\n</skill>",
+                )
+            logger.info(
+                "Native core skills inlined (fulltext): %d — %s; "
+                "rest progressive via summary+skill_viewer",
+                len(blocks), core_names,
+            )
+            return blocks
+        except Exception as e:  # noqa: BLE001 - 与 _collect_native_skill_dirs 同姿态
+            logger.warning(
+                "Native core skill computation failed; continuing without "
+                "core-skill fulltext: %s", e,
+            )
+            return []
     def _build_skill_index(self) -> str:
         """W2.0：native 侧不用 mixin 的 compat 技能索引，恒返回空.
 

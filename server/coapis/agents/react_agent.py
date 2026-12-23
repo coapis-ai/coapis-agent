@@ -961,7 +961,7 @@ class CoApisAgent(CoApisMediaMixin, ToolGuardMixin, CoApisBusinessMixin, ReActAg
             async def run(self, ctx):
                 try:
                     data = ctx.data or {}
-                    from ..tools.audit_log import audit_log
+                    from .tools.audit_log import audit_log
                     await audit_log(
                         action="log",
                         actor=str(data.get("user_id") or data.get("agent_id") or "system"),
