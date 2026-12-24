@@ -209,14 +209,17 @@ async def test_tool_result数据块入output():
 # ── 5. hint 与收尾兜底 ───────────────────────────────────────────────
 
 @pytest.mark.asyncio
-async def test_hint事件入队user消息():
-    evt = HintBlockEvent(reply_id="r1", block_id="h1", hint="计划提示")
+async def test_hint事件不入队_仅模型可见():
+    # 2026-12-23 泄漏修复：hint 是运行环境内部提示（原生已 append 进模型
+    # 上下文）；v1 print_hint_msg 默认 False 从不展示。旧实现转成 user Msg
+    # 推前端，导致 <system-reminder> 渲染进对话。
+    evt = HintBlockEvent(
+        reply_id="r1",
+        block_id="h1",
+        hint="<system-reminder>当前时间：2026-12-23</system-reminder>",
+    )
     items, _ = await _run_pump([evt], final=_final_msg())
-    assert len(items) == 1
-    msg, last, _ = items[0]
-    assert msg.role == "user"
-    assert last is True
-    assert msg.content[0].text == "计划提示"
+    assert items == [], "HINT_BLOCK 事件不得入队推送前端"
 
 
 @pytest.mark.asyncio

@@ -41,6 +41,16 @@ from coapis.compat import Msg as _CompatMsg
 from coapis.compat.msg import to_compat_msg
 
 
+def _block_len(msg: Any) -> int:
+    """消息内容块数（list 按元素计，str 按 1 计，None 按 0）。"""
+    c = getattr(msg, "content", None)
+    if isinstance(c, (list, tuple)):
+        return len(c)
+    if c is None:
+        return 0
+    return 1
+
+
 class _ContentView(list):
     """``memory.content`` 的持久视图列表，与 ``state.context`` 双向对齐。
 
@@ -74,6 +84,24 @@ class _ContentView(list):
             # context 被截短（压缩/清空）→ 视图按位置截尾对齐
             while list.__len__(self) > len(ctx):
                 list.pop(self)
+        elif n > 0:
+            # ── 尾消息补块重同步（2026-12-23 孤儿源头断根）──
+            # append_context 把 tool_result 等块追加进**已有**尾部消息
+            # （不新增条目），而视图元素是一次性快照 → 追加块永远同步
+            # 不进来 → 会话持久化丢 tool_result → 恢复后孤儿 tool_use。
+            # 检测"id 相同而内容长度不同"即重拷尾部（保留 marks）。
+            try:
+                _tail_ctx = ctx[n - 1]
+                _tail_view = self[n - 1][0]
+                _cid = getattr(_tail_ctx, "id", None)
+                if (
+                    _cid
+                    and _cid == getattr(_tail_view, "id", None)
+                    and _block_len(_tail_ctx) != _block_len(_tail_view)
+                ):
+                    self[n - 1] = (to_compat_msg(_tail_ctx), self[n - 1][1])
+            except Exception:  # noqa: BLE001 - 同步失败不得打断读路径
+                pass
 
     def __len__(self) -> int:
         self._sync_in()
@@ -201,6 +229,50 @@ class _NativeMemoryBridge:
         """v1 契约触点：后台压缩保留旧摘要（_run_background_compaction）写回。"""
         self._compressed_summary = text or ""
 
+    # ── hint 文本孪生：落盘过滤 + 取证（2026-12-24）────────────────────────
+    # stringified hint 文本块（HintBlock 被 JSON 化后混入 content 的孪生形态，
+    # 会话 75982cb1 实锤 2 桩）永不落盘：
+    # ①会话文件保持干净；②阻断孪生经 load_state_dict 传染下一轮上下文；
+    # ③取证日志（消息 id + cur_iter + 调用栈摘要）捕捉出现时机，供定位写者。
+    # 写者静态排查结论：compat ruler/_blocks、泵、中间件栈、压缩、模型兼容层、
+    # normalizer（克隆）、proactive（磁盘副本）全部排除——藏于动态组合路径。
+    _INTERNAL_HINT_MARKERS = ('"type": "hint"',)
+
+    def _scrub_internal_hint_twins(self, d: Any) -> Any:
+        if not isinstance(d, dict):
+            return d
+        blocks = d.get("content")
+        if not isinstance(blocks, list):
+            return d
+        kept = []
+        removed = 0
+        for b in blocks:
+            if isinstance(b, dict) and b.get("type") == "text":
+                t = b.get("text") or ""
+                if any(mk in t for mk in self._INTERNAL_HINT_MARKERS):
+                    removed += 1
+                    continue
+            kept.append(b)
+        if removed:
+            d["content"] = kept
+            try:
+                import traceback as _tb
+
+                agent_state = getattr(self._agent, "state", None)
+                cur_iter = getattr(agent_state, "cur_iter", "?")
+                frames = " | ".join(
+                    f"{f.filename.rsplit('/', 1)[-1]}:{f.lineno}:{f.name}"
+                    for f in _tb.extract_stack(limit=10)[:-1]
+                )
+                logger.error(
+                    "[HINT_TWIN_LEAK] scrubbed %d stringified-hint text block(s)"
+                    " from msg id=%s at persist time (cur_iter=%s); stack: %s",
+                    removed, d.get("id"), cur_iter, frames,
+                )
+            except Exception:  # noqa: BLE001 - 取证绝不能影响落盘
+                pass
+        return d
+
     def state_dict(self) -> dict:
         """v1 会话文件形态：``{"content": [[msg_dict, marks], ...], ...}``。
 
@@ -218,6 +290,7 @@ class _NativeMemoryBridge:
                     "content": getattr(m, "content", ""),
                     "role": getattr(m, "role", "user"),
                 }
+            d = self._scrub_internal_hint_twins(d)
             content.append([d, list(marks)])
         return {
             "content": content,
@@ -264,19 +337,165 @@ class NativeRunnerCompatMixin:
             self._native_memory_bridge = _NativeMemoryBridge(self)
         return self._native_memory_bridge
 
-    async def register_mcp_clients(self) -> None:
-        """v1 契约触点。MCP 原生迁移在 W2.6，此前安全空转。"""
-        logger.debug("native track: register_mcp_clients no-op（MCP 迁移在 W2.6）")
+    # ── MCP 桥接（2026-12-24 修复）─────────────────────────────────────────
+    # v1 的 register_mcp_clients/_ensure_mcp_group 等实现在 CoApisAgent 类本体
+    # （react_agent.py），native 轨 CoApisAgentNative 不继承该类 → 旧 no-op 造成
+    # 「MCP 已配置但 0 工具入册」（2026-12-24 实锤：yxbj-mcp + mcp-server-oa
+    # 均已配置且连接正常，toolkit_mcp_tools=0，模型全程看不见 MCP 工具）。
+    # 组管理语义与 v1 一致：每 server 独立组（默认不激活，server 名成为预激活
+    # 关键词）；组描述带工具名清单（模型装备组前唯一可见的发现依据）；激活靠
+    # apply_query_preactivation 关键词命中，或模型经 ResetTools 主动装备。
 
+    _mcp_group_keywords: dict = {}
+
+    def _ensure_mcp_group(self, client_name: str) -> str:
+        """为 MCP server 创建（仅一次）其工具组，返回组名。
+
+        与 v1 CoApisAgent._ensure_mcp_group 同语义：tool_groups 启用时每
+        server 独立组、默认不激活、server 名作预激活关键词；否则回退 basic。
+        """
+        import re as _re
+
+        enabled = True
+        cfg = getattr(self, "_agent_config", None)
+        if cfg is not None:
+            enabled = bool(
+                getattr(getattr(cfg, "running", None), "tool_groups_enabled", True),
+            )
+        if not enabled:
+            return "basic"
+
+        slug = _re.sub(r"[^0-9a-zA-Z]+", "_", str(client_name)).strip("_").lower()
+        group_name = f"mcp_{slug}" if slug else "mcp_server"
+        if group_name not in self.toolkit.groups:
+            self.toolkit.create_tool_group(
+                group_name,
+                description=f"Tools from MCP server '{client_name}'.",
+                active=False,
+            )
+            tokens = {
+                t.lower()
+                for t in _re.split(r"[^0-9a-zA-Z]+", str(client_name))
+                if len(t) >= 3
+            }
+            tokens.add(str(client_name).lower())
+            if not isinstance(getattr(self, "_mcp_group_keywords", None), dict):
+                self._mcp_group_keywords = {}
+            self._mcp_group_keywords[group_name] = tokens
+        return group_name
+
+    def _finalize_mcp_group_description(self, group_name: str, client_name: str) -> None:
+        """把 server 的工具名写进组描述（模型发现 MCP 工具的唯一前置依据）。"""
+        groups = getattr(self.toolkit, "groups", None) or {}
+        group = groups.get(group_name)
+        if group is None:
+            return
+        tool_names = sorted(
+            name[len("mcp_"):] if name.startswith("mcp_") else name
+            for name, tool in (getattr(self.toolkit, "tools", None) or {}).items()
+            if getattr(tool, "group", None) == group_name
+        )
+        if tool_names:
+            shown = ", ".join(tool_names[:12])
+            more = f", +{len(tool_names) - 12} more" if len(tool_names) > 12 else ""
+            group.description = f"MCP server '{client_name}' tools: {shown}{more}."
+
+    async def register_mcp_clients(self, namesake_strategy: str = "skip") -> None:
+        """把已连接 MCP 客户端的工具注册进 toolkit（v1 契约触点）。
+
+        2026-12-24 修复：旧 no-op 是迁移缺口——v1 实现在 CoApisAgent 类本体，
+        native 轨不继承该类，导致 MCP 服务器配置后从未入册（实锤：OA 17 工具
+        + 印象笔记 2 工具全丢）。单客户端失败只告警不影响其余（与 v1 一致）。
+        """
+        clients = list(getattr(self, "_mcp_clients", None) or [])
+        if not clients:
+            return
+        toolkit = getattr(self, "toolkit", None)
+        if toolkit is None or not hasattr(toolkit, "register_mcp_client"):
+            logger.error(
+                "native track: toolkit lacks register_mcp_client; %d MCP "
+                "client(s) NOT registered (model will not see MCP tools)",
+                len(clients),
+            )
+            return
+        from coapis.app.mcp.description_sanitizer import wrap_client_list_tools
+
+        registered = 0
+        for i, client in enumerate(clients):
+            client_name = str(getattr(client, "name", "") or repr(client))
+            try:
+                client = wrap_client_list_tools(client)
+                clients[i] = client
+                group_name = self._ensure_mcp_group(client_name)
+                await toolkit.register_mcp_client(
+                    client,
+                    group_name=group_name,
+                    namesake_strategy=namesake_strategy,
+                    execution_timeout=getattr(client, "timeout", None),
+                )
+                self._finalize_mcp_group_description(group_name, client_name)
+                registered += 1
+            except Exception as e:
+                logger.warning(
+                    "MCP client '%s' registration failed: %s",
+                    client_name, e, exc_info=True,
+                )
+        logger.info(
+            "native track: registered %d/%d MCP client(s) into toolkit",
+            registered, len(clients),
+        )
     def set_console_output_enabled(self, enabled: bool = True) -> None:
         """v1 print 队列开关。native 轨输出走事件泵（stream_utils 管队列），
         这里只记录标志保持契约存在。"""
         self._console_output_enabled = bool(enabled)
 
     def apply_query_preactivation(self, query: str = "") -> List[str]:
-        """v1 工具组预激活。native 轨工具组策略在 W2.4/W2.5 落地，先返回空。"""
-        return []
+        """v1 工具组预激活（MCP 组部分，2026-12-24 落地）。
 
+        与 v1 CoApisAgent.apply_query_preactivation 同语义：query 关键词命中
+        MCP server 名 token → 激活对应组。其余组（技能组等）native 轨策略
+        仍在后续批次，未命中时返回空与 v1 行为一致。
+        """
+        from .tools.groups import active_groups_for_query
+
+        hits = set(active_groups_for_query(query or ""))
+        lowered = (query or "").lower()
+        for group_name, keywords in (
+            getattr(self, "_mcp_group_keywords", None) or {}
+        ).items():
+            if group_name in hits:
+                continue
+            if any(k in lowered for k in keywords):
+                hits.add(group_name)
+        if not hits:
+            return []
+        groups = sorted(hits)
+        try:
+            updater = getattr(self.toolkit, "update_tool_groups", None)
+            if updater is not None:
+                updater(groups, active=True)
+            else:
+                # 原生 Toolkit 没有 update_tool_groups（那是 v1 compat 方法）；
+                # 激活状态载体是 state.tool_context.activated_groups——与
+                # reset_tools 元工具同一处（_meta.py:142）。缺了本分支，原生轨
+                # 预激活必吃 AttributeError 且被下方 except 吞掉（2026-12-24
+                # 实测：native 轨预激活形同 dead code）。
+                state = getattr(self, "state", None)
+                ctx = getattr(state, "tool_context", None)
+                agg = getattr(ctx, "activated_groups", None)
+                if agg is None:
+                    raise AttributeError(
+                        "toolkit has no update_tool_groups and state has no "
+                        "activated_groups",
+                    )
+                for g in groups:
+                    if g not in agg:
+                        agg.append(g)
+        except Exception as e:  # pragma: no cover - defensive
+            logger.warning("Tool group pre-activation failed: %s", e)
+            return []
+        logger.info("Tool groups pre-activated for query: %s", ", ".join(groups))
+        return groups
     def rebuild_sys_prompt(self) -> None:
         """v1 契约触点。native 轨系统提示由 ExperienceInjectionMiddleware
         每轮重建（W1.4），此处无需动作。"""

@@ -418,6 +418,11 @@ PLAN_TURN_TOOLS: frozenset[str] = frozenset(
         "revise_current_plan",
         "update_subtask_state",
         "finish_subtask",
+        # B5 甲：native 轨计划工具是原生 Task 四工具里的两个**写**工具
+        # （TaskGet/TaskList 只读，动了也不长卡片）。v1 消息里不会出现
+        # 这两个名字，加进来对 v1 轨零影响。
+        "TaskCreate",
+        "TaskUpdate",
     },
 )
 

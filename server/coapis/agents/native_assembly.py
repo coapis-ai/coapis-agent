@@ -68,6 +68,7 @@ __all__ = [
     "NATIVE_COMPRESSION_FIELD_GAPS",
     "build_native_context_config",
     "build_native_injection_config",
+    "apply_native_context_size",
 ]
 
 #: 翻译过程中被丢弃/无法表达的原生缺口，供测试与排障直接引用（避免各处
@@ -164,3 +165,64 @@ def build_native_injection_config() -> Any:
             "请停止原样重试，检查错误信息并换一种方法。"
         ),
     )
+
+
+def apply_native_context_size(model: Any, running_config: Any = None) -> Optional[int]:
+    """把原生模型的 ``context_size`` 用 window_source 的权威窗口回填。
+
+    原因：原生压缩触发 = ``context_config.trigger_ratio × model.context_size``
+    （agentscope 2.0.12 ``_agent.py``），而 CoApis 模型工厂（model_factory /
+    各 provider）从不传 ``context_size``，包装层 ``v1_base_kwargs_to_v2``
+    也不透传 → 原生默认 32768。2026-12-23 dev 实锤：会话提示
+    「context 已有 54483 tokens，到 26214（0.8×32768）就压缩」，每轮误触发。
+
+    口径与 v1 一致：``resolve_window`` 产出的 effective_tokens =
+    reported（provider 注册表 max_sequence_length）× safety_factor（默认
+    0.7），受 ``max_input_length`` 封顶；v1 压缩触发同样是
+    ``compact_threshold_ratio × effective_tokens``，回填后两轨触发点对齐。
+
+    无权威信息时（reported 为 None 且无 configured）``resolve_window``
+    返回 512 硬底——那是裁剪兜底值而非模型真实窗口，此时**不回填**，
+    保持原生默认。任何异常只告警，绝不阻断装配。
+
+    Returns:
+        回填后的 effective context_size；``None`` 表示未回填。
+    """
+    try:
+        from .context.window_source import (
+            model_slot_of,
+            reported_window_for,
+            resolve_window,
+        )
+
+        provider_id, model_name = model_slot_of(model)
+        reported = reported_window_for(provider_id, model_name)
+
+        class _Reported:
+            max_sequence_length = reported
+
+        window = resolve_window(_Reported(), running_config)
+        if window.source == "hard_floor":
+            logger.debug(
+                "No authoritative window for %s/%s; keeping native "
+                "context_size default",
+                provider_id,
+                model_name,
+            )
+            return None
+        before = getattr(model, "context_size", None)
+        model.context_size = window.effective_tokens
+        logger.info(
+            "Native model context_size: %s -> %s (reported=%s, source=%s)",
+            before,
+            window.effective_tokens,
+            reported,
+            window.source,
+        )
+        return window.effective_tokens
+    except Exception as exc:  # noqa: BLE001 - 窗口解析失败不阻断装配
+        logger.warning(
+            "Native context_size backfill failed (%s); keeping model default",
+            exc,
+        )
+        return None

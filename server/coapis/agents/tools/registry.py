@@ -308,6 +308,28 @@ def is_registered(tool_name: str) -> bool:
     return tool_name in _registry
 
 
+def ensure_tool_registered(tool_name: str) -> bool:
+    """低频工具按需注册（B4 工作项 5 去重后的共享实现）.
+
+    已注册直接短路；未注册则 import 工具模块触发 ``@register_tool``，
+    让仓库内置但未被自动发现的低频工具首次被调用时可用。
+    import 失败不抛（与 v1 ``_ensure_tool_registered`` 契约一致）。
+
+    Returns:
+        True 表示本次调用新注册成功；False 表示已注册或 import 失败。
+    """
+    if is_registered(tool_name):
+        return False
+    try:
+        import importlib
+
+        importlib.import_module(f"coapis.agents.tools.{tool_name}")
+    except Exception as exc:
+        logger.debug("On-demand tool import failed for %s: %s", tool_name, exc)
+        return False
+    return True
+
+
 def unregister_tool(tool_name: str) -> bool:
     """Remove a tool from the registry. Returns True if it existed."""
     return _registry.pop(tool_name, None) is not None

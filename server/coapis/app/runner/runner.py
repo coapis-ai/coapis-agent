@@ -1249,6 +1249,33 @@ class AgentRunner(Runner):
                             "plan retired at turn end: id=%s",
                             _retired_plan.get("id"),
                         )
+                        # B5 甲补丁：v1 靠 StateModule 把 retire 后的
+                        # current_plan=None 随 agent.state_dict() 自动落盘；
+                        # native 轨 state_dict 只含 memory，retire 清空
+                        # tasks_context 后必须显式重写存档键，否则存档里
+                        # current_plan 还是非 None，下一轮 /plan/current
+                        # 兜底会读出僵尸计划（2026-12-18 retire 拍板的
+                        # 语义在 native 轨断链）。
+                        if hasattr(plan_notebook, "clear_current"):
+                            try:
+                                from coapis.plan.lifecycle import (
+                                    notebook_state_payload as _np_payload,
+                                )
+
+                                _post_retire = _np_payload(plan_notebook)
+                                if _post_retire is not None:
+                                    await self.session.update_session_state(
+                                        session_id=chat.id,
+                                        user_id=user_id,
+                                        key="agent.plan_notebook",
+                                        value=_post_retire,
+                                        create_if_not_exist=True,
+                                    )
+                            except Exception:
+                                logger.debug(
+                                    "post-retire plan persist skipped",
+                                    exc_info=True,
+                                )
                     if _interrupted:
                         # 标记是一次性的：写过就清，别让它漂到下一轮
                         clear_turn_interrupted(chat.id)
@@ -2770,7 +2797,54 @@ class AgentRunner(Runner):
                 f"[MCP_DEBUG] register_mcp_clients done: mcp_clients={len(mcp_clients)}, toolkit_mcp_tools={mcp_tool_count}, total_tools={len(_all_names)}"
             )
             logger.warning(f"[MCP_DEBUG] ALL_TOOL_NAMES: {_all_names}")
+            # 基础保障（2026-12-24）：配了 MCP 客户端却 0 工具入册 = 注册链路断裂，
+            # 必须显式报警（旧 no-op 缺口曾让 OA 17 工具静默丢失数月无人察觉）。
+            if mcp_clients and mcp_tool_count == 0:
+                logger.error(
+                    "[MCP_BROKEN] %d MCP client(s) configured but 0 tools in "
+                    "toolkit — registration chain is broken; model cannot see "
+                    "MCP tools", len(mcp_clients),
+                )
             agent.set_console_output_enabled(enabled=False)
+
+            # ── B5 甲：native 轨计划适配（tasks_context = 计划唯一真值）──
+            # 上面 v1 notebook 照常构造（共享闭包段的持久化/归档/广播函数
+            # 由适配器 hook 复用），但 native 轨不注册 v1 计划工具，notebook
+            # 无人驱动；真计划活在 agent 的原生 AgentState.tasks_context
+            # （builder basic 组的 TaskCreate/TaskUpdate 写入）。这里把
+            # notebook 换成 TasksPlanAdapter：runner 的持久化链
+            # （notebook_state_payload / finally 兜底落盘 / turn_plan_snapshot /
+            # 恢复链 / 轮末退役）按 notebook 契约消费适配器，全部零改动；
+            # 钩子在轮次边界统一触发（见 finally 的 refresh 收口）。
+            try:
+                from coapis.compat.agent import IS_V1_AGENT as _is_v1_track
+
+                if plan_enabled and not _is_v1_track:
+                    from coapis.plan.tasks_adapter import TasksPlanAdapter
+
+                    _plan_adapter = TasksPlanAdapter(agent)
+                    try:
+                        _safe_plan_change  # noqa: B018 - 存在性检查
+                        _plan_adapter.register_plan_change_hook(
+                            "broadcast",
+                            _safe_plan_change,
+                        )
+                    except NameError:
+                        logger.warning(
+                            "plan broadcast closures unavailable; "
+                            "tasks adapter runs persist-only",
+                        )
+                    agent.plan_notebook = _plan_adapter
+                    plan_notebook = _plan_adapter
+                    logger.info(
+                        "B5甲: native plan adapter active "
+                        "(tasks_context = plan source of truth)",
+                    )
+            except Exception:
+                logger.warning(
+                    "TasksPlanAdapter setup failed (plan cards degraded)",
+                    exc_info=True,
+                )
 
             # ── v19 P1-5：本轮用户点名技能（biz_params.skills → meta → msg.metadata） ──
             # 与 selected_files 同一条透传链。取到后交给 agent 在"命中即装"入口
@@ -3725,6 +3799,19 @@ class AgentRunner(Runner):
             # 计划落盘是 fire-and-forget 的：回合结束（含取消）前统一收
             # 口，否则这一轮的计划可能永远写不进会话状态，表现就是刷新
             # 后计划消失。shield 保证正在写入的任务不被本轮的取消带走。
+            # ── B5 甲：native 轨轮末计划同步 ──
+            # tasks_context 是唯一真值：轮末重算快照，有变则触发适配器的
+            # 广播+持久化闭包（v1 由 notebook 工具实时触发，native 轨在
+            # 轮次边界统一收口）。必须在 _qp_persist_tasks 收口与兜底
+            # 落盘之前，钩子触发的存档任务才能被本轮 drain 收走。
+            if plan_notebook is not None and hasattr(plan_notebook, "refresh"):
+                try:
+                    plan_notebook.refresh()
+                except Exception:
+                    logger.debug(
+                        "tasks adapter refresh skipped",
+                        exc_info=True,
+                    )
             if _qp_persist_tasks:
                 try:
                     await asyncio.wait_for(

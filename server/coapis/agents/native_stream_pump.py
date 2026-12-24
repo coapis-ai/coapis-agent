@@ -28,7 +28,8 @@
 #   ToolResultStart/TextDelta/DataDelta/End ──► 独立 Msg（新 id）内的
 #       ToolResultBlock 累积快照；block.id 复用 tool_call_id（适配器靠它把
 #       结果关联回调用卡）
-#   HintBlockEvent ──► user 角色 Msg（对齐 v1 print_hint_msg 形态）
+#   HintBlockEvent ──► 不入队（仅模型可见的运行环境内部提示；
+#       v1 print_hint_msg 默认 False，从不进展示队列）
 #   流末 Msg       ──► 作为 reply() 返回值原样交还，不再入队（避免适配器
 #       因 msg.id 跳变重发全文）
 #
@@ -88,10 +89,28 @@ class V1QueueEventPump:
         except Exception:  # noqa: BLE001 - 泵不得因入队失败炸掉 reply
             logger.warning("V1QueueEventPump emit failed", exc_info=True)
 
+    # ── 内部提示泄漏过滤（2026-12-24）─────────────────────────────────────
+    # hint JSON / <system-reminder> 文本块永不进前端实时流。泄漏形态两桩
+    # （会话 75982cb1 实锤）：①模型把内部 hint 原样回显进回复；②stringified
+    # hint 文本孪生（写者在动态路径中，静态排查已穷尽已知写回点，见
+    # native_runner_compat._scrub_internal_hint_twins 与落盘侧取证）。
+    # 内部提示只给模型看；误伤成本可接受（与 kb_hint_guard 同内容过滤模式）。
+    _INTERNAL_HINT_MARKERS = ('"type": "hint"', "<system-reminder>")
+
+    def _filter_internal_hint_blocks(self, blocks: list) -> list:
+        out = []
+        for b in blocks:
+            if getattr(b, "type", None) == "text":
+                t = getattr(b, "text", "") or ""
+                if any(mk in t for mk in self._INTERNAL_HINT_MARKERS):
+                    continue
+            out.append(b)
+        return out
+
     def _assistant_snapshot(self, acc: dict, last: bool) -> Msg:
         return Msg(
             name=self._name,
-            content=list(acc["blocks"]),
+            content=self._filter_internal_hint_blocks(list(acc["blocks"])),
             role="assistant",
             id=acc["id"],
         )
@@ -282,19 +301,12 @@ class V1QueueEventPump:
             self._res = None
 
         elif ename == "HINT_BLOCK":
-            # 对齐 v1 print_hint_msg：user 角色 Msg，一次性 last=True。
-            hint = getattr(evt, "hint", None)
-            if hint is None:
-                return
-            if isinstance(hint, str):
-                blocks: list = [TextBlock(type="text", text=hint)]
-            elif isinstance(hint, list):
-                blocks = list(hint)
-            else:
-                return
-            await self._emit(
-                Msg(name="user", content=blocks, role="user"), True,
-            )
+            # 不入队：hint 是运行环境内部提示（当前时间/上下文长度等），原生已把它
+            # append 进模型上下文，只给模型看。v1 print_hint_msg 默认 False，从不进
+            # 展示队列；旧实现在这里转成 user 角色 Msg 推前端，导致
+            # <system-reminder> 渲染进对话（2026-12-23 实锤，会话 4282d349；
+            # 历史侧同源泄漏见 app/runner/utils.py 的 hint 块过滤）。
+            return
 
         elif ename in ("REPLY_END", "EXCEED_MAX_ITERS"):
             # 收尾兜底：正常路径已在 MODEL_CALL_END 发过 last=True。

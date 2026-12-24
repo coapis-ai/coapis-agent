@@ -324,20 +324,57 @@ class CoApisActingMiddleware(MiddlewareBase):
 
     async def _delivery_gate(self, agent: Any, tool_call: Any,
                              tool_name: str) -> Optional[str]:
-        """P0-2 交付新鲜度：finish_plan(done) 前校验引用交付物是否本会话产出。"""
-        if tool_name != "finish_plan":
-            return None
+        """P0-2 交付新鲜度：计划收口前校验引用交付物是否本会话产出。
+
+        v1 轨拦 ``finish_plan(state=done)``；B5 甲 native 轨拦
+        ``TaskUpdate(status=completed)``——TaskUpdate 没有 outcome 参数，
+        outcome 从 metadata 合并位读（``metadata.outcome``），缺失时回退
+        任务 description；校验链同一把尺子（宁漏勿误杀）。
+        """
         inp = tool_use_input(tool_call)
-        if not (isinstance(inp, dict) and str(inp.get("state") or "") == "done"):
+        if not isinstance(inp, dict):
             return None
-        viol = await self._verify_delivery(agent, str(inp.get("outcome") or ""))
+        if tool_name == "finish_plan":
+            if str(inp.get("state") or "") != "done":
+                return None
+            outcome = str(inp.get("outcome") or "")
+            finish_tool = "finish_plan"
+        elif tool_name == "TaskUpdate":
+            if str(inp.get("status") or "") != "completed":
+                return None
+            meta = inp.get("metadata")
+            outcome = str((meta or {}).get("outcome") or "") if isinstance(meta, dict) else ""
+            if not outcome:
+                outcome = self._task_outcome_fallback(agent, inp)
+            finish_tool = "TaskUpdate"
+        else:
+            return None
+        viol = await self._verify_delivery(agent, outcome)
         if not viol:
             return None
         return (
             "交付校验未通过：outcome 引用的交付物不是本会话产出（%s）。"
             "引用历史文件不算完成交付——请继续完成真实交付（生成/写入文件后"
-            "复述其路径），再调 finish_plan。计划保持未完成。" % "；".join(viol[:3])
+            "复述其路径），再调 %s。计划保持未完成。" % ("；".join(viol[:3]), finish_tool)
         )
+
+    @staticmethod
+    def _task_outcome_fallback(agent: Any, inp: dict) -> str:
+        """native 轨 outcome 缺失时回退任务 description（按 task_id 查真值源）。"""
+        try:
+            task_id = str(inp.get("task_id") or "")
+            if not task_id:
+                return ""
+            tasks = getattr(
+                getattr(getattr(agent, "state", None), "tasks_context", None),
+                "tasks", None,
+            ) or []
+            for t in tasks:
+                if str(getattr(t, "id", "")) == task_id:
+                    return str(getattr(t, "description", "") or "")
+        except Exception:  # noqa: BLE001 - 回退失败按无 outcome 处理（跳过校验）
+            pass
+        return ""
 
     async def _verify_delivery(self, agent: Any, outcome: str) -> list:
         """复刻 v1 ``CoApisAgent._verify_delivery``（react_agent.py:3943）：
@@ -350,6 +387,13 @@ class CoApisActingMiddleware(MiddlewareBase):
                 return []
             from datetime import datetime as _dt
 
+            def _created(obj: Any) -> str:
+                # B5 甲：TasksPlanAdapter 的 current_plan 是 dict；
+                # v1 notebook 的是 Plan 模型。两种形状都认。
+                if isinstance(obj, dict):
+                    return str(obj.get("created_at") or "")
+                return str(getattr(obj, "created_at", "") or "")
+
             stamps = []
             storage = getattr(nb, "storage", None)
             if storage is not None:
@@ -358,7 +402,7 @@ class CoApisActingMiddleware(MiddlewareBase):
                     stamps += [getattr(p, "created_at", "") for p in (plans or [])]
                 except Exception:  # noqa: BLE001
                     pass
-            stamps.append(getattr(cur, "created_at", "") or "")
+            stamps.append(_created(cur))
             cuts = []
             for s in stamps:
                 try:
@@ -413,22 +457,10 @@ class CoApisActingMiddleware(MiddlewareBase):
             return self._LOOP_THRESHOLD_FALLBACK
 
     async def _ensure_registered(self, tool_name: str) -> None:
-        """低频工具按需注册（镜像 v1 ``_ensure_tool_registered``）：import 工具
-        模块触发 ``@register_tool``，使未自动发现的工具首次被调用时可用。
-        """
-        try:
-            from coapis.agents.tools.registry import is_registered
+        """低频工具按需注册（B4 工作项 5 去重：委托共享实现，与 v1 同源）."""
+        from coapis.agents.tools.registry import ensure_tool_registered
 
-            if is_registered(tool_name):
-                return
-        except Exception:  # noqa: BLE001
-            return
-        try:
-            import importlib
-
-            importlib.import_module(f"coapis.agents.tools.{tool_name}")
-        except Exception as exc:  # noqa: BLE001
-            logger.debug("On-demand tool import failed for %s: %s", tool_name, exc)
+        ensure_tool_registered(tool_name)
 
     async def _dep_precheck(self, tool_name: str) -> Optional[str]:
         """运行时依赖预检（镜像 v1 ``RuntimeDependencyManager.ensure_for_tool``）：

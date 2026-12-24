@@ -416,7 +416,10 @@ Usage: {dir}/SKILL.md
         )
         self._post_only: set[str] = set()
         self._reserved: set[str] = set()
-        self._mcp_clients: dict[str, Any] = {}
+        # list 语义（2026-12-24 修复）：B3 收口时误写成 dict，而本文件全部
+        # 消费方（.clear()/.append()/列表推导重赋值）都是 list 语义 →
+        # register_mcp_client 最后一行必炸 AttributeError，MCP 工具静默入册失败。
+        self._mcp_clients: list[Any] = []
         self._skill_related_tools: set[str] = set()
         self._meta_tool: Any = None
         self._tool_reference: dict[str, dict[str, Any]] = {}

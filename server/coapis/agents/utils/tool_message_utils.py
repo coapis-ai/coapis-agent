@@ -118,6 +118,66 @@ def _reorder_tool_results(msgs: list) -> list:
     return reordered
 
 
+def _strip_unpaired_tool_blocks(msgs: list) -> bool:
+    """块级清理孤儿 tool_use/tool_result（2.x 聚拢布局防线）。
+
+    2.x 原生 ``append_context`` 把一轮的 text/thinking/tool_use/
+    tool_result 全部聚拢进同一条 assistant 消息。旧防线
+    ``_remove_unpaired_tool_messages`` 按 v1 分消息假设工作：在本条
+    消息找 use、去**后续消息**找 result——聚拢布局下 result 就在同条
+    消息里，后续消息（user）没有 result → 整条消息被判"未配对"删光，
+    全部工具历史蒸发 → 模型看不到自己的调用 → 无限重试
+    （2026-12-23 TaskCreate 死循环实锤：66 use/65 res 被清成 0）。
+
+    本函数改为**块级**手术：全局统计 use/result id 集合，只删除
+    无配对的孤儿块，消息本体、文本内容与成对工具历史全部保留。
+    孤儿 use 通常是并行调用中单条 result 丢失或中断残留。
+
+    与 ``extract_tool_ids`` 口径一致，仅识别 dict 块（调用点在
+    compat 规范化之后，块均为 dict 形态）。
+
+    Returns:
+        True 若删除了至少一个孤儿块（调用方据此跳过消息级重建）。
+    """
+    all_uses: set[str] = set()
+    all_results: set[str] = set()
+    for msg in msgs:
+        if not isinstance(getattr(msg, "content", None), list):
+            continue
+        u, r = extract_tool_ids(msg)
+        all_uses |= u
+        all_results |= r
+
+    orphan_ids = (all_uses - all_results) | (all_results - all_uses)
+    if not orphan_ids:
+        return False
+
+    removed = 0
+    for msg in msgs:
+        content = getattr(msg, "content", None)
+        if not isinstance(content, list):
+            continue
+        kept = []
+        for block in content:
+            if (
+                isinstance(block, dict)
+                and block.get("type") in ("tool_use", "tool_result")
+                and block.get("id") in orphan_ids
+            ):
+                removed += 1
+                continue
+            kept.append(block)
+        msg.content = kept
+
+    logger.warning(
+        "Stripped %d orphan tool block(s) (block-level, kept message "
+        "bodies): orphan_ids=%d",
+        removed,
+        len(orphan_ids),
+    )
+    return removed > 0
+
+
 def _remove_unpaired_tool_messages(msgs: list) -> list:
     """Remove tool_use/tool_result messages that aren't properly paired.
 
@@ -374,6 +434,13 @@ def _sanitize_tool_messages(msgs: list) -> list:
             needs_fix = True
             break
     if not needs_fix and not pending:
+        return msgs
+
+    # 块级清理优先（2026-12-23 死循环断根）：孤儿 use/result 只删块、
+    # 保留消息与成对历史；聚合布局下绝不再升级成消息级全删——
+    # _remove_unpaired_tool_messages 不认同条消息内的配对，会把整条
+    # 聚拢消息判死，全部工具历史蒸发（实锤见 _strip_unpaired_tool_blocks）。
+    if _strip_unpaired_tool_blocks(msgs):
         return msgs
 
     logger.debug("Sanitizing tool messages: fixing order/pairing issues")

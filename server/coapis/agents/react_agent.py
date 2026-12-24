@@ -2165,18 +2165,12 @@ class CoApisAgent(CoApisMediaMixin, ToolGuardMixin, CoApisBusinessMixin, ReActAg
     async def _ensure_tool_registered(self, tool_name: str) -> bool:
         """Import the tool module on-demand so ``@register_tool`` fires.
 
-        This allows low-frequency tools built into the repo but excluded
-        from auto-discovery to be registered the first time a model asks
-        for them.
+        B4 工作项 5 去重：实现委托 ``registry.ensure_tool_registered``
+        （短路+import+不抛，与 native 侧共用同一份）。
         """
-        try:
-            module_path = f"coapis.agents.tools.{tool_name}"
-            import importlib
-            importlib.import_module(module_path)
-            return True
-        except Exception as exc:
-            logger.debug("On-demand tool import failed for %s: %s", tool_name, exc)
-            return False
+        from .tools.registry import ensure_tool_registered
+
+        return ensure_tool_registered(tool_name)
 
     async def _acting(self, tool_call) -> dict | None:
         """Check plan tool gate before delegating to ToolGuardMixin."""

@@ -159,3 +159,45 @@ async def test_compute_no_workspace_returns_empty():
     agent._workspace_dir = None
     agent._request_context = {}
     assert agent._compute_native_core_skill_blocks() == []
+
+
+# ── 3. 2026-12-24 v1 等义修正回归锁 ──────────────────────────────
+
+@pytest.mark.asyncio
+async def test_compute_unmarked_skill_excluded_from_fulltext(
+    tmp_path, monkeypatch,
+):
+    # 回归锁：无 always_load、无 priority 标记的技能（legacy
+    # _get_skill_priority 缺省 "core"）不得进全文集——v1 对该分类只做
+    # 摘要索引行，native 全文膨胀（19 技能 151KB/轮）即由此而来。
+    _write_skill(tmp_path, "alpha", always_load=True)
+    _write_skill(tmp_path, "gamma")  # 无标记：无 always_load、无 metadata
+    monkeypatch.setattr(
+        "coapis.agents.skills_manager.resolve_effective_skills",
+        lambda workspace_dir, channel_name: ["alpha", "gamma"],
+    )
+    agent = _make_agent(tmp_path)
+    joined = "\n".join(agent._compute_native_core_skill_blocks())
+    assert "FULLTEXT-MARKER-alpha" in joined
+    assert "FULLTEXT-MARKER-gamma" not in joined
+
+
+@pytest.mark.asyncio
+async def test_compute_fulltext_budget_demotes_overflow(
+    tmp_path, monkeypatch,
+):
+    # 预算安全网：超总预算时后注册技能降级渐进披露；
+    # 首技能必注入（核心集不得全空）。
+    import coapis.agents.native_agent as na
+
+    _write_skill(tmp_path, "alpha", always_load=True)
+    _write_skill(tmp_path, "beta", always_load=True)
+    monkeypatch.setattr(
+        "coapis.agents.skills_manager.resolve_effective_skills",
+        lambda workspace_dir, channel_name: ["alpha", "beta"],
+    )
+    monkeypatch.setattr(na, "MAX_CORE_FULLTEXT_BYTES", 50)
+    agent = _make_agent(tmp_path)
+    joined = "\n".join(agent._compute_native_core_skill_blocks())
+    assert "FULLTEXT-MARKER-alpha" in joined
+    assert "FULLTEXT-MARKER-beta" not in joined

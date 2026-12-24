@@ -383,6 +383,12 @@ def _carries_tool_result(msg: Msg) -> bool:
 
 GUARD_HINT_PREFIX = "[系统提示]"
 
+# 原生运行环境内部提示标记：hint 块（type=hint）之外，旧版原生流泵缺陷
+# 还会把 hint 字符串化后作为普通 text 块落盘（2026-12-23 会话 4282d349
+# 实锤 3 条），以及直存 <system-reminder> 原文的形态。两者都属内部提示，
+# 序列化给前端时按内容过滤（与 is_guard_hint_content 同类内容过滤）。
+INTERNAL_REMINDER_MARKERS = "<system-reminder>"
+
 
 def is_guard_hint_content(content: Any) -> bool:
     """True if ``content`` is an internal loop-guard nudge message.
@@ -473,7 +479,19 @@ def agentscope_msg_to_message(
             else:
                 continue
 
+            if btype == "hint":
+                # 内部运行环境提示块（原生 HintBlockEvent 落盘形态），只给模型
+                # 看，永不渲染给前端。此前落到函数尾部 else 兜底被 str(block)
+                # 整个渲染进对话接口，历史刷新后 <system-reminder> 再次出现
+                # （2026-12-23 实锤；实时流侧同源泄漏见 native_stream_pump.py）。
+                continue
+
             if btype == "text":
+                btext = str(block.get("text", ""))
+                if INTERNAL_REMINDER_MARKERS in btext:
+                    # 历史遗留泄漏：stringified hint dict / 裸 reminder 文本，
+                    # 只给模型看的内容，永不渲染给前端。
+                    continue
                 if current_type != MessageType.MESSAGE:
                     if current_message:
                         results.append(current_message.completed())

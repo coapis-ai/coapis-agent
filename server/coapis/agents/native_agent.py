@@ -74,6 +74,12 @@ from ..constant import MEDIA_UNSUPPORTED_PLACEHOLDER, WORKING_DIR
 
 logger = logging.getLogger(__name__)
 
+# 2026-12-24 核心技能全文预算（安全网）：全文常驻仅限显式 always_load
+# ∪ 场景 core；此上限防单个超大技能或未来标记滥用再次撑爆系统提示。
+# 超限时按注册顺序降级为渐进披露（摘要+Skill viewer）并 warning。
+# 实测基线：always_load 3 技能 ≈ 11KB；修正前 19 技能 151KB/轮。
+MAX_CORE_FULLTEXT_BYTES = 48 * 1024
+
 __all__ = [
     "CoApisAgentNative",
     "attach_formatter",
@@ -508,6 +514,8 @@ class ExperienceInjectionMiddleware(MiddlewareBase):
             query = _extract_query_text(input_kwargs.get("inputs"))
             if query:
                 agent._current_query = query
+                # B5 甲（P0-3 对位）：_hub_goal 每轮同步 + 目标背离归档。
+                _sync_hub_goal_native(agent, query)
             agent._system_prompt = agent._build_sys_prompt()
         except Exception as exc:  # noqa: BLE001 - 重建失败降级，不阻断问答
             logger.warning(
@@ -516,6 +524,84 @@ class ExperienceInjectionMiddleware(MiddlewareBase):
             )
         async for event in next_handler():
             yield event
+
+
+def _sync_hub_goal_native(agent: Any, query: str) -> None:
+    """B5 甲：v1 ``_prepare_plan_gate`` 的 native 对位（只搬两件增值）。
+
+    v1 判档/门禁/强制编排在甲方向废弃；这里只保留计划卡真实性的两根柱子
+    （react_agent.py:3876 ``_prepare_plan_gate`` 逐条对拍）：
+
+    1. **_hub_goal 每轮刷新**（2026-12-18 P0-3 语义）：决策中枢工具闸
+       （``decision_hub_middleware`` 消费 ``agent._hub_goal``）与交付校验
+       都拿它当「用户要的东西」。IntentAnchor 纯规则层刷新（幂等，防预判+
+       发起两次调用重复记账），锚点不可用回退本轮原话——决策模型 100%
+       不可用时链路照样成立。
+    2. **目标背离归档**（同 P0-3）：新问题与上一轮目标+计划名双双背离、
+       且计划无进行中子任务时，清空 ``tasks_context``（判据复用 v1
+       ``_should_archive_plan`` 同一把尺子）。清空后轮末适配器 refresh
+       检测到变化触发广播钩子，旧计划照常落 finished_plans——归档链走
+       与 v1 相同的持久化管道。
+
+    任何异常只降级本轮同步缺失，绝不断 reply。
+    """
+    text = (query or "").strip()
+    if not text:
+        return
+    prev_goal = (getattr(agent, "_hub_goal", "") or "").strip()
+    # 1) 意图锚点刷新（v1 _refresh_intent_anchor 同款幂等）
+    goal_text = text
+    try:
+        from coapis.plan.anchor import IntentAnchor
+
+        if getattr(agent, "_anchor_refresh_text", None) != text:
+            anchor = getattr(agent, "_intent_anchor", None)
+            if anchor is None:
+                anchor = IntentAnchor.new(text)
+                agent._intent_anchor = anchor
+            else:
+                anchor.refresh(text)
+            agent._anchor_refresh_text = text
+        anchor = getattr(agent, "_intent_anchor", None)
+        if anchor is not None and getattr(anchor, "goal", None):
+            goal_text = anchor.as_goal_text()
+    except Exception:  # noqa: BLE001 - 锚点失败回退原话
+        logger.debug("intent anchor refresh failed", exc_info=True)
+    agent._hub_goal = goal_text
+    # 2) 目标背离归档（判据同一把尺子；native 清空是同步无 IO，天然幂等——
+    #    清完 current_plan 即 None，重复调用走空路径）
+    try:
+        nb = getattr(agent, "plan_notebook", None)
+        cur = getattr(nb, "current_plan", None) if nb is not None else None
+        if cur is None:
+            return
+        from coapis.plan.tasks_adapter import plan_dict_to_model
+
+        if not hasattr(nb, "clear_current") or not hasattr(
+            getattr(agent, "state", None), "tasks_context",
+        ):
+            return  # v1 notebook（IS_V1_AGENT 轨）：归档由 v1 原链承担
+        model = plan_dict_to_model(cur) if isinstance(cur, dict) else cur
+        if model is None:
+            return
+        from coapis.agents.react_agent import _should_archive_plan
+
+        if not _should_archive_plan(text, model, prev_goal):
+            return
+        # 归档语义：清空真值源但保留变更基线——轮末 refresh 检测到
+        # digest 变化触发钩子，旧计划经 _finished_plan_snapshot 落
+        # finished_plans（与 v1 add_plan 落库等价的归档可见性）。
+        ctx = agent.state.tasks_context
+        tasks = getattr(ctx, "tasks", None)
+        if isinstance(tasks, list) and tasks:
+            logger.info(
+                "plan auto-archived (goal changed): %s",
+                str(getattr(model, "name", ""))[:60],
+            )
+            tasks.clear()
+            nb._current_cache = None
+    except Exception:  # noqa: BLE001 - 归档失败只丢归档不丢轮次
+        logger.debug("native stale plan archive skipped", exc_info=True)
 
 
 def ensure_native_block_contract() -> None:
@@ -546,8 +632,11 @@ class CoreSkillsMiddleware(MiddlewareBase):
 
     native Toolkit 技能机制是渐进披露（``get_skill_instructions`` 只注入
     name/description/dir 摘要 + 内置 ``skill_viewer`` 按需读全文，实测
-    ``_toolkit.py:51``）；v1 的 always_load / 场景优先 core 技能「全文常驻
-    系统提示、零工具调用」特性无原生对应。本中间件走 ``on_system_prompt``
+    ``_toolkit.py:51``）。2026-12-24 v1 等义修正：全文常驻集收窄为显式
+    always_load ∪ 场景 core——v1 对 legacy priority 缺省 "core" 的技能实际
+    只做摘要索引行常驻（``_cap_skill_index``），无标记技能全文常驻曾致
+    151KB/轮膨胀；另有 ``MAX_CORE_FULLTEXT_BYTES`` 预算安全网。
+    本中间件走 ``on_system_prompt``
     transformer 链（``_agent.py:3348`` 顺序应用），把核心技能集
     （= always_load ∪ 场景优先，见 ``_compute_native_core_skill_blocks``）
     的 SKILL.md 全文拼接在系统提示尾部。
@@ -581,6 +670,55 @@ class CoreSkillsMiddleware(MiddlewareBase):
             + body
             + "\n</agent-core-skills>"
         )
+def _install_group_autoactivation(toolkit) -> None:
+    """W2.0+（2026-12-24 小蜜蜂拍板方案 B）：工具组未激活自愈。
+
+    原生 ``Agent._execute_tool_call`` Step 1 调
+    ``toolkit.check_tool_available(name, state.tool_context.activated_groups)``
+    （``_agent.py:2511``），未激活组的工具抛 ``ToolGroupInactiveError``
+    （``_toolkit.py:588``），被 Step 1 捕获后直接当错误喂回模型——模型得多花
+    一轮调 ``reset_tools``（绝对语义 clear+extend，``_meta.py:142``，还可能
+    误关它已装备的其他组）。
+
+    这里给 toolkit 实例的 ``check_tool_available`` 包一层：捕获该错误 →
+    从 ``toolkit.tool_groups`` 定位工具所属组 → **就地 append** 进
+    ``activated_groups``（调用方传入的就是 ``state.tool_context.activated_groups``
+    的列表引用，与 reset_tools 元工具同一状态载体；只 append 不清空，其他组
+    不受影响）→ 重试一次。模型零感知、零额外轮次。
+
+    只包实例（每个 agent 各自构建 toolkit），不打全局补丁、不改 agentscope。
+    """
+    from agentscope.exception import ToolGroupInactiveError
+
+    original = toolkit.check_tool_available
+
+    async def _check_with_autoactivate(tool_name, activated_groups):
+        try:
+            return await original(tool_name, activated_groups)
+        except ToolGroupInactiveError:
+            group_name = next(
+                (
+                    g.name
+                    for g in toolkit.tool_groups
+                    if any(t.name == tool_name for t in g.tools)
+                ),
+                None,
+            )
+            if group_name is None or group_name in activated_groups:
+                # 找不到组（理论不发生）或已激活仍报错（状态异常）：
+                # 原样上抛、不重试，避免死循环。
+                raise
+            activated_groups.append(group_name)
+            logger.info(
+                "Auto-activated tool group '%s' for tool '%s' (was inactive)",
+                group_name,
+                tool_name,
+            )
+            return await original(tool_name, activated_groups)
+
+    toolkit.check_tool_available = _check_with_autoactivate
+
+
 class CoApisAgentNative(
     NativeRunnerCompatMixin,
     CoApisMediaMixin,
@@ -605,6 +743,51 @@ class CoApisAgentNative(
     行为接线（ContextManagerMiddleware / on_reasoning / on_acting /
     reply_stream 事件泵）属 W1.3-W1.7，**尚未做**。
     """
+
+    def _install_twin_write_trace(self) -> None:
+        """wrap ``state.append_context``：hint 样文本入 ctx 时打印调用栈。
+
+        2026-12-24 JSON 泄漏排查的取证探针：孪生写者静态排查未获（compat
+        ruler/泵/中间件/压缩/模型层/normalizer/proactive 全排除），藏于动态
+        组合路径。本探针在「hint 样文本进入上下文」的第一现场抓栈；写者若
+        绕过 append_context 直改 msg.content，则由落盘侧
+        ``_scrub_internal_hint_twins`` 的取证日志兜底。
+        """
+        state = getattr(self, "state", None)
+        if state is None or getattr(state, "_coapis_twin_traced", False):
+            return
+        orig = state.append_context
+
+        def traced(blocks, *a, **kw):
+            try:
+                for b in blocks or []:
+                    d = (
+                        b
+                        if isinstance(b, dict)
+                        else (b.model_dump() if hasattr(b, "model_dump") else {})
+                    )
+                    if d.get("type") == "text":
+                        t = str(d.get("text") or "")
+                        if '"type": "hint"' in t or "<system-reminder>" in t:
+                            import traceback as _tb
+
+                            frames = "\n".join(_tb.format_stack(limit=12)[:-1])
+                            logger.error(
+                                "[HINT_TWIN_WRITE] hint-ish text entering "
+                                "context: %.120s...\n%s",
+                                t, frames,
+                            )
+            except Exception:  # noqa: BLE001 - 取证绝不能影响主链
+                pass
+            return orig(blocks, *a, **kw)
+
+        try:
+            # pydantic BaseModel 拦截普通属性赋值（"no field append_context"），
+            # 必须 object.__setattr__ 直写 __dict__（普通查找优先命中，已实测）。
+            object.__setattr__(state, "append_context", traced)
+            state._coapis_twin_traced = True
+        except Exception:  # noqa: BLE001
+            logger.warning("twin write-trace install failed", exc_info=True)
 
     def __init__(
         self,
@@ -643,6 +826,11 @@ class CoApisAgentNative(
             state: ``AgentState``；None 时由原生 Agent 新建。
             agent_config: 业务路径开关；非 None 时走 ``_assemble_business``。
         """
+        # MCP 客户端存实例属性：native 轨 register_mcp_clients（
+        # NativeRunnerCompatMixin）从这里取客户端入册 toolkit。2026-12-24 修复
+        # 「MCP 已配置但 0 工具入册」缺口的第一环（v1 在 CoApisAgent 类本体存，
+        # native 轨不继承该类，此前从未存过）。
+        self._mcp_clients = list(mcp_clients or [])
         if agent_config is not None:
             # 业务路径：用 mixin 建 toolkit/技能/prompt/model（2.x 顺序：先建后 super）。
             model, formatter, toolkit, system_prompt, max_iters = (
@@ -686,6 +874,21 @@ class CoApisAgentNative(
             # [P5] 意图过滤。无条件挂（不依赖 context_manager）；决策模型无关，
             # 重建失败降级沿用旧 prompt、绝不断 reply。
             middlewares.append(ExperienceInjectionMiddleware())
+            # B4 工作项 2：原生"每迭代开头压缩"延迟到 reply 之后（v1 同款契约，
+            # 拦截点=on_compress_context；槽位/预算语义复刻 schedule_background_
+            # compaction）。失败安全：调度异常不断 reply。
+            try:
+                from .compression_middleware import (
+                    CompressionDeferMiddleware,
+                )
+
+                middlewares.append(CompressionDeferMiddleware())
+            except Exception:  # noqa: BLE001 - 缺压缩延迟不阻断装配
+                logger.warning(
+                    "CompressionDeferMiddleware unavailable; native track "
+                    "falls back to in-loop compression",
+                    exc_info=True,
+                )
             # B2a：核心技能全文注入（always_load ∪ 场景优先）；其余技能走
             # native 摘要+skill_viewer 渐进披露。on_system_prompt 独立链，
             # 与 ExperienceInjection 的 _system_prompt 重建不重叠。
@@ -729,6 +932,18 @@ class CoApisAgentNative(
                 logger.warning(
                     "LoopGuardMiddleware unavailable, CoApis loop guards "
                     "disabled on native track",
+                    exc_info=True,
+                )
+            # B3：决策中枢对位——工具闸发射（发射即忘）+ 轮次时钟 +
+            # 本轮工具记账。预取只迁编排基座（消费点在 B5 计划甲落地时
+            # 接线）。决策模型依赖铁律：hub 关闭/异常一律静默放行。
+            try:
+                from .decision_hub_middleware import DecisionHubMiddleware
+                middlewares.append(DecisionHubMiddleware())
+            except Exception:  # noqa: BLE001
+                logger.warning(
+                    "DecisionHubMiddleware unavailable, decision hub "
+                    "hints disabled on native track",
                     exc_info=True,
                 )
 
@@ -784,6 +999,10 @@ class CoApisAgentNative(
             react_config=react_config,
             **kwargs,
         )
+        # 写侧取证（2026-12-24）：hint JSON 文本孪生的写者 elusive（静态排查
+        # 已穷尽已知写回点）。wrap append_context：凡有 hint 样文本经此进入
+        # 上下文，当场打印完整调用栈——下次复现即可锁定写者。
+        self._install_twin_write_trace()
         if native_context_config is not None:
             # 2.0.12 实测：Agent 把该配置挂在 self.context_config，压缩时每轮
             # 实时读取，故构造后补挂与在 super() 里传参等效。
@@ -1033,6 +1252,17 @@ class CoApisAgentNative(
         # ── 建模型（场景绑定或默认），对齐 v1 ──
         model, formatter = self._create_business_model(agent_config)
 
+        # 原生压缩触发 = trigger_ratio × model.context_size；工厂不传
+        # context_size → 原生默认 32768（2026-12-23 实锤：dev 会话每轮
+        # 提示"到达 26214 就压缩"）。用 window_source 权威窗口回填
+        # （v1 同口径）；失败不阻断装配。
+        try:
+            from .native_assembly import apply_native_context_size
+
+            apply_native_context_size(model, running_config)
+        except Exception:  # noqa: BLE001 - 回填异常绝不阻断装配
+            logger.warning("Native context_size backfill raised", exc_info=True)
+
         # ── W2.0：v1 计划工具不在 native 侧注册——list_tools() 返回产 v1
         # ToolResponse 的绑方法（与原生 ToolChunk 转换不兼容）；原生 Task 工具
         # （Create/Get/List/Update）已由 builder 装入 basic 组。plan_notebook 保留
@@ -1129,7 +1359,19 @@ class CoApisAgentNative(
 
         # ── 4. 分组：basic（常驻）+ 按需 ToolGroup ──
         # 计划系统的原生 Task 工具进 basic 组（始终可用，模型不可关闭）。
-        basic_tools: list = [TaskCreate(), TaskGet(), TaskList(), TaskUpdate()]
+        #
+        # Task 写工具强制串行（2026-12-23）：库实现 TaskCreate 用
+        # ``max(existing ids)+1`` 发号，默认 is_concurrency_safe=True 时
+        # 并发批次同时读同一 max → 双发必撞 id（实测两条并行 TaskCreate
+        # 都拿 id=1）。实例级关掉并发安全标志，原生 _batch_tool_calls
+        # 会把它们拆成 sequential 批次逐个执行，发号不再竞争。
+        _task_tools: list = [TaskCreate(), TaskGet(), TaskList(), TaskUpdate()]
+        for _tt in (_task_tools[0], _task_tools[3]):  # Create / Update 有写副作用
+            try:
+                _tt.is_concurrency_safe = False
+            except Exception:  # noqa: BLE001 - 只读属性时退回库默认
+                pass
+        basic_tools: list = _task_tools
         grouped: dict[str, list] = {}
         skipped: list[str] = []
         async_gaps: list[str] = []
@@ -1202,6 +1444,9 @@ class CoApisAgentNative(
             [g.name for g in (tool_groups or [])],
             len(skill_dirs),
         )
+        # W2.0+ 方案 B：工具组未激活自愈（check_tool_available 包一层，
+        # ToolGroupInactiveError → 自动激活所属组 → 重试一次）
+        _install_group_autoactivation(toolkit)
         return toolkit
 
     def _collect_native_skill_dirs(self) -> list:
@@ -1271,7 +1516,9 @@ class CoApisAgentNative(
         承接 v1 ``_register_skills`` S1 语义：场景表顺序即优先级，前
         ``MAX_SCENE_CORE_SKILLS`` 个已安装技能进核心；ghost（声明未安装）
         warning 跳过；随后 ``resolve_effective_skills`` 链上 always_load=True
-        （或 legacy priority=core）的技能并入。其余技能不在此列——由原生
+        的技能并入（2026-12-24 v1 等义修正：legacy priority 缺省 "core"
+        不再进全文——v1 对该分类只做摘要索引行；另有预算安全网
+        ``MAX_CORE_FULLTEXT_BYTES``）。其余技能不在此列——由原生
         摘要 + ``skill_viewer`` 渐进披露（替代 v1 按需装载链：SkillSelector /
         LLM 分类在 native 轨不再触发，agent 自主决定何时读全文）。
 
@@ -1329,19 +1576,24 @@ class CoApisAgentNative(
                     continue
                 if skill_name not in core_names:
                     core_names.append(skill_name)
-            # always_load / legacy priority=core
+            # S2（2026-12-24 v1 等义修正）：仅显式 always_load=True 进
+            # 全文集。旧逻辑把 legacy priority 缺省 "core"（_get_skill_priority
+            # 对无标记技能默认返回 "core"）也并入全文——v1 对该分类实际只做
+            # _cap_skill_index 摘要索引行（agent_business S2 分支），全文常驻
+            # 是 native 侧过度执行（实测 19 技能 151KB/轮挤占上下文）。
+            # 无标记技能回到渐进披露：摘要恒常驻（basic 组）+ Skill viewer
+            # 按需读全文。
             for skill_name in effective_skills:
                 if skill_name in core_names:
                     continue
                 if _locate(skill_name) is None:
                     continue
-                if (
-                    self._get_skill_always_load(_locate(skill_name))
-                    or self._get_skill_priority(_locate(skill_name)) == "core"
-                ):
+                if self._get_skill_always_load(_locate(skill_name)):
                     core_names.append(skill_name)
 
             blocks: list = []
+            budget = MAX_CORE_FULLTEXT_BYTES
+            overflow: list = []
             for skill_name in core_names:
                 skill_dir = _locate(skill_name)
                 if skill_dir is None:
@@ -1356,9 +1608,24 @@ class CoApisAgentNative(
                         skill_name, exc,
                     )
                     continue
-                blocks.append(
+                block = (
                     f"<skill><name>{skill_name}</name>"
-                    f"<dir>{skill_dir}</dir>\n{fulltext}\n</skill>",
+                    f"<dir>{skill_dir}</dir>\n{fulltext}\n</skill>"
+                )
+                block_bytes = len(block.encode("utf-8"))
+                if block_bytes > budget:
+                    if blocks:
+                        # 预算安全网：降级渐进披露，绝不撑爆系统提示
+                        overflow.append(skill_name)
+                        continue
+                    # 首个技能即超预算：仍注入（核心集不得全空）
+                budget -= block_bytes
+                blocks.append(block)
+            if overflow:
+                logger.warning(
+                    "Core fulltext budget %dB exceeded; demoted to "
+                    "progressive: %s",
+                    MAX_CORE_FULLTEXT_BYTES, overflow,
                 )
             logger.info(
                 "Native core skills inlined (fulltext): %d — %s; "
