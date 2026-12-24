@@ -53,11 +53,19 @@ services:
       # web_search 后端顺序（2026-12-09 实测重排）：baidu 常态验证码页
       # （len=2649，返回空摘结果）、ddgs/sogou 在本网络超时，而 browser
       # （Bing 直连解析）0.5~11s 且摘要稳定。browser 提到首位。
-      - COAPIS_WEB_SEARCH_BACKEND_ORDER=browser,baidu,ddgs,sogou,tavily
+      - COAPIS_WEB_SEARCH_BACKEND_ORDER=searxng,browser,baidu,ddgs,sogou,tavily
       - COAPIS_WEB_SEARCH_DEFAULT_BACKEND=browser
+      # 自托管 SearXNG（2026-12-24）：容器 coapis-searxng，挂 coapis-dev 内网。
+      # 生产部署前需先在生产侧拉起同栈 searxng 并按环境改此值。
+      - COAPIS_SEARXNG_URL=${COAPIS_SEARXNG_URL:-http://coapis-searxng:8080}
       # 文件上传限制（与 .env 同步）
       - COAPIS_UPLOAD_MAX_FILES=${COAPIS_UPLOAD_MAX_FILES:-10}
       - COAPIS_UPLOAD_MAX_FILE_SIZE_MB=${COAPIS_UPLOAD_MAX_FILE_SIZE_MB:-20}
+      # B6 灰度：dev 默认开原生 2.x Agent 轨（值取 .env，未设则关）。
+      # ⚠️ 回退规程：compat/agent.py 在 import 期冻结 IS_NATIVE_AGENT，
+      # 改此开关必须重启进程（docker compose up -d --force-recreate server），
+      # 热切换无效（风险 8）。生产 compose 无此项，生产轨不受影响。
+      - COAPIS_AGENT_NATIVE=${COAPIS_AGENT_NATIVE:-}
     restart: unless-stopped
     networks:
       - frontend-dev

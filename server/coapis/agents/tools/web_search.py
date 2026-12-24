@@ -49,12 +49,15 @@ _BACKEND_ORDER = [
     b.strip()
     for b in os.environ.get(
         "COAPIS_WEB_SEARCH_BACKEND_ORDER",
-        "browser,baidu,sogou,ddgs,tavily",
+        "searxng,browser,baidu,sogou,ddgs,tavily",
     ).split(",")
     if b.strip()
 ]
 _CACHE_TTL = int(os.environ.get("COAPIS_WEB_SEARCH_CACHE_TTL", "600"))
 _TIMEOUT = int(os.environ.get("COAPIS_WEB_SEARCH_TIMEOUT", "15"))
+# 2026-12-24 质量竞速宽限窗：拿到首个非空结果后再收集该秒数才择优，
+# 让慢而好的后端（自托管 searxng）有机会完成。env 可调。
+_QUALITY_GRACE_SECONDS = float(os.environ.get("COAPIS_WEB_SEARCH_GRACE_SECONDS", "4"))
 
 # ── Backend availability ──────────────────────────────────────────────
 # 不可用的后端不进竞速：tavily 缺 API key、或 ddgs/tavily 的 SDK 没装时，
@@ -82,6 +85,9 @@ def _backend_available(name: str) -> bool:
         ) and _has_module("tavily")
     if name == "ddgs":
         return _has_module("ddgs") or _has_module("duckduckgo_search")
+    if name == "searxng":
+        # 2026-12-24: 自托管 SearXNG——配了 URL 才可用（未配时不进竞速白起线程）。
+        return bool((os.environ.get("COAPIS_SEARXNG_URL") or "").strip())
     return True
 
 
@@ -559,19 +565,165 @@ def _search_tavily(query: str, max_results: int = 5) -> list[dict] | None:
 
 # ── Backend dispatch table ──────────────────────────────────────────
 
+# ── Backend: SearXNG (self-hosted meta search) ──────────────────────
+
+# 2026-12-24 时效性查询识别（用户实测"今天有哪些热点"返回 SEO 聚合页 /
+# 2004 旧闻，质量劣化根因修复）：命中时效语义时自动走 SearXNG 新闻分类
+# （实测 categories=news 返回的全是带日期的新闻引擎结果，质量显著提升）
+# + 新鲜优先重排。注意 time_range 参数实测无效（day 单用仍返回垃圾站、
+# day+news 组合返回零条），故不使用。
+_TIME_SENSITIVE_RE = re.compile(
+    r"今天|今日|今晨|今晚|最新|最近|即时|实时|当前|热点|要闻|头条|快讯|"
+    r"本周|本月|今年|日前|近日|\d{1,2}月\d{1,2}[日号]|\d{4}年"
+)
+
+
+# 2026-12-24 查询是否已含日期：时效查询自动追加当前日期前先看这里，
+# 避免"12月24日 要闻 2026年12月24日"这种重复追加。
+_QUERY_HAS_DATE_RE = re.compile(
+    r"\d{4}年|\d{1,2}月\d{1,2}[日号]|\d{4}-\d{1,2}(-\d{1,2})?"
+)
+
+
+def _iso_day(value: Any) -> str:
+    """从 SearXNG 的 publishedDate 提取 ``YYYY-MM-DD``；解析失败返回 ``""``。
+
+    publishedDate 通常是 ISO 形态（"2026-12-18T01:53:33"），也有引擎用
+    空格分隔（"2026-12-18 01:53:33"）——两种都能命中。
+    """
+    if not isinstance(value, str):
+        return ""
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", value.strip())
+    return f"{m.group(1)}-{m.group(2)}-{m.group(3)}" if m else ""
+
+
+def _rerank_fresh(results: list[dict]) -> list[dict]:
+    """时效性查询重排：≤7 天有日期 > 无日期 > 旧日期（>7 天）。
+
+    稳定排序，同桶内保持原序。实测 360 等垃圾引擎会把 2004/2021/2023
+    旧闻混进时效查询结果，旧日期条目沉底后新鲜新闻自然上浮。无日期
+    条目可能其实就是今天的（部分引擎不给日期），放中间桶——不上浮
+    也不沉底。
+    """
+    from datetime import date, timedelta
+
+    cutoff = (date.today() - timedelta(days=7)).isoformat()
+
+    def _bucket(row: dict) -> int:
+        day = row.get("publishedDate") or ""
+        if not day:
+            return 1
+        return 0 if day >= cutoff else 2
+
+    return sorted(results, key=_bucket)
+
+
+def _search_searxng(query: str, max_results: int = 5) -> list[dict] | None:
+    """Search via a self-hosted SearXNG instance (JSON API).
+
+    Requires ``COAPIS_SEARXNG_URL`` (e.g. ``http://coapis-searxng:8080``).
+    SearXNG itself fans out to Google/Bing/Brave/etc. and needs no API key —
+    a free multi-engine backend that keeps working when the direct parsers
+    (baidu/sogou/ddgs) are blocked by anti-bot walls.
+
+    2026-12-24 质量深度优化：①时效性查询自动加 ``categories=news``
+    （带日期的新闻引擎结果；若为空自动回退全分类）+ 查询自动追加
+    当前日期（查询本身不含日期时）——实测追加日期是时效质量关键；②保留
+    ``publishedDate``（原代码丢弃，模型完全看不到新鲜度）；③时效性
+    查询按新鲜优先重排（≤7 天 > 无日期 > 旧日期），截断在重排之后。
+    """
+    base = (os.environ.get("COAPIS_SEARXNG_URL") or "").strip().rstrip("/")
+    if not base:
+        return None
+    timely = bool(_TIME_SENSITIVE_RE.search(query))
+    if timely and not _QUERY_HAS_DATE_RE.search(query):
+        # 2026-12-24 实测（决定性）：时效查询追加当前日期是质量关键——
+        # "今天有哪些热点"命中 2005 搜狐快照页；追加"2026年12月24日"后
+        # 直出当日新浪热点小时报；"热点+日期"+news 分类 10/10 全带日期。
+        from datetime import date as _date_today
+
+        _t = _date_today.today()
+        query = f"{query} {_t.year}年{_t.month}月{_t.day}日"
+    param_sets: list[dict] = [{"q": query, "format": "json"}]
+    if timely:
+        # news 分类优先；若返回空，下面循环自动回退全分类
+        param_sets.insert(0, {"q": query, "format": "json", "categories": "news"})
+    try:
+        import httpx
+
+        raw: list = []
+        for params in param_sets:
+            resp = httpx.get(
+                f"{base}/search",
+                params=params,
+                timeout=_TIMEOUT,
+                verify=False,
+            )
+            if resp.status_code != 200:
+                logger.warning("SearXNG returned HTTP %d", resp.status_code)
+                continue
+            raw = (resp.json() or {}).get("results") or []
+            if raw:
+                break
+        results = []
+        for item in raw:
+            url = (item.get("url") or "").strip()
+            title = re.sub(r"\s+", " ", (item.get("title") or "")).strip()
+            if not url or not title:
+                continue
+            snippet = _clean_snippet(item.get("content") or "")
+            row: dict = {"title": title, "url": url, "snippet": snippet}
+            day = _iso_day(item.get("publishedDate"))
+            if day:
+                row["publishedDate"] = day
+            results.append(row)
+        if timely and results:
+            results = _rerank_fresh(results)
+        if len(results) > max_results:
+            results = results[:max_results]
+        if results:
+            logger.info(
+                "SearXNG search returned %d results (timely=%s) for: %s",
+                len(results), timely, query,
+            )
+            return results
+        logger.warning("SearXNG returned 0 results for: %s", query)
+        return None
+    except Exception as e:
+        logger.warning("SearXNG search failed: %s", e)
+        return None
+
+
 _BACKENDS = {
     "browser": _search_browser,
     "baidu": _search_baidu,
     "sogou": _search_sogou,
     "ddgs": _search_ddgs,
     "tavily": _search_tavily,
+    "searxng": _search_searxng,
 }
+
+
+def _result_quality(b_name: str, results: list[dict]) -> tuple[float, int]:
+    """结果集质量分：(摘要覆盖率+后端加成, 条数)，越大越好。
+
+    2026-12-24 实测：百度直连常返回 SEO 聚合落地页（摘要全空），旧
+    "先非空即赢"会让它压过有摘要的 searxng 结果。searxng 为自托管、
+    产出稳定，同等覆盖率下 +0.15 加成作平手破缺。
+    """
+    n = len(results)
+    if n == 0:
+        return (0.0, 0)
+    with_snippet = sum(1 for r in results if (r.get("snippet") or "").strip())
+    coverage = with_snippet / n
+    bonus = 0.15 if b_name == "searxng" else 0.0
+    return (round(coverage + bonus, 4), n)
 
 # ── Tool entry ────────────────────────────────────────────────────────
 
 @register_tool(
     name="web_search",
-    description="网络搜索工具，无需 API Key 即可使用。默认直连 Bing 搜索页解析结果，自动 fallback 到百度/搜狗/ddgs。返回 results 数组含 title/url/snippet。参数 query 为必填项。",
+    description="网络搜索工具，无需 API Key 即可使用。自托管 SearXNG 多引擎聚合优先，百度/Bing/ddgs 自动竞速兜底。返回 results 数组含 title/url/snippet。参数 query 为必填项。时效性查询（如今日热点、最新新闻）务必在 query 中带具体日期或要闻类关键词（如'12月24日 要闻'）；纯口语化查询（如'今天有哪些热点'）易命中 SEO 聚合页而搜不到当日内容。",
     category="builtin",
     tags=["search", "web"],
     dependencies=[
@@ -723,12 +875,26 @@ async def web_search(
         # 却报"所有后端不可用"（实测 0.00s 全灭的根因）。这里循环等到拿到
         # 非空结果、全部结束或总超时为止。
         pending = set(tasks.keys())
-        deadline = asyncio.get_running_loop().time() + _TOTAL_TIMEOUT
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + _TOTAL_TIMEOUT
+        # 2026-12-24 质量竞速改造：旧"先非空即赢"实测会让百度 SEO 跳转页
+        # （摘要全空）先回来直接获胜，稍晚归来的带摘要 searxng 结果被取消，
+        # 模型对热点查询回答"找不到内容"（用户真实 query"今天有哪些热点"）。
+        # 改为：首个非空结果后再收集 _QUALITY_GRACE_SECONDS 秒，然后按
+        # "摘要覆盖率 + 条数 + searxng 加成"择优（_result_quality）。
+        candidates: list[tuple[str, list]] = []
+        first_at: float | None = None
         try:
-            while pending and results is None:
-                remaining = deadline - asyncio.get_running_loop().time()
+            while pending:
+                now = loop.time()
+                remaining = deadline - now
                 if remaining <= 0:
                     break
+                if first_at is not None:
+                    grace_left = first_at + _QUALITY_GRACE_SECONDS - now
+                    if grace_left <= 0:
+                        break
+                    remaining = min(remaining, grace_left)
                 done, pending = await asyncio.wait(
                     pending,
                     timeout=remaining,
@@ -739,11 +905,11 @@ async def web_search(
                         b_name, r = t.result()
                     except (asyncio.CancelledError, Exception):
                         continue
-                    # 空列表不算赢。此前 `r is not None` 会让第一个空手
-                    # 而归的后端直接结束竞速，把 count=0 当结果返回。
-                    if r and results is None:
-                        results = r
-                        used_backend = b_name
+                    # 空列表不入候选（同旧版理由：空手而归不算赢）。
+                    if r:
+                        candidates.append((b_name, r))
+                        if first_at is None:
+                            first_at = loop.time()
         except Exception as e:  # pragma: no cover - 防御性兜底
             logger.warning("backend race loop aborted: %s", e)
 
@@ -754,6 +920,11 @@ async def web_search(
                 await t
             except (asyncio.CancelledError, Exception):
                 pass
+
+        if candidates:
+            used_backend, results = max(
+                candidates, key=lambda cr: _result_quality(cr[0], cr[1])
+            )
 
     if results is None:
         return {
