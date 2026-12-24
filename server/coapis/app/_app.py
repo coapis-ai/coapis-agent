@@ -458,13 +458,14 @@ async def lifespan(  # pylint: disable=too-many-statements,too-many-statements
     
     # Initialize CrossAgentEvolution engine (global singleton for multi-layer evolution)
     logger.debug("Initializing CrossAgentEvolution engine...")
-    from ..evolution.cross_agent_evolution import CrossAgentEvolution, CrossAgentEvolutionConfig
-    from ..constant import SYSTEM_DIR
-    cross_agent_config = CrossAgentEvolutionConfig()
-    cross_agent_evolution = CrossAgentEvolution(
-        config=cross_agent_config,
-        data_dir=SYSTEM_DIR / "evolution",
-    )
+    # 2026-12-24 统一大脑修复：旧代码直构 CrossAgentEvolution(data_dir=SYSTEM_DIR/"evolution")，
+    # 目录指错（真实数据在 cross_evolution_dir() = system/evolution/cross_evolution/），
+    # 导致 app.state.cross_agent_evolution 是空桶分裂实例 —— cross_agent 路由
+    # (status/buckets/trigger review/admin confirm) 全部读写到 ghost 数据。
+    # 现统一走 init_global 单例，与 workspace 引擎共享同一实例；
+    # workspace 稍后回填 model / foundation_manager（init_global 已支持）。
+    from ..evolution.cross_agent_evolution import init_global_cross_agent_evolution
+    cross_agent_evolution = init_global_cross_agent_evolution()
     
     # Expose to endpoints (must be set before first request arrives)
     app.state.multi_agent_manager = multi_agent_manager

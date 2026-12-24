@@ -130,6 +130,27 @@ class ExperienceEntry:
 # 核心引擎
 # =========================================================================
 
+class ReviewLLMClient:
+    """评审 LLM 适配器（2026-12-24）。
+
+    评审/关键词抽取代码的契约要求 model 对象提供：
+      1. ``.chat.completions.create(...)`` — 由 workspace 的 AsyncOpenAI 客户端转发；
+      2. ``._current_model`` — 模型名字符串。
+    此前 workspace 直接注入原生 AsyncOpenAI 客户端（无 ``_current_model``），
+    评审 LLM 调用全部抛 AttributeError，错误结果被当作评审结论
+    （should_promote=False）导致 B 桶条目被逐条归档（实测单周期 29/30 软消费）。
+    本适配器把两者组装成满足契约的对象。
+    """
+
+    def __init__(self, client, model_name):
+        self._client = client
+        self._current_model = model_name or ""
+
+    @property
+    def chat(self):
+        return self._client.chat
+
+
 class CrossAgentEvolution:
     """
     跨 Agent 进化引擎（后台服务）。
@@ -698,10 +719,11 @@ class CrossAgentEvolution:
                 model=self.model._current_model or "default",
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.1,
-                max_tokens=300,
+                max_tokens=1000,
             )
             
-            text = response.choices[0].message.content.strip()
+            _msg = response.choices[0].message
+            text = (_msg.content or "").strip()
             # 提取 JSON
             start = text.find("{")
             end = text.rfind("}") + 1
@@ -715,12 +737,31 @@ class CrossAgentEvolution:
                     "reason": result.get("reason", ""),
                 }
             
-            logger.warning("CrossAgentEvolution: review failed to parse JSON")
-            return {"same_pattern": False, "should_promote": False, "principle": "", "reason": "parse error"}
+            logger.warning(
+                "CrossAgentEvolution: review response not JSON - finish_reason=%s "
+                "content_empty=%s has_reasoning=%s head=%r",
+                getattr(response.choices[0], "finish_reason", "?"),
+                not text,
+                hasattr(_msg, "reasoning"),
+                text[:80],
+            )
+            return {
+                "same_pattern": False,
+                "should_promote": False,
+                "principle": "",
+                "reason": "parse error",
+                "_infra_error": True,
+            }
             
         except Exception as e:
             logger.error("CrossAgentEvolution: review error: %s", e)
-            return {"same_pattern": False, "should_promote": False, "principle": "", "reason": str(e)}
+            return {
+                "same_pattern": False,
+                "should_promote": False,
+                "principle": "",
+                "reason": str(e),
+                "_infra_error": True,
+            }
 
     async def _llm_auto_review(
         self,
@@ -793,8 +834,20 @@ class CrossAgentEvolution:
             "CrossAgentEvolution: review cycle started (%d pending)",
             len(pending),
         )
+        # 非破坏性守卫（2026-12-24）：LLM 不可用时整个周期必须跳过。
+        # 旧实现把 LLM 调用异常当作评审结论（should_promote=False），
+        # else 分支会逐条归档 B 桶条目并污染 review_result 字段
+        #（实测单周期 29/30 条被软消费）。铁律：基础设施故障不得消费数据。
+        if self.model is None or not getattr(self.model, "_current_model", None):
+            logger.warning(
+                "CrossAgentEvolution: review cycle skipped - LLM review model not usable; "
+                "%d pending entries left untouched",
+                len(pending),
+            )
+            return []
         
         reviewed_ids = set()
+        infra_failures = 0
         
         for entry in pending:
             if entry.id in reviewed_ids:
@@ -819,6 +872,23 @@ class CrossAgentEvolution:
             
             # 4. AI 评审
             review_result = await self._review_experiences(entry, similar)
+            # 非破坏性消费守卫（F1，2026-12-24）：LLM 异常/解析失败等基础设施级
+            # 故障不得当作评审结论消费条目——保持 pending；连续 3 次熔断整周期。
+            if review_result.get("_infra_error"):
+                infra_failures += 1
+                logger.warning(
+                    "CrossAgentEvolution: review infra error for entry %s - kept pending "
+                    "(reason=%s, consecutive=%d)",
+                    entry.id[:8], review_result.get("reason", ""), infra_failures,
+                )
+                if infra_failures >= 3:
+                    logger.error(
+                        "CrossAgentEvolution: %d consecutive infra failures - cycle aborted, "
+                        "remaining entries untouched", infra_failures,
+                    )
+                    break
+                continue
+            infra_failures = 0
             
             # 5. 处理评审结果
             entry.review_result = json.dumps(review_result, ensure_ascii=False)
@@ -1335,6 +1405,17 @@ class CrossAgentEvolution:
     def _save_bucket_b(self) -> None:
         """保存 B 桶到文件。"""
         safe_write_json(self._bucket_b_file, [e.to_dict() for e in self._bucket_b])
+
+    def _save_buckets(self) -> None:
+        """同时持久化 A、B 两桶。
+
+        2026-12-24 根因修复：本方法此前缺失，但 auto_review_and_promote 与
+        admin_confirm / admin_reject 共三处调用它，导致每次调用都在最后落盘行
+        抛 AttributeError，异常被上层日志吞没 —— B 桶高置信度经验因此永远
+        无法持久化（实测 10 条 confidence>=0.7 卡死数周、A 桶恒空）。
+        """
+        self._save_bucket_a()
+        self._save_bucket_b()
 
     def _save_review_log(self) -> None:
         """保存评审日志到文件。"""

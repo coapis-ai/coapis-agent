@@ -261,6 +261,17 @@ class EvolutionEngine:
         self._last_extraction_time: float = 0.0
         # 梦境优化计数
         self._sessions_since_dream: int = 0
+        # 梦境计数持久化（2026-12-24）：旧实现仅存内存，重启即清零 →
+        # 低流量下 24h 时间门永远凑不满。读写失败降级为内存计数（旧行为）。
+        self._dream_counter_file = self.data_dir / "evolution" / "dream_counter.txt"
+        try:
+            if self._dream_counter_file.exists():
+                self._sessions_since_dream = max(
+                    0,
+                    int(float(self._dream_counter_file.read_text(encoding="utf-8").strip())),
+                )
+        except (OSError, ValueError):
+            self._sessions_since_dream = 0
 
         # LLM 调用统计
         self._llm_stats: dict[str, int] = {"success": 0, "failure": 0, "timeout": 0}
@@ -288,11 +299,10 @@ class EvolutionEngine:
         
         logger.info(
             "EvolutionEngine initialized (enabled=%s, memory_nudge=%d, skill_nudge=%d, "
-            "knowledge_flow=%s, backend_review=%s, cross_agent=%s)",
+            "knowledge_flow=%s, backend_review=%s)",
             self.enabled, self.memory_nudge_interval, self.skill_nudge_interval,
             knowledge_flow is not None,
             backend_review is not None,
-            self.cross_agent_evolution is not None,
         )
 
     def _ensure_directory_structure(self) -> None:
@@ -471,8 +481,10 @@ class EvolutionEngine:
 
         # 6. 梦境优化触发：每 N 次会话整理一次 MEMORY.md
         self._sessions_since_dream += 1
+        self._persist_dream_counter()
         if self._sessions_since_dream >= self.config.dream_interval_sessions:
             self._sessions_since_dream = 0
+            self._persist_dream_counter()
             asyncio.create_task(self._trigger_dream_optimization())
 
         return experiences
@@ -480,6 +492,16 @@ class EvolutionEngine:
     # ------------------------------------------------------------------
     # 会话结束的后台调度
     # ------------------------------------------------------------------
+
+    def _persist_dream_counter(self) -> None:
+        """持久化梦境优化计数；失败静默降级为内存计数（旧行为）。"""
+        try:
+            self._dream_counter_file.parent.mkdir(parents=True, exist_ok=True)
+            self._dream_counter_file.write_text(
+                str(self._sessions_since_dream), encoding="utf-8"
+            )
+        except OSError:
+            logger.debug("dream counter persist failed", exc_info=True)
 
     def schedule_session_end(self) -> "asyncio.Task | None":
         """Run session-end extraction off the caller's stream path.

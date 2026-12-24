@@ -877,10 +877,56 @@ class Workspace:
                 self.evolution_engine.cross_agent_evolution = self.cross_agent_evolution
                 logger.info(f"CrossAgentEvolution (global singleton) linked for user agent: {self.agent_id}")
 
+        # ── 跨 agent 周期评审点火（2026-12-24）──
+        # 既有唯一调用点在从未走到的 app/workspace 死代码路径里，活跃 workspace
+        # 链路（本函数）从不启动周期评审 → LLM 定时评审长期不运转。此处接线：
+        # 幂等（任务已存在且未退出则跳过）；失败仅告警，不阻塞启动。
+        _cae = getattr(self, "cross_agent_evolution", None)
+        if _cae is not None:
+            _rt = getattr(_cae, "_review_task", None)
+            if _rt is None or _rt.done():
+                try:
+                    _cae.start_periodic_review()
+                except Exception as _rev_err:
+                    logger.warning(
+                        "CrossAgentEvolution: failed to start periodic review: %s",
+                        _rev_err,
+                    )
+
         # ── ServiceManager: 声明式服务生命周期管理 ──────────────────────
         from .service_manager import ServiceManager, ServiceDescriptor
 
         self._service_mgr = ServiceManager(self)
+
+        # 评审 LLM 适配器（2026-12-24）：评审代码契约要求 model 提供
+        # ._current_model（模型名）；原生 AsyncOpenAI 客户端无此属性，评审全崩。
+        from ..evolution.cross_agent_evolution import ReviewLLMClient as _ReviewLLMClient
+
+        def _build_review_model(core):
+            """Build the review LLM client (F2, 2026-12-24).
+
+            Prefer model_factory's ChatModelBase (same proven source as
+            evolution_engine's background LLM: ``.client`` + ``.model_name``
+            is the real served model name); fall back to ``core.client`` +
+            ``core.model`` (config may lack the 'model' key, and its default
+            name may diverge from the actually served model).
+            """
+            try:
+                from ..agents.model_factory import create_model_and_formatter
+
+                model_obj, _ = create_model_and_formatter()
+                if model_obj is not None and hasattr(model_obj, "client"):
+                    name = getattr(model_obj, "model_name", "") or ""
+                    if name:
+                        return _ReviewLLMClient(model_obj.client, name)
+                    logger.warning(
+                        "review model: model_factory returned empty model_name; fallback"
+                    )
+            except Exception as e:
+                logger.warning(
+                    "review model: model_factory failed (%s); fallback to core client", e
+                )
+            return _ReviewLLMClient(core.client, core.model)
 
         # AgentCore (priority=10, 无依赖)
         self._service_mgr.register(ServiceDescriptor(
@@ -893,7 +939,7 @@ class Workspace:
                             evolution_engine=ws.evolution_engine,
                         ))
                 or setattr(ws.evolution_engine, "agent_core", ws.core)
-                or (setattr(ws.cross_agent_evolution, "model", ws.core.client)
+                or (setattr(ws.cross_agent_evolution, "model", _build_review_model(ws.core))
                     if ws.cross_agent_evolution else None)
                 or ws.core
             ),
@@ -1218,7 +1264,10 @@ class Workspace:
                                     _result.get("promoted", 0), _result.get("to_foundation", 0),
                                 )
                     except Exception as review_err:
-                        logger.debug("[Evolution] B-bucket review skipped: %s", review_err)
+                        logger.warning(
+                            "[Evolution] B-bucket review skipped: %s",
+                            review_err, exc_info=True,
+                        )
 
                 # ── Evolution: on_turn_start ──
                 if self.evolution_engine:
