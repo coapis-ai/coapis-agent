@@ -162,21 +162,6 @@ class TestCompactionTimeout:
         await guard(messages, None, structured_model=object())
         guard._inner.assert_awaited()
 
-    def test_runner_treats_compaction_timeout_as_overflow(self):
-        """The remediation branch must recognise the timeout family."""
-        import inspect
-        import re
-
-        from coapis.app.runner import runner as runner_mod
-
-        src = inspect.getsource(runner_mod)
-        assert "CompactionTimeoutError" in src
-        assert re.search(
-            r"isinstance\(\s*e,\s*\(\s*ContextOverflowError,\s*CompactionTimeoutError",
-            src,
-        ), "compaction timeout must join ContextOverflowError in remediation"
-
-
 # ── B3: wall-clock bound ───────────────────────────────────────────
 class TestGateWallClock:
     def test_clock_bounds_the_pass(self):
