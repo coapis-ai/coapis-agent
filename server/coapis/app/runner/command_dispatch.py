@@ -321,13 +321,16 @@ async def run_command_path(  # pylint: disable=too-many-statements,too-many-bran
         metadata = getattr(response_msg, "metadata", None)
         if isinstance(metadata, dict) and metadata.get("clear_plan"):
             try:
-                from coapis.compat.plan import PlanNotebook, InMemoryPlanStorage
+                # B7 Stage2 阶段2：/clear 改写 native 空计划形状。原生轨计划真值
+                # 是 tasks_context，存档由 TasksPlanAdapter.state_dict() =
+                # {"current_plan": None} 产出；不再建 v1 真 PlanNotebook。
+                from coapis.plan.tasks_adapter import TasksPlanAdapter
 
-                _empty_nb = PlanNotebook(storage=InMemoryPlanStorage())
+                _empty_state = TasksPlanAdapter().state_dict()
                 await runner.session.update_session_state(
                     session_id=session_id,
                     key="agent.plan_notebook",
-                    value=_empty_nb.state_dict(),
+                    value=_empty_state,
                     user_id=user_id,
                 )
                 logger.info(

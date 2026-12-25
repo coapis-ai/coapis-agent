@@ -138,6 +138,38 @@ def normalize_tool_blocks(blocks: Any) -> Any:
     return out
 
 
+def apply_task_tool_zh_descriptions(task_tools: list, language: str) -> int:
+    """A1 配套（2026-12-25 甲案拍板）：Task 四工具描述中文化。
+
+    原生库 TaskCreate/Get/List/Update 自带英文多段描述；英文工具描述是
+    Q3 思考语言被带向英文的最大拉扯项之一（6 轮裸调实验：系统提示语言
+    指令在工具场景仅 ~1/3 生效）。中文环境用对等简洁中文覆盖实例描述，
+    实例级赋值不影响库类与其它 agent。
+
+    Returns:
+        实际覆盖的描述条数。
+    """
+    if (language or "zh") != "zh":
+        return 0
+    zh_desc = {
+        "TaskCreate": "为当前会话创建结构化任务清单，用于跟踪进度、拆解多步骤复杂任务。",
+        "TaskGet": "按 ID 获取指定任务的完整详情；开始处理任务前了解其描述、依赖与上下文。",
+        "TaskList": "列出任务清单中的全部任务，查看可处理的任务（pending、无阻塞）与整体进度。",
+        "TaskUpdate": "更新任务状态或内容：标记完成、解除阻塞、重新分派，或把任务移出清单。",
+    }
+    n = 0
+    for tt in task_tools or []:
+        desc = zh_desc.get(type(tt).__name__)
+        if not desc:
+            continue
+        try:
+            tt.description = desc
+            n += 1
+        except Exception:  # noqa: BLE001 - 描述覆盖失败不阻断装配
+            pass
+    return n
+
+
 class _BlockNormalizeMiddleware(MiddlewareBase):
     """W1.2 模型适配层：把模型响应的 tool_use(dict) 归一为 ToolCallBlock(JSON str).
 
@@ -584,7 +616,7 @@ def _sync_hub_goal_native(agent: Any, query: str) -> None:
         model = plan_dict_to_model(cur) if isinstance(cur, dict) else cur
         if model is None:
             return
-        from coapis.agents.react_agent import _should_archive_plan
+        from coapis.plan.archive_gate import _should_archive_plan
 
         if not _should_archive_plan(text, model, prev_goal):
             return
@@ -874,6 +906,19 @@ class CoApisAgentNative(
             # [P5] 意图过滤。无条件挂（不依赖 context_manager）；决策模型无关，
             # 重建失败降级沿用旧 prompt、绝不断 reply。
             middlewares.append(ExperienceInjectionMiddleware())
+            # A1（2026-12-25 甲案拍板）：Q3 思考语言增强——出站侧给最后一条
+            # user 消息追加中文约束（系统级指令在工具场景为弱信号，用户级
+            # 最强，6 轮裸调实测）。临时追加、调用后还原，不写会话记忆。
+            # 失败安全：降级不阻断装配。
+            try:
+                from .native_middleware import ThinkingLanguageMiddleware
+                middlewares.append(ThinkingLanguageMiddleware())
+            except Exception:  # noqa: BLE001
+                logger.warning(
+                    "ThinkingLanguageMiddleware unavailable; thinking "
+                    "language guidance disabled on native track",
+                    exc_info=True,
+                )
             # B4 工作项 2：原生"每迭代开头压缩"延迟到 reply 之后（v1 同款契约，
             # 拦截点=on_compress_context；槽位/预算语义复刻 schedule_background_
             # compaction）。失败安全：调度异常不断 reply。
@@ -1366,6 +1411,10 @@ class CoApisAgentNative(
         # 都拿 id=1）。实例级关掉并发安全标志，原生 _batch_tool_calls
         # 会把它们拆成 sequential 批次逐个执行，发号不再竞争。
         _task_tools: list = [TaskCreate(), TaskGet(), TaskList(), TaskUpdate()]
+        # A1 配套：中文环境把 Task 四工具的英文库描述覆盖为对等中文。
+        apply_task_tool_zh_descriptions(
+            _task_tools, getattr(self, "_language", "zh")
+        )
         for _tt in (_task_tools[0], _task_tools[3]):  # Create / Update 有写副作用
             try:
                 _tt.is_concurrency_safe = False

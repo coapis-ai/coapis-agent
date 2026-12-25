@@ -1935,7 +1935,7 @@ async def get_skill_triggers(
 ) -> dict[str, Any]:
     """获取技能的触发词（含用户级覆盖）。"""
     import json as _json
-    from coapis.agents.react_agent import CoApisAgent
+    from coapis.agents.agent_business import CoApisBusinessMixin as CoApisAgent
 
     workspace_dir = await _request_workspace_dir(request)
     skill_root = workspace_dir / "skills" / skill_name
@@ -1982,7 +1982,7 @@ async def update_skill_triggers(
       - reset: bool — 清除所有覆盖，恢复默认
     """
     import json as _json
-    from coapis.agents.react_agent import CoApisAgent
+    from coapis.agents.agent_business import CoApisBusinessMixin as CoApisAgent
 
     workspace_dir = await _request_workspace_dir(request)
     triggers_dir = workspace_dir / "skill_triggers"
@@ -2320,7 +2320,7 @@ async def debug_trigger_analysis(
         get_workspace_skills_dir,
         resolve_effective_skills,
     )
-    from ...agents.react_agent import CoApisAgent
+    from ...agents.agent_business import CoApisBusinessMixin as CoApisAgent
     from pathlib import Path as P
 
     message = payload.get("message", "")

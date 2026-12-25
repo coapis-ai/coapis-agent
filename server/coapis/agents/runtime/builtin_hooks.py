@@ -79,7 +79,7 @@ def register_builtin_runtime_hooks(manager: Any, agent: Any) -> None:
             # Personal memory is keyed by username (WORKSPACES_DIR /
             # username); request_context carries user_id, which the runner
             # resolves to the workspace owner.
-            from ..react_agent import _run_scene_evolution  # 懒导入防循环
+            from ...evolution.scene_trigger import _run_scene_evolution  # 懒导入防循环
             asyncio.create_task(_run_scene_evolution(
                 _agent,
                 scene_id,

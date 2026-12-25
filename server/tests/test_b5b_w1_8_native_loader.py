@@ -10,6 +10,8 @@
   2. 开关能真正切换 ``coapis.agents.CoApisAgent`` 的解析目标。
   3. 开关**不牵动** compat 的其它符号（``ReActAgent`` / ``CompressionConfig``
      仍按各自的版本判据加载）——容器实测 IS_V1_AGENT=False，与本开关无关。
+注（B7 单轨）：上述开关只作用于 compat 遗留符号；
+loader 已恒解析原生内核，见文件末单轨契约测试。
 """
 from __future__ import annotations
 
@@ -87,27 +89,20 @@ def test_switch_does_not_disturb_version_based_symbols(monkeypatch):
     _reload_compat()
 
 
-def test_loader_resolves_coapis_agent_per_switch(monkeypatch):
-    """loader 真切换：开→CoApisAgentNative，关→react_agent.CoApisAgent."""
+def test_loader_resolves_native_single_track(monkeypatch):
+    """B7 单轨：loader 恒解析 CoApisAgentNative，旧开关不再改变解析目标.
+
+    双轨期（W1.8）已退役：COAPIS_AGENT_NATIVE 只影响 compat.IS_NATIVE_AGENT
+    这个遗留符号，loader 不再读它。本测试锁住单轨契约，防止误回双轨。
+    """
     import coapis.agents as agents_pkg
+
+    from coapis.agents.native_agent import CoApisAgentNative
 
     monkeypatch.delenv("COAPIS_AGENT_NATIVE", raising=False)
     importlib.reload(agents_pkg)
-    assert agents_pkg.CoApisAgent.__name__ == "CoApisAgent"
+    assert agents_pkg.CoApisAgent is CoApisAgentNative
 
-    from coapis.agents.native_agent import CoApisAgentNative
-    from coapis.agents.react_agent import CoApisAgent as V1ShapeAgent
-
-    monkeypatch.setattr(agents_pkg, "IS_NATIVE_AGENT", True, raising=False)
-
-    # loader 内部读的是 compat 的模块属性，故直接改 compat 更贴近真实路径
-    import coapis.compat.agent as compat_agent
-
-    monkeypatch.setattr(compat_agent, "IS_NATIVE_AGENT", True)
+    monkeypatch.setenv("COAPIS_AGENT_NATIVE", "1")
     importlib.reload(agents_pkg)
     assert agents_pkg.CoApisAgent is CoApisAgentNative
-    assert agents_pkg.CoApisAgent is not V1ShapeAgent
-
-    monkeypatch.setattr(compat_agent, "IS_NATIVE_AGENT", False)
-    importlib.reload(agents_pkg)
-    assert agents_pkg.CoApisAgent is V1ShapeAgent

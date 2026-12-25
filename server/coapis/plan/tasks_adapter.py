@@ -208,7 +208,7 @@ def plan_dict_to_model(d: dict):
     if not isinstance(d, dict) or not d:
         return None
     try:
-        from coapis.compat.plan import Plan, SubTask
+        from coapis.plan.models import Plan, SubTask
 
         subtasks = []
         for st in d.get("subtasks") or []:

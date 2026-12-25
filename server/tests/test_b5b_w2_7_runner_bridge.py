@@ -430,11 +430,13 @@ def _resolve_via_runner(env_extra):
 
 @pytest.mark.slow
 class TestSwitchResolution:
-    def test_runner_default_resolves_v1(self):
+    def test_runner_resolves_native_by_default(self):
+        """B7 单轨：不设旧开关，runner 也必须解析到原生内核."""
         env = {k: v for k, v in os.environ.items() if k != "COAPIS_AGENT_NATIVE"}
-        assert _resolve_via_runner(env) == "CoApisAgent"
+        assert _resolve_via_runner(env) == "CoApisAgentNative"
 
-    def test_runner_native_switch_resolves_native(self):
+    def test_legacy_switch_no_longer_switches(self):
+        """旧开关 COAPIS_AGENT_NATIVE 已退役：设与不设都解析原生（防回潮）."""
         assert (
             _resolve_via_runner({"COAPIS_AGENT_NATIVE": "1"})
             == "CoApisAgentNative"

@@ -40,28 +40,16 @@ __all__ = ["CoApisAgent", "create_model_and_formatter"]
 def __getattr__(name: str):
     """Lazy load heavy imports."""
     if name == "CoApisAgent":
-        # W1.8 双轨开关（COAPIS_AGENT_NATIVE=1，默认关）：打开则解析到原生
-        # 2.x Agent 轨道的 CoApisAgentNative，否则维持已验证的 v1 形状轨道。
-        # 两轨都提供同名 CoApisAgent 契约，调用点无需改动。
-        from coapis.compat.agent import IS_NATIVE_AGENT
+        # B7 单轨：CoApisAgent 始终解析到原生 2.x 实现 CoApisAgentNative。
+        from .native_agent import (
+            CoApisAgentNative,
+            ensure_native_block_contract,
+        )
 
-        if IS_NATIVE_AGENT:
-            from .native_agent import (
-                CoApisAgentNative,
-                ensure_native_block_contract,
-            )
-
-            # W2.3 接线补全：compat 尺子会把原生 Msg 的 tool_call 改写成
-            # tool_use+dict，原生内核必须在尺子失效下运行（W1.8 约定由
-            # loader 装/卸，此前漏接线 → native 轨工具调用 100%
-            # ValidationError，纯文本轮不触发故未暴露）。幂等；v1 分支
-            # 不卸尺子（v1 依赖尺子）。
-            ensure_native_block_contract()
-            return CoApisAgentNative
-        else:
-            from .react_agent import CoApisAgent
-
-        return CoApisAgent
+        # W2.3 接线补全：compat 尺子会把原生 Msg 的 tool_call 改写成
+        # tool_use+dict，原生内核必须在尺子失效下运行。幂等。
+        ensure_native_block_contract()
+        return CoApisAgentNative
     if name == "create_model_and_formatter":
         from .model_factory import create_model_and_formatter
 

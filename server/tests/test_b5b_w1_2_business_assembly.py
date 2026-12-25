@@ -283,8 +283,11 @@ def test_业务路径_挂块归一middleware于最内层(assembly_mocks):
         middlewares=[],
     )
     # 2.x 按 is_implemented 分拣；块归一只实现 on_model_call → 进模型调用链
+    # A1（2026-12-25）：模型调用链新增 ThinkingLanguageMiddleware（同为
+    # on_model_call 钩子）→ 契约从「链长==1」演进为「块归一在链且居首
+    # （最内层=先拿到模型原始输出）」。
     mc = agent._model_call_middlewares
-    assert len(mc) == 1
+    assert len(mc) >= 1
     assert isinstance(mc[0], _BlockNormalizeMiddleware)
     # 块归一 middleware 不在 reply/acting 链（不干扰 on_reply/on_acting）
     from coapis.agents.native_agent import ExperienceInjectionMiddleware

@@ -53,7 +53,7 @@ from .mission_dispatch import (
 from .session import SafeJSONSession
 from .utils import build_env_context
 from ..channels.schema import DEFAULT_CHANNEL
-from ...agents import CoApisAgent  # W2.7: 走双轨 loader（COAPIS_AGENT_NATIVE=1 → native）
+from ...agents import CoApisAgent  # B7 单轨：loader 恒解析原生 CoApisAgentNative
 from ...exceptions import convert_model_exception
 from ...agents.utils.file_handling import (
     read_text_file_with_encoding_fallback,
@@ -85,20 +85,11 @@ def _reasoning_completed_event(msg_id: str) -> Message:
     m.completed()
     return m
 
-# ── background compaction bookkeeping (拍板 D) ─────────────────────────────
-# Compaction runs after the reply is delivered, on the agent instance of the
-# turn that triggered it.  Two things can make that write unsafe, and both are
-# cheap to detect:
-#
-# * ``_CHAT_COMPACTION_TASKS`` -- one compaction per chat.  Agent instances are
-#   built per turn, so an instance-level guard cannot stop a session from
-#   queueing compaction after compaction while its endpoint is already busy.
+# ── chat state epoch bookkeeping ───────────────────────────────────────────
 # * ``_CHAT_STATE_EPOCH`` -- how many times this chat's state has been written.
-#   The compacted memory belongs to the turn that was persisted; if the user
-#   sent another message meanwhile, that memory is stale and writing it would
-#   roll the newer turn back.  The compaction result is dropped instead, and
-#   the next turn re-runs it.
-_CHAT_COMPACTION_TASKS: dict[str, asyncio.Task] = {}
+#   Persistence uses it to detect a stale write: if the user sent another
+#   message after this turn's state was captured, the older write is dropped
+#   instead of rolling the newer turn back.
 _CHAT_STATE_EPOCH: dict[str, int] = {}
 
 # 知识库引用（citations）上下文：query_handler 内 enrich_chat_context 钩子
@@ -1743,84 +1734,6 @@ class AgentRunner(Runner):
             except Exception:
                 pass
 
-    def _schedule_background_compaction(
-        self,
-        agent: Any,
-        chat_id: str,
-        session: Any,
-        effective_user_id: str,
-    ) -> None:
-        """Start the compaction this turn deferred, off the user's turn.
-
-        Called from **both** exits of a turn:
-
-        * the reply was delivered -- the normal case;
-        * the turn died with a context overflow -- the case that matters most.
-          A session whose history no longer fits refuses *every* next message
-          with the same 422, and nothing else in the system shrinks it: the
-          reasoning loop only marks compaction due, and the gate refuses
-          before the loop runs.  Without this the chat is bricked at the
-          first oversized message (measured on dev 2026-10-18: agent
-          user:admin, 323,773 chars against a 157,696-char window).
-
-        The persist callback carries the turn epoch: if the same chat's state
-        was written after this agent captured it (the user sent another
-        message), this memory is stale and the result is dropped instead of
-        rolling the newer turn back.
-        """
-        try:
-            from ...agents.react_agent import (
-                schedule_background_compaction,
-            )
-
-            running = _CHAT_COMPACTION_TASKS.get(chat_id)
-            if running is not None and not running.done():
-                logger.debug(
-                    "Background compaction for chat %s skipped: one is "
-                    "already running.",
-                    chat_id,
-                )
-                return
-
-            epoch = _CHAT_STATE_EPOCH.get(chat_id, 0)
-
-            async def _persist_compacted() -> None:
-                if _CHAT_STATE_EPOCH.get(chat_id, 0) != epoch:
-                    logger.info(
-                        "Background compaction result for chat %s dropped: "
-                        "the session moved on (epoch %d -> %d); it is "
-                        "retried next turn.",
-                        chat_id,
-                        epoch,
-                        _CHAT_STATE_EPOCH.get(chat_id, 0),
-                    )
-                    return
-                await session.update_session_state(
-                    session_id=chat_id,
-                    key="agent.memory",
-                    value=agent.memory.state_dict(),
-                    user_id=effective_user_id,
-                )
-                logger.info(
-                    "Background compaction persisted to session chat=%s "
-                    "user=%s",
-                    chat_id,
-                    effective_user_id,
-                )
-
-            task = schedule_background_compaction(agent, _persist_compacted)
-            if task is not None:
-                _CHAT_COMPACTION_TASKS[chat_id] = task
-                logger.info(
-                    "Background compaction scheduled for chat %s",
-                    chat_id,
-                )
-        except Exception:
-            logger.warning(
-                "Failed to schedule background compaction",
-                exc_info=True,
-            )
-
     async def query_handler(
         self,
         msgs,
@@ -2024,6 +1937,32 @@ class AgentRunner(Runner):
 
             # Load agent-specific configuration
             agent_config = load_agent_config(self.agent_id)
+
+            # ── W3 P0-1: 每请求运行参数 ContextVar 接线（native 轨）──
+            # v1 曾在 react_agent 每请求设置这三个 ContextVar；native 轨从未
+            # 设置 → shell_command_timeout / light_context 修剪在工具端恒回退
+            # 默认值（假旋钮）。getattr 全程容错：旧配置缺字段不炸请求。
+            from ...config.context import (
+                set_current_recent_max_bytes,
+                set_current_shell_command_timeout,
+            )
+            try:
+                _running_cfg = getattr(agent_config, "running", None)
+                if _running_cfg is not None:
+                    _pruning = getattr(
+                        getattr(_running_cfg, "light_context_config", None),
+                        "tool_result_pruning_config",
+                        None,
+                    )
+                    if _pruning is not None:
+                        set_current_recent_max_bytes(
+                            getattr(_pruning, "pruning_recent_msg_max_bytes", None),
+                        )
+                    set_current_shell_command_timeout(
+                        getattr(_running_cfg, "shell_command_timeout", None),
+                    )
+            except Exception as _e:
+                logger.warning(f"[Runner] per-request exec params not applied: {_e}")
 
             # ── Scene Agent Injection: 场景身份融合（核心！）──
             # 场景智能体作为"最重要的智能体要求"，融合到用户智能体中
@@ -2473,35 +2412,28 @@ class AgentRunner(Runner):
             plan_enabled = True if plan_cfg is None else bool(getattr(plan_cfg, "enabled", True))
             if plan_enabled:
                 try:
-                    from coapis.compat.plan import (
-                        PlanNotebook,
-                        InMemoryPlanStorage,
-                    )
-                    from ...plan.hints import SimplePlanToHint, set_plan_gate
-
-                    hint_gen = SimplePlanToHint()
-                    plan_notebook = PlanNotebook(
-                        plan_to_hint=hint_gen,
-                        storage=InMemoryPlanStorage(),
-                    )
-                    # 建计划的调用要在这里包一层：工具箱注册后换不掉，晚了就
-                    # 只有代码建的计划有章、模型自己建计划的那条路没有。
-                    from coapis.plan.lifecycle import wrap_plan_creation
-                    
-                    wrap_plan_creation(plan_notebook)
-                    hint_gen.bind_notebook(plan_notebook)
+                    # B7 Stage2 阶段2（2026-12-25）：native 轨不注册 v1 计划工具，
+                    # 真 PlanNotebook 无人驱动、随后又被 TasksPlanAdapter 顶掉，属死
+                    # 代码——已删。计划唯一真值是 agent 原生 tasks_context（builder
+                    # basic 组 TaskCreate/TaskUpdate 写入），由 TasksPlanAdapter 桥接
+                    # 计划卡广播与持久化链。下方闭包（_safe_plan_change 等）保留，
+                    # 适配器在 B5甲 段复用。hint_gen 绑定一并删除（native 走
+                    # adapter.current_plan，不读 SimplePlanToHint）。
 
                     # Detect /plan <description> and set gate
                     if query and query.strip().lower().startswith("/plan "):
                         plan_desc = query.strip()[6:].strip()
                         if plan_desc:
-                            set_plan_gate(plan_notebook, enabled=True)
+                            # B7 Stage2 阶段2：v1 计划工具闸在 native 恒不生效
+                            # （中间件读 adapter，无 _plan_tool_gate；native 也不
+                            # 注册 v1 计划工具），删除死 set_plan_gate；/plan 真正
+                            # 活着的副作用是改写末条消息，保留。
                             self._rewrite_last_message_text(
                                 msgs,
                                 plan_desc,
                             )
                             logger.info(
-                                "Plan mode: /plan gate set, desc=%s",
+                                "Plan mode: /plan desc rewritten, desc=%s",
                                 plan_desc[:60],
                             )
 
@@ -2767,13 +2699,11 @@ class AgentRunner(Runner):
                             )
                             return None
 
-                    plan_notebook.register_plan_change_hook(
-                        "broadcast",
-                        _safe_plan_change,
-                    )
+                    # B7 Stage2 阶段2：不在死 notebook 上注册 hook；适配器在
+                    # B5甲 段对 TasksPlanAdapter 注册同一 _safe_plan_change（活）。
                 except Exception:
                     logger.warning(
-                        "Failed to create PlanNotebook",
+                        "Failed to set up plan change hooks",
                         exc_info=True,
                     )
                     plan_notebook = None
@@ -2817,9 +2747,7 @@ class AgentRunner(Runner):
             # 恢复链 / 轮末退役）按 notebook 契约消费适配器，全部零改动；
             # 钩子在轮次边界统一触发（见 finally 的 refresh 收口）。
             try:
-                from coapis.compat.agent import IS_V1_AGENT as _is_v1_track
-
-                if plan_enabled and not _is_v1_track:
+                if plan_enabled:
                     from coapis.plan.tasks_adapter import TasksPlanAdapter
 
                     _plan_adapter = TasksPlanAdapter(agent)
@@ -3732,46 +3660,6 @@ class AgentRunner(Runner):
 
             converted = convert_model_exception(e, model_name)
 
-            # A context overflow is the one failure the system can cure by
-            # itself.  Nothing else shrinks an oversized history: the
-            # reasoning loop only marks compaction due, and the gate refuses
-            # before the loop ever runs -- so without this a chat whose
-            # history outgrew the window answers every later message with the
-            # same 422 forever.  Compact now, off the failed turn, so the
-            # next message has room.
-            try:
-                from ...agents.context.context_budget import (
-                    CompactionTimeoutError,
-                    ContextOverflowError,
-                )
-
-                _code = getattr(converted, "code", None)
-                _code_text = str(getattr(_code, "value", _code) or "")
-                # B2: a compaction that ran out of time is the same family of
-                # failure -- the history is over the window and the cure did
-                # not finish.  It used to fall into the generic branch, so the
-                # remediation never ran for it and the next message hit the
-                # same wall.
-                _is_overflow = isinstance(
-                    e,
-                    (ContextOverflowError, CompactionTimeoutError),
-                )
-                if agent is not None and (
-                    _is_overflow or "CONTEXT_LENGTH" in _code_text
-                ):
-                    agent._compaction_due = True
-                    if chat is not None:
-                        self._schedule_background_compaction(
-                            agent,
-                            chat.id,
-                            self.session,
-                            user_id,
-                        )
-            except Exception:
-                logger.debug(
-                    "Overflow compaction scheduling failed",
-                    exc_info=True,
-                )
 
             # Preserve all original error dump logic
             debug_dump_path = write_query_error_dump(
@@ -4020,19 +3908,6 @@ class AgentRunner(Runner):
                         logger.info(f"Chat {chat.id} status updated to idle")
                 except Exception as e:
                     logger.warning(f"Failed to update chat status to idle: {e}")
-
-                # ── 压缩移出关键路径（拍板 D）──
-                # 推理循环里的压缩现在只登记不执行（CoApisAgent
-                # ._compress_memory_if_needed），这里在回复已交付、会话状态
-                # 已落盘之后跑它。dev 2026-10-18 实测：一次压缩 285 行历史
-                # 切 19 个分片，会话 running 18 分 40 秒、零日志。
-                if chat is not None:
-                    self._schedule_background_compaction(
-                        agent,
-                        chat.id,
-                        self.session,
-                        user_id,
-                    )
 
             # NOTE: save_session_state removed.
             # _persist_chat_messages already saves the complete session state

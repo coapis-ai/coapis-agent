@@ -139,6 +139,24 @@ def block_field(block: Any, name: str, default: Any = None) -> Any:
     return getattr(block, name, default)
 
 
+def _norm_str_blocks(blocks: list) -> list:
+    """裸字符串块升成 text block —— 尺子卸场时的脏历史保底（B7 单轨）.
+
+    单轨后 compat 尺子默认卸场（原生内核要求，W1.2 实证），原生 getter
+    无参调用会原样返回 content 里混着的裸字符串；本函数保证 iter_blocks
+    在尺子装/卸两态下都不丢、不崩脏历史（2026-12-02 空气泡事故的回归锁）。
+    尺子在场时 getter 已归一，此处为无副作用透传。
+    """
+    out = []
+    for block in blocks:
+        if isinstance(block, str):
+            if block.strip():
+                out.append({"type": "text", "text": block})
+        else:
+            out.append(block)
+    return out
+
+
 def iter_blocks(msg: Any) -> list[Any]:
     """取一条消息的内容块列表（v1/v2 通用，且对脏历史免疫）。
 
@@ -157,7 +175,7 @@ def iter_blocks(msg: Any) -> list[Any]:
         return [{"type": "text", "text": content}] if content else []
     if callable(getter):
         try:
-            return list(getter())
+            return _norm_str_blocks(list(getter()))
         except (TypeError, AttributeError):
             pass
     if content is None:
@@ -165,7 +183,7 @@ def iter_blocks(msg: Any) -> list[Any]:
     if isinstance(content, str):
         return []
     if isinstance(content, Iterable):
-        return list(content)
+        return _norm_str_blocks(list(content))
     return []
 
 

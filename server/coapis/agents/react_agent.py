@@ -379,28 +379,14 @@ def compaction_budget_seconds(agent: Any) -> float:
 # resident (the model cannot ask for a capability it has never heard of);
 # usage moves behind the SkillManager tool.
 
-# 工具"软失败"签名：工具正常返回、但内容是错误文本。
-# _wrap_tool_for_fault_tolerance 会把异常吞成 "[Tool Error] ..." 后正常返回，
-# 因此 _acting 的 except 分支永远抓不到，台账 success 恒真（实测真实失败
-# 12.1%，台账只记 1.7%）。
-#
-# 分两档以免误判正常输出：
-#   前缀档 —— 错误文本必然在开头（读日志/读代码时正文里出现同名字样不算失败）
-#   包含档 —— agentscope/工具特有的错误句式，正常输出里几乎不会出现
-_SOFT_FAILURE_PREFIXES: tuple[tuple[str, str], ...] = (
-    ("[Tool Error]", "tool_exception"),
-    ("Traceback (most recent call last)", "traceback"),
-    ("Error:", "error_text"),
-)
-
-_SOFT_FAILURE_NEEDLES: tuple[tuple[str, str], ...] = (
-    ("The current plan is None", "no_active_plan"),
-    ("Invalid subtask_idx", "bad_subtask_idx"),
-    ("not found in the plan", "bad_subtask_idx"),
-    ("got an unexpected keyword argument", "bad_tool_arguments"),
-    ("missing 1 required positional argument", "bad_tool_arguments"),
-    ("所有搜索后端均无结果", "no_search_backend"),
-    ("Tool execution failed", "tool_execution_failed"),
+# B7 stage1(2026-12-25): 软失败签名与交付校验迁 coapis/plan/delivery.py；
+# re-export shim 保持 v1 调用点与既有测试不动，stage2 随本文件一并删除。
+from coapis.plan.delivery import (  # noqa: F401
+    _SOFT_FAILURE_PREFIXES,
+    _SOFT_FAILURE_NEEDLES,
+    _detect_soft_failure,
+    _DELIVERABLE_EXT_RE,
+    _verify_delivery_freshness,
 )
 
 def _extract_result_text(result: Any) -> str:
@@ -438,19 +424,6 @@ def _extract_result_text(result: Any) -> str:
         return " ".join(parts)
     return str(blocks)
 
-def _detect_soft_failure(text: str) -> str | None:
-    """命中返回失败原因码，未命中返回 None。"""
-    if not text:
-        return None
-    head = text.lstrip()
-    for needle, code in _SOFT_FAILURE_PREFIXES:
-        if head.startswith(needle):
-            return code
-    window = text[:400]
-    for needle, code in _SOFT_FAILURE_NEEDLES:
-        if needle in window:
-            return code
-    return None
 
 # 模型对计划簿记工具的参数名幻觉 → 真实参数名。
 # 实测 760 次工具调用中 10 次因 unexpected keyword argument 失败，集中在
@@ -503,48 +476,8 @@ _PLAN_TOUCH_TOOLS: frozenset[str] = frozenset(
     },
 )
 
-async def _run_scene_evolution(
-    agent: "CoApisAgent",
-    scene_id: str,
-    scene_name: str,
-    message: str,
-    response: str,
-    user_id: str,
-) -> None:
-    """Evolve a scene's shared knowledge base from one conversation.
-
-    Runs as a detached task after POST_EXECUTE so the user's reply is never
-    delayed. Shared entries land in the scene's global agent directory
-    (``agents/scene-{scene_id}/MEMORY.md``), which every member of that scene
-    reads from.
-    """
-    from ..constant import AGENTS_DIR
-    from ..evolution.dual_layer_evolution import DualLayerEvolutionEngine
-
-    try:
-        # The engine resolves agents_dir as data_dir / "agents"; passing
-        # AGENTS_DIR.parent makes it resolve to the authoritative AGENTS_DIR.
-        engine = DualLayerEvolutionEngine(
-            data_dir=AGENTS_DIR.parent,
-            model=agent.model,
-        )
-        shared, personal = await engine.evolve(
-            scene_id=scene_id,
-            user_id=user_id,
-            conversation=[
-                {"role": "user", "content": message},
-                {"role": "assistant", "content": response},
-            ],
-            metadata={"scene_name": scene_name},
-        )
-        logger.info(
-            "Scene evolution %s: shared=%s personal=%s",
-            scene_id,
-            (shared[:60] if shared else None),
-            (personal[:60] if personal else None),
-        )
-    except Exception as exc:
-        logger.warning("Scene evolution failed for %s: %s", scene_id, exc)
+# B7 stage1(2026-12-25): 场景进化触发器迁 coapis/evolution/scene_trigger.py。
+from coapis.evolution.scene_trigger import _run_scene_evolution  # noqa: F401
 
 def _memory_retrieval_timeout_seconds() -> float:
     """记忆检索的硬预算（秒）。
@@ -563,81 +496,8 @@ def _memory_retrieval_timeout_seconds() -> float:
         return 8.0
     return raw if 0.0 < raw <= 60.0 else 8.0
 
-# ── P0-2/P0-3 纯规则辅助（2026-12-18 拍板）：不依赖决策模型/网络，可单测 ──
-_DELIVERABLE_EXT_RE = _re.compile(
-    r"[\w一-鿿./-]*[.](?:xlsx|xls|docx|doc|pdf|pptx|ppt|csv|zip)",
-    _re.IGNORECASE,
-)
-
-def _verify_delivery_freshness(outcome: str, workspace, cutoff) -> list:
-    """P0-2：校验 outcome 引用的交付文件是否本会话真实产出。
-
-    返回违规说明列表（空列表=通过）。两条判据：引用路径不存在/不在工作区
-    → 违规；文件存在但 mtime 早于本会话 cutoff（最早计划创建时间）→ 违规
-    （引用旧文件不算交付）。
-    """
-    if cutoff is None or not outcome:
-        return []
-    from datetime import datetime as _dt
-    from pathlib import Path as _P
-
-    from .context.reference_collector import _normalize_file_path
-
-    if isinstance(cutoff, (int, float)):  # 测试/调用方给 epoch 秒也兼容
-        cutoff = _dt.fromtimestamp(float(cutoff))
-
-    ws = _P(str(workspace))
-    viols: list = []
-    seen = set()
-    for m in _DELIVERABLE_EXT_RE.finditer(outcome):
-        tok = m.group(0)
-        if tok in seen:
-            continue
-        seen.add(tok)
-        rel = _normalize_file_path(tok, ws)
-        if not rel:
-            viols.append("引用的文件不存在或不在工作区内: %s" % tok)
-            continue
-        try:
-            mt = _dt.fromtimestamp((ws / rel).stat().st_mtime)
-        except Exception:  # noqa: BLE001
-            viols.append("引用的文件无法读取: %s" % rel)
-            continue
-        if mt < cutoff:
-            viols.append(
-                "引用的文件不是本会话产出: %s (mtime=%s)"
-                % (rel, mt.isoformat(timespec="seconds"))
-            )
-    return viols
-
-def _should_archive_plan(text: str, plan, prev_goal: str) -> bool:
-    """P0-3：新问题不延续现行计划时是否归档。
-
-    纯规则（derive_goal_phrase，不走 LLM）：新问题与上一轮目标背离（真
-    新问题）、且与现行计划名背离、且计划无 in_progress 子任务（不杀进行
-    中的活）三条同时成立才归档。
-    """
-    try:
-        from ..plan.naming import derive_goal_phrase
-
-        cur_phrase = (derive_goal_phrase(text) or "").strip()
-        prev_phrase = (derive_goal_phrase(prev_goal or "") or "").strip()
-        plan_phrase = (
-            derive_goal_phrase(str(getattr(plan, "name", "") or "")) or ""
-        ).strip()
-    except Exception:  # noqa: BLE001
-        return False
-    if not cur_phrase or not prev_phrase:
-        return False
-    if cur_phrase == prev_phrase:
-        return False
-    if plan_phrase and cur_phrase == plan_phrase:
-        return False
-    for s in (getattr(plan, "subtasks", None) or []):
-        if getattr(s, "state", "") == "in_progress":
-            return False
-    return True
-
+# B7 stage1(2026-12-25): 目标背离归档判据迁 coapis/plan/archive_gate.py。
+from coapis.plan.archive_gate import _should_archive_plan  # noqa: F401
 class CoApisAgent(CoApisMediaMixin, ToolGuardMixin, CoApisBusinessMixin, ReActAgent):
     """CoApis Agent with integrated tools, skills, and memory management.
 

@@ -6,6 +6,9 @@
 正好调它，于是整轮聊天冒成 ``MODEL_EXECUTION_FAILED``，前端只剩一个空气泡。
 
 compat 的尺子必须免疫这种历史，且 v1 内核不许再直接调用原生方法。
+（B7 单轨后原生轨尺子默认卸场：脏历史免疫由 iter_blocks 的
+  _norm_str_blocks 保底，装/卸两态均不丢块；原「原生方法直读
+  不崩」测试随双轨退役删除，回归意图由下方 iter_blocks 测试承接。）
 """
 import pathlib
 
@@ -32,22 +35,6 @@ def _mk(content, role="assistant"):
         return NativeMsg.model_construct(
             name="assistant", content=content, role=role)
     return NativeMsg(name="assistant", content=content, role=role)
-
-
-@pytest.mark.skipif(not V2, reason="脏块净化只在 agentscope 2.x 适配层生效")
-def test_dirty_history_reads_without_crash():
-    """脏历史不许再打崩块读取（2026-12-04 实测修订）。
-
-    这条原本是"复现崩溃"的红桩：v1 存的脏块喂进 2.x 的块读取会抛
-    AttributeError，当时据此判定崩点在会话主路径而非 stream_utils。
-    内圈换成 v1 实现、compat 接管块读取之后，原生读法已经被替换，崩溃点
-    不复存在 —— 实测不抛错。断言改成真正要守的底线：读得回来、不抛错。
-    """
-    msg = _mk(DIRTY)
-    blocks = msg.get_content_blocks("tool_result")  # 曾经在这里 AttributeError
-    assert len(blocks) == 1
-    assert blocks[0]["id"] == "t1"
-
 
 
 @pytest.mark.skipif(not V2, reason="脏块净化只在 agentscope 2.x 适配层生效")

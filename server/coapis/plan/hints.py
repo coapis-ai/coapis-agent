@@ -33,7 +33,7 @@ import logging
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from coapis.compat.plan import Plan
+    from coapis.plan.models import Plan
 
 logger = logging.getLogger(__name__)
 
