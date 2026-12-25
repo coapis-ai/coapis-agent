@@ -618,6 +618,11 @@ def _rerank_fresh(results: list[dict]) -> list[dict]:
     return sorted(results, key=_bucket)
 
 
+# 2026-12-25: 时效查询 news 分类返回少于此数时，合并全分类结果
+# 兜底（见 _search_searxng）。
+_SEARXNG_MIN_RESULTS = 3
+
+
 def _search_searxng(query: str, max_results: int = 5) -> list[dict] | None:
     """Search via a self-hosted SearXNG instance (JSON API).
 
@@ -627,7 +632,7 @@ def _search_searxng(query: str, max_results: int = 5) -> list[dict] | None:
     (baidu/sogou/ddgs) are blocked by anti-bot walls.
 
     2026-12-24 质量深度优化：①时效性查询自动加 ``categories=news``
-    （带日期的新闻引擎结果；若为空自动回退全分类）+ 查询自动追加
+    （带日期的新闻引擎结果；不足 3 条自动合并全分类兜底）+ 查询自动追加
     当前日期（查询本身不含日期时）——实测追加日期是时效质量关键；②保留
     ``publishedDate``（原代码丢弃，模型完全看不到新鲜度）；③时效性
     查询按新鲜优先重排（≤7 天 > 无日期 > 旧日期），截断在重排之后。
@@ -646,12 +651,17 @@ def _search_searxng(query: str, max_results: int = 5) -> list[dict] | None:
         query = f"{query} {_t.year}年{_t.month}月{_t.day}日"
     param_sets: list[dict] = [{"q": query, "format": "json"}]
     if timely:
-        # news 分类优先；若返回空，下面循环自动回退全分类
+        # news 分类优先；不足 _SEARXNG_MIN_RESULTS 条时下面循环自动合并全分类
         param_sets.insert(0, {"q": query, "format": "json", "categories": "news"})
     try:
         import httpx
 
+        # 2026-12-25: news 分类返回不足 _SEARXNG_MIN_RESULTS 条时继续
+        # 合并全分类结果（旧"非空即 break"实测会让 news 只回 1 条时永不
+        # 回退，选择太薄）；按 URL 去重，够数即提前退出，结果充足时
+        # 时延与旧行为一致。
         raw: list = []
+        seen_urls: set = set()
         for params in param_sets:
             resp = httpx.get(
                 f"{base}/search",
@@ -662,8 +672,14 @@ def _search_searxng(query: str, max_results: int = 5) -> list[dict] | None:
             if resp.status_code != 200:
                 logger.warning("SearXNG returned HTTP %d", resp.status_code)
                 continue
-            raw = (resp.json() or {}).get("results") or []
-            if raw:
+            for item in (resp.json() or {}).get("results") or []:
+                u = (item.get("url") or "").strip()
+                if u:
+                    if u in seen_urls:
+                        continue
+                    seen_urls.add(u)
+                raw.append(item)
+            if len(raw) >= _SEARXNG_MIN_RESULTS:
                 break
         results = []
         for item in raw:

@@ -102,6 +102,38 @@ server {
         # WebDAV 请求可能较长，增加超时时间
         proxy_read_timeout 300s;
     }
+
+    # ═══════════════════════════════════════════════════════
+    # CrazyElem H5 演示构建（2026-12-22 云雀授权挂代理；2026-12-25 写进模板持久化，
+    #  容器重启从模板生成 default.conf 不再丢）→ 宿主机 8931 静态服务 build/web-mobile
+    # ═══════════════════════════════════════════════════════
+    # 引擎块带内容哈希 → 一次下载长期缓存（公网带宽窄，不可每次全量重下）
+    location ^~ /crazyelem/cocos-js/ {
+        proxy_pass http://172.16.6.241:8931/build/web-mobile/cocos-js/;
+        proxy_set_header Host $host;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 120s;
+        gzip on;
+        gzip_comp_level 5;
+        gzip_min_length 1k;
+        gzip_vary on;
+        gzip_types application/javascript text/javascript application/json;
+        add_header Cache-Control "public, max-age=2592000, immutable";
+    }
+    location ^~ /crazyelem/ {
+        proxy_pass http://172.16.6.241:8931/build/web-mobile/;
+        proxy_set_header Host $host;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 60s;
+        # 窄带宽（实测 ~0.7MB/s）下 JS 必须压缩，否则 23MB 引擎块要 30s+
+        gzip on;
+        gzip_comp_level 5;
+        gzip_min_length 1k;
+        gzip_vary on;
+        gzip_types application/javascript text/javascript application/json text/css;
+        # 入口与无 hash 的游戏代码包不缓存，保证验证看到的是新构建
+        add_header Cache-Control "no-store";
+    }
 }
 
 # WebSocket 升级映射

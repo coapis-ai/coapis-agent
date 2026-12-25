@@ -251,3 +251,73 @@ class TestSearxngTimelyQuality:
         ]}))
         ws._search_searxng("什么是光合作用")
         assert calls[0]["params"]["q"] == "什么是光合作用"
+
+
+class TestSearxngThinMerge:
+    """2026-12-25: news 分类返回少结果时合并全分类兜底。
+
+    背景（实测取证）：timely 查询先发 categories=news，旧逻辑"非空即
+    break"——实测 `2026年12月25日 要闻` news 分类只回 1 条时也立即
+    break，全分类兜底永不触发，选择太薄。修复后不足
+    ``_SEARXNG_MIN_RESULTS`` 条时继续合并全分类结果（按 URL 去重），
+    够数提前退出（时延与旧行为一致）。
+    """
+
+    @staticmethod
+    def _install_dispatch(monkeypatch, news_payload, all_payload):
+        import httpx
+        calls = []
+
+        def _fake_get(url, **kw):
+            calls.append(dict(kw, url=url))
+            params = kw.get("params") or {}
+            if params.get("categories") == "news":
+                return _FakeResp(payload=news_payload)
+            return _FakeResp(payload=all_payload)
+
+        monkeypatch.setattr(httpx, "get", _fake_get)
+        return calls
+
+    def test_news_thin_merges_all_categories(self, monkeypatch):
+        monkeypatch.setenv("COAPIS_SEARXNG_URL", "http://sx.local")
+        news = {"results": [
+            {"title": "N1", "url": "https://a.cn/1", "content": "n"},
+        ]}
+        alls = {"results": [
+            {"title": "N1dup", "url": "https://a.cn/1", "content": "dup"},
+            {"title": "A2", "url": "https://b.cn/2", "content": "x"},
+            {"title": "A3", "url": "https://c.cn/3", "content": "y"},
+        ]}
+        calls = self._install_dispatch(monkeypatch, news, alls)
+        results = ws._search_searxng("12月25日 要闻")
+        assert results is not None
+        assert len(results) == 3
+        assert len({r["url"] for r in results}) == 3
+        assert len(calls) == 2  # news 只回 1 条 → 补发全分类
+
+    def test_news_sufficient_skips_all(self, monkeypatch):
+        monkeypatch.setenv("COAPIS_SEARXNG_URL", "http://sx.local")
+        news = {"results": [
+            {"title": f"N{i}", "url": f"https://n.cn/{i}", "content": "c"}
+            for i in range(3)
+        ]}
+        calls = self._install_dispatch(monkeypatch, news, {"results": []})
+        results = ws._search_searxng("12月25日 要闻")
+        assert results is not None and len(results) == 3
+        assert len(calls) == 1  # 够数即提前退出，时延不变
+
+    def test_news_empty_falls_back_all(self, monkeypatch):
+        monkeypatch.setenv("COAPIS_SEARXNG_URL", "http://sx.local")
+        alls = {"results": [
+            {"title": "A", "url": "https://a.cn/x", "content": "c"},
+        ]}
+        calls = self._install_dispatch(monkeypatch, {"results": []}, alls)
+        results = ws._search_searxng("今天有什么热点")
+        assert results is not None and len(results) == 1
+        assert len(calls) == 2  # 旧行为回归：空 → 回退全分类
+
+    def test_non_timely_single_call(self, monkeypatch):
+        monkeypatch.setenv("COAPIS_SEARXNG_URL", "http://sx.local")
+        calls = self._install_dispatch(monkeypatch, {"results": []}, {"results": []})
+        ws._search_searxng("什么是光合作用")
+        assert len(calls) == 1  # 非时效查询仍单发，行为不变
