@@ -301,11 +301,22 @@ class DualLayerEvolutionEngine:
         if isinstance(content, str):
             return content
         if isinstance(content, list):
-            return "".join(
-                b.get("text", "")
-                for b in content
-                if isinstance(b, dict) and b.get("type") == "text"
-            )
+            parts = []
+            for b in content:
+                if isinstance(b, dict):
+                    if b.get("type") == "text":
+                        parts.append(b.get("text", ""))
+                else:
+                    # native 2.x block objects (TextBlock etc.): thinking
+                    # blocks carry .thinking (no .text), so the attribute
+                    # check is the filter. 2026-12-25: the dict-only join
+                    # made the native track yield "" forever — scene memory
+                    # was consumed but never produced there (v1 survived
+                    # because compat CompatBlock subclasses dict).
+                    t = getattr(b, "text", None)
+                    if isinstance(t, str):
+                        parts.append(t)
+            return "".join(parts)
         return ""
 
     async def _call_model(self, prompt: str) -> str:

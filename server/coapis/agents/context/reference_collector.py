@@ -893,7 +893,7 @@ def finalize_media_references(body_text: str, workspace: Optional[Path]) -> int:
 
 
 _FILE_CITE_RE = re.compile(
-    r"[一-鿿\w./-]*[.](?:xlsx|xls|docx|doc|pdf|pptx|ppt|csv|zip)",
+    r"[一-鿿\w./-]*[.](?:xlsx|xls|docx|doc|pdf|pptx|ppt|csv|zip|md|markdown|txt|html|htm)",
     re.IGNORECASE,
 )
 

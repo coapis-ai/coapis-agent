@@ -433,9 +433,9 @@ class ResourceLedger:
 
         ``turn_id``（v26 · F5）：chat 引用带轮号，「本轮」面按轮筛。引用行
         有唯一键（资源×引用者），同一文件在一个会话里只有一行——所以
-        turn_id 记的是**首次触及**它的那一轮：第 1 轮产出、第 2 轮改写的
-        文件归属第 1 轮。这是唯一键下的诚实简化（本轮面 = 本轮首次进入
-        台账的资源），不做"每轮一行"的膨胀。
+        turn_id 记的是**最近触及**它的那一轮（2026-12-25 拍板：新增、
+        修改都要显示）；后轮改写旧文件时轮号更新到最近一轮。唯一键不变，
+        不做"每轮一行"的膨胀。
         """
         try:
             if referrer_kind not in VALID_REFERRER_KINDS or role not in VALID_ROLES:
@@ -473,8 +473,11 @@ class ResourceLedger:
                         # 这条引用就是「产出」。降口径会把已交付的产物说成引用。
                         existing.role = "producer"
                         upgraded = True
-                    # 轮号只补空，不覆盖已有值（首次触及的轮号是事实）。
-                    if tid and not (existing.turn_id or ""):
+                    # 轮号取最近触及（2026-12-25 小蜜蜂拍板：新增、修改都要
+                    # 显示资源卡片）。旧口径"只补空"把后轮改写的文件永远挂在
+                    # 首次触及轮，本轮资源卡片对"修改旧文件"恒空
+                    # （dev 会话 82e06431 第 4 轮实证）。
+                    if tid and existing.turn_id != tid:
                         existing.turn_id = tid
                         upgraded = True
                     if not upgraded:

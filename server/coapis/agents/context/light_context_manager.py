@@ -40,7 +40,7 @@ from ...config.config import load_agent_config
 from ...constant import TRUNCATION_NOTICE_MARKER
 
 if TYPE_CHECKING:
-    from ..react_agent import CoApisAgent
+    from ..native_agent import CoApisAgentNative as CoApisAgent
 
 logger = logging.getLogger(__name__)
 
@@ -1135,7 +1135,7 @@ class LightContextManager(BaseContextManager):
                 # P1-4：正文引用的交付文件（含上一轮产出）补进台账
                 finalize_file_citations(body, _workspace_root(_gc()))
             registered_files = finalize_file_references(
-                reply_msg.get_text_content() or "",
+                body or "",
             )
         except Exception:
             logger.debug("web reference gate skipped", exc_info=True)
