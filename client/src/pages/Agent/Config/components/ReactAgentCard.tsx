@@ -6,6 +6,8 @@ import {
   Card,
   Alert,
   Switch,
+  Input,
+  Collapse,
 } from "@agentscope-ai/design";
 import { useTranslation } from "react-i18next";
 import { useTimezoneOptions } from "../../../../hooks/useTimezoneOptions";
@@ -236,6 +238,86 @@ export function ReactAgentCard({
           onChange={handlePlanToggle}
         />
       </Form.Item>
+
+      <Collapse
+        items={[
+          {
+            key: "advanced",
+            label: t("agentConfig.advancedSettings"),
+            children: (
+              <>
+                <Form.Item
+                  label={t("agentConfig.toolGroupsEnabled")}
+                  name="tool_groups_enabled"
+                  valuePropName="checked"
+                  tooltip={t("agentConfig.toolGroupsEnabledTooltip")}
+                >
+                  <Switch />
+                </Form.Item>
+
+                <Form.Item
+                  label={t("agentConfig.loopProtectionThreshold")}
+                  name="loop_protection_threshold"
+                  tooltip={t("agentConfig.loopProtectionThresholdTooltip")}
+                >
+                  <InputNumber
+                    style={{ width: "100%" }}
+                    min={1}
+                    placeholder={t(
+                      "agentConfig.loopProtectionThresholdPlaceholder",
+                    )}
+                  />
+                </Form.Item>
+
+                <Form.Item
+                  label={t("agentConfig.contextWindowSafetyFactor")}
+                  name="context_window_safety_factor"
+                  tooltip={t("agentConfig.contextWindowSafetyFactorTooltip")}
+                >
+                  <InputNumber
+                    style={{ width: "100%" }}
+                    disabled
+                    min={0.05}
+                    max={1}
+                    step={0.05}
+                  />
+                </Form.Item>
+
+                <Form.Item
+                  label={t("agentConfig.dailyMemoryDir")}
+                  name="daily_memory_dir"
+                  tooltip={t("agentConfig.dailyMemoryDirTooltip")}
+                >
+                  <Input placeholder="memory" />
+                </Form.Item>
+
+                <Form.Item
+                  label={t("agentConfig.historyMaxLength")}
+                  name="history_max_length"
+                  rules={[
+                    {
+                      required: true,
+                      message: t("agentConfig.historyMaxLengthRequired"),
+                    },
+                    {
+                      type: "number",
+                      min: 1000,
+                      message: t("agentConfig.historyMaxLengthMin"),
+                    },
+                  ]}
+                  tooltip={t("agentConfig.historyMaxLengthTooltip")}
+                >
+                  <InputNumber
+                    style={{ width: "100%" }}
+                    min={1000}
+                    step={1000}
+                  />
+                </Form.Item>
+              </>
+            ),
+          },
+        ]}
+      />
     </Card>
   );
 }

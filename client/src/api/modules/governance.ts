@@ -54,6 +54,9 @@ export interface LoopGateThresholds {
   session_warn?: number;
   stagnation_similarity?: number;
   stagnation_force_exit?: number;
+  cycle_hint?: number;
+  cycle_exit?: number;
+  loop_protection?: number;
 }
 
 export interface LoopGatesResponse {
@@ -186,6 +189,21 @@ export const governanceApi = {
     });
     return request<LoopGatesResponse>(`/decisions/loop-gates?${qs.toString()}`);
   },
+
+  /**
+   * 保存治理配置（PUT /decisions/config）。键必须用 loop_gate_* 全名
+   * （后端只认 DecisionHubConfig.known_keys/别名表，未知键拒收并进 ignored）。
+   * 保存即生效（后端落盘 + reset_hub_config 热加载），前端成功后重新拉数。
+   */
+  putConfig: (patch: Record<string, unknown>) =>
+    request<{ ok: boolean; ignored?: string[]; checked?: Record<string, unknown> }>(
+      '/decisions/config',
+      {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
 
   /**
    * 治理事件联合视图（B5-B 端点）。

@@ -88,17 +88,28 @@ class ToolCallGuard:
         ph = self._params_hash(params)
         call_key = f"{tool_name}:{ph}"
 
+        th = _gate_thresholds()
+        t_exact = getattr(th, "exact_dedup", _EXACT_DEDUP_THRESHOLD)
+        t_empty = getattr(th, "empty_streak", _EMPTY_RESULT_BLOCK)
+        t_session = getattr(th, "session_warn", _SESSION_WARN)
+
         with self._lock:
             # ── Layer 1: Exact dedup ──
             if call_key in self._result_cache:
                 self._dedup_hits[call_key] += 1
                 hit_count = self._dedup_hits[call_key]
-                if hit_count >= _EXACT_DEDUP_THRESHOLD:
+                if hit_count >= t_exact:
                     cached = self._result_cache[call_key]
                     logger.info(
                         "ToolCallGuard: exact dedup hit for %s "
                         "(hit %d times with same params)",
                         tool_name, hit_count,
+                    )
+                    report_loop_verdict(
+                        "toolcall_guard.exact_dedup",
+                        action="block",
+                        hits=hit_count,
+                        detail=tool_name,
                     )
                     return (
                         f"[策略提示] 检测到您已用完全相同的参数调用过工具 '{tool_name}' {hit_count + 1} 次，"
@@ -112,11 +123,17 @@ class ToolCallGuard:
                 return self._result_cache[call_key]
 
             # ── Layer 2: Empty-result hard block ──
-            if self._consecutive_empty >= _EMPTY_RESULT_BLOCK:
+            if self._consecutive_empty >= t_empty:
                 logger.warning(
                     "ToolCallGuard: empty-result BLOCK for %s "
                     "(%d consecutive empty results)",
                     tool_name, self._consecutive_empty,
+                )
+                report_loop_verdict(
+                    "toolcall_guard.empty_block",
+                    action="block",
+                    hits=self._consecutive_empty,
+                    detail=tool_name,
                 )
                 return (
                     f"[策略阻断] 工具 '{tool_name}' 已连续 {self._consecutive_empty} 次返回空结果或无输出，"
@@ -128,11 +145,17 @@ class ToolCallGuard:
 
             # ── Layer 4: Session-level count warning (non-blocking) ──
             total = self._call_counts[tool_name]
-            if total == _SESSION_WARN:
+            if total == t_session:
                 logger.info(
                     "ToolCallGuard: session-level warning for %s "
                     "(%d total calls)",
                     tool_name, total,
+                )
+                report_loop_verdict(
+                    "toolcall_guard.session_warn",
+                    action="observe",
+                    hits=total,
+                    detail=tool_name,
                 )
                 # Don't block, just log — the hint will be in the next
                 # system prompt rebuild if needed
@@ -328,6 +351,11 @@ class ReasoningLoopDetector:
             None → proceed normally; "hint" → nudge; "force_exit" →
             force text-only mode (tool_choice="none").
         """
+        th = _gate_thresholds()
+        t_stag_hint = getattr(th, "stagnation_similarity", _REASONING_STAGNANT_HINT)
+        t_stag_exit = getattr(th, "stagnation_force_exit", _REASONING_STAGNANT_EXIT)
+        t_cycle_hint = getattr(th, "cycle_hint", _REASONING_CYCLE_HINT_HITS)
+        t_cycle_exit = getattr(th, "cycle_exit", _REASONING_CYCLE_EXIT_HITS)
         rhash = self._compute_reasoning_hash(reasoning_content, tool_names)
         with self._lock:
             self._total_iterations += 1
@@ -349,32 +377,52 @@ class ReasoningLoopDetector:
                     self._consecutive_same,
                 )
 
-            if self._consecutive_noinfo >= _REASONING_STAGNANT_EXIT:
+            if self._consecutive_noinfo >= t_stag_exit:
                 logger.warning(
                     "ReasoningLoopDetector: stagnation FORCE EXIT — %d "
                     "consecutive no-progress tool calls",
                     self._consecutive_noinfo,
                 )
+                report_loop_verdict(
+                    "reasoning_loop.stagnant_exit",
+                    action="block",
+                    hits=self._consecutive_noinfo,
+                )
                 return "force_exit"
-            if self._consecutive_noinfo >= _REASONING_STAGNANT_HINT:
+            if self._consecutive_noinfo >= t_stag_hint:
                 logger.info(
                     "ReasoningLoopDetector: stagnation hint — %d "
                     "consecutive no-progress tool calls",
                     self._consecutive_noinfo,
                 )
+                report_loop_verdict(
+                    "reasoning_loop.stagnant_hint",
+                    action="hint",
+                    hits=self._consecutive_noinfo,
+                )
                 return "hint"
-            if self._cycle_hits >= _REASONING_CYCLE_EXIT_HITS:
+            if self._cycle_hits >= t_cycle_exit:
                 logger.warning(
                     "ReasoningLoopDetector: no-progress cycle FORCE EXIT "
                     "(%d cycle hits)",
                     self._cycle_hits,
                 )
+                report_loop_verdict(
+                    "reasoning_loop.cycle_exit",
+                    action="block",
+                    hits=self._cycle_hits,
+                )
                 return "force_exit"
-            if self._cycle_hits >= _REASONING_CYCLE_HINT_HITS:
+            if self._cycle_hits >= t_cycle_hint:
                 logger.info(
                     "ReasoningLoopDetector: no-progress cycle hint "
                     "(%d cycle hits)",
                     self._cycle_hits,
+                )
+                report_loop_verdict(
+                    "reasoning_loop.cycle_hint",
+                    action="hint",
+                    hits=self._cycle_hits,
                 )
                 return "hint"
         return None
@@ -398,3 +446,63 @@ class ReasoningLoopDetector:
 # stagnation (no-progress) thresholds, their semantic successor.
 _REASONING_SIMILAR_THRESHOLD = _REASONING_STAGNANT_HINT
 _REASONING_FORCE_EXIT = _REASONING_STAGNANT_EXIT
+
+
+def _gate_thresholds():
+    """L2 阈值归一：返回 GateThresholds 生效值（hub > env > 默认）。
+
+    拿不到（导入失败/配置坏了）返回 None，调用方回退模块常量——
+    配置层永远不许阻断判定主流程。"""
+    try:
+        from coapis.agents.loop_gates import GateThresholds
+        from coapis.decision.config import get_hub_config
+        return GateThresholds.effective(get_hub_config())
+    except Exception:
+        return None
+
+def report_loop_verdict(
+    gate: str,
+    *,
+    action: str = "observe",
+    hits: int = 0,
+    detail: str = "",
+) -> None:
+    """L1 统一台账归集：各计数机制的判定统一上报 loop_gate 台账。
+
+    观察归一、行为零变化：全程 try/except，永不阻断判定流程；
+    身份字段从 session ContextVar 取，取不到留空（由 ledger_contract
+    的 resolve_ids 负责补齐）。与 LoopGateChain._write_ledger 同口径。
+    """
+    try:
+        try:
+            from decision import ledger_contract as _ledger
+        except ImportError:
+            from coapis.decision import ledger_contract as _ledger
+        try:
+            from config.session_context import (
+                get_current_session_id as _sid,
+                get_current_user_id as _uid,
+                get_current_agent_id as _aid,
+                get_current_chat_id as _cid,
+            )
+        except ImportError:
+            from coapis.config.session_context import (
+                get_current_session_id as _sid,
+                get_current_user_id as _uid,
+                get_current_agent_id as _aid,
+                get_current_chat_id as _cid,
+            )
+        _ledger.write_ledger(
+            source="loop_gate",
+            purpose=gate,
+            action=action,
+            hit_layer="rule",
+            reason=f"[{gate}] {detail}".strip(),
+            user_id=_uid() or "",
+            agent_id=_aid() or "",
+            session_id=_sid() or "",
+            chat_id=_cid() or "",
+            zero_reason_hint="" if hits else "no_gate_hit",
+        )
+    except Exception:  # 台账永不阻断主流程（与 LoopGateChain 同口径）
+        pass

@@ -712,6 +712,9 @@ def _loop_gate_enabled_flag() -> dict[str, Any]:
             "dup_global": int(cfg.dup_global),
             "fail_streak": int(cfg.fail_streak),
             "fail_cooldown_s": int(cfg.fail_cooldown_s),
+            "cycle_hint": int(cfg.cycle_hint),
+            "cycle_exit": int(cfg.cycle_exit),
+            "loop_protection": int(cfg.loop_protection),
         }
     except Exception:  # pragma: no cover
         return {}

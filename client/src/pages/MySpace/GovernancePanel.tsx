@@ -25,6 +25,8 @@ import {
   Button,
   Card,
   Empty,
+  InputNumber,
+  message,
   Progress,
   Segmented,
   Space,
@@ -167,6 +169,16 @@ function gateEnabledFlag(
   return { known: false, on: false, thresholds: null };
 }
 
+/** L2 阈值旋钮清单：[hub 键全名, 白话说明]。0 的语义随字段（不拦/沿用回退）。 */
+const THR_FIELDS: Array<[string, string]> = [
+  ['loop_gate_exact_dedup', '重复调用拦截（第 N 次相同重复时拦截）'],
+  ['loop_gate_empty_streak', '空结果连击拦截'],
+  ['loop_gate_session_warn', '单会话调用量提醒'],
+  ['loop_gate_cycle_hint', '思考打转提示'],
+  ['loop_gate_cycle_exit', '思考打转强制退出'],
+  ['loop_gate_loop_protection', '连续同工具拦截（0=沿用回退）'],
+];
+
 export default function GovernancePanel() {
   const { t } = useTranslation();
   const [days, setDays] = useState<number>(7);
@@ -176,6 +188,10 @@ export default function GovernancePanel() {
   const [gatesS, setGatesS] = useState<CardState<LoopGatesResponse>>(initOf<LoopGatesResponse>());
   const [eventsS, setEventsS] = useState<CardState<GovernanceEventsResponse>>(initOf<GovernanceEventsResponse>());
   const [usageS, setUsageS] = useState<CardState<ContextUsageResponse>>(initOf<ContextUsageResponse>());
+  // ── L2 阈值调节（固定旋钮版）：写 hub 链（loop_gate_* 全名），保存即生效 ──
+  const [thrEdit, setThrEdit] = useState(false);
+  const [thrSaving, setThrSaving] = useState(false);
+  const [thrForm, setThrForm] = useState<Record<string, number>>({});
 
   const loadGates = useCallback(async (d: number) => {
     setGatesS((s) => ({ ...s, loading: true, error: '' }));
@@ -187,6 +203,40 @@ export default function GovernancePanel() {
       setGatesS({ data: null, loading: false, error: errText(e) || t('myspace.governance.unknownError', '取数失败') });
     }
   }, [t]);
+
+  const gateFlag = useMemo(() => gateEnabledFlag(gatesS.data?.enabled), [gatesS.data]);
+
+  const openThrEdit = useCallback(() => {
+    const th = gateFlag.thresholds ?? {};
+    setThrForm({
+      loop_gate_exact_dedup: Number(th.dedup ?? 2),
+      loop_gate_empty_streak: Number(th.empty_streak ?? 2),
+      loop_gate_session_warn: Number(th.session_warn ?? 10),
+      loop_gate_cycle_hint: Number(th.cycle_hint ?? 2),
+      loop_gate_cycle_exit: Number(th.cycle_exit ?? 4),
+      loop_gate_loop_protection: Number(th.loop_protection ?? 0),
+    });
+    setThrEdit(true);
+  }, [gateFlag.thresholds]);
+
+  const saveThr = useCallback(async () => {
+    setThrSaving(true);
+    try {
+      const res = await governanceApi.putConfig(thrForm);
+      const ignored = (res as { ignored?: string[] } | null)?.ignored ?? [];
+      if (ignored.length) {
+        message.warning(t('myspace.governance.thrIgnored', '这些项未被识别：') + ignored.join(', '));
+      } else {
+        message.success(t('myspace.governance.thrSaved', '阈值已保存，立即生效'));
+      }
+      setThrEdit(false);
+      void loadGates(days);
+    } catch (e) {
+      message.error(errText(e) || t('myspace.governance.saveFailed', '保存失败'));
+    } finally {
+      setThrSaving(false);
+    }
+  }, [thrForm, loadGates, days, t]);
 
   const loadEvents = useCallback(async (k: string) => {
     setEventsS((s) => ({ ...s, loading: true, error: '' }));
@@ -235,8 +285,6 @@ export default function GovernancePanel() {
     list.sort((a, b) => Number(b?.rows ?? 0) - Number(a?.rows ?? 0));
     return list;
   }, [gatesS.data]);
-
-  const gateFlag = useMemo(() => gateEnabledFlag(gatesS.data?.enabled), [gatesS.data]);
 
   const gateColumns = useMemo<ColumnsType<LoopGateBucket>>(
     () => [
@@ -621,6 +669,13 @@ type EventRow = GovernanceEventRow & { __rowKey: string };
             {t('myspace.governance.gatesTitle', '循环闸对账')}
           </Text>
         }
+        extra={
+          gateFlag.thresholds && !thrEdit ? (
+            <Button size="small" onClick={openThrEdit} data-testid="thr-edit-btn">
+              {t('myspace.governance.thrEdit', '调节阈值')}
+            </Button>
+          ) : null
+        }
       >
         {gatesS.error ? (
           <Alert
@@ -678,6 +733,61 @@ type EventRow = GovernanceEventRow & { __rowKey: string };
               </Space>
             }
           />
+        ) : null}
+        {thrEdit ? (
+          <div
+            data-testid="thr-edit-panel"
+            style={{
+              marginBottom: 12,
+              padding: 12,
+              background: 'rgba(127,127,127,0.06)',
+              borderRadius: 8,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: 600 }}>
+              {t('myspace.governance.thrTitle', '循环保护阈值（保存即生效，无需重启）')}
+            </Text>
+            <Space size={12} wrap style={{ marginTop: 8 }}>
+              {THR_FIELDS.map(([key, label]) => (
+                <span key={key} style={{ fontSize: 12 }}>
+                  {t(`myspace.governance.thrLabel.${key}`, label)}
+                  <InputNumber
+                    size="small"
+                    min={0}
+                    max={99}
+                    style={{ marginLeft: 6, width: 64 }}
+                    value={thrForm[key]}
+                    data-testid={`thr-${key}`}
+                    onChange={(v) =>
+                      setThrForm((f) => ({ ...f, [key]: Number(v ?? 0) }))
+                    }
+                  />
+                </span>
+              ))}
+            </Space>
+            <div style={{ marginTop: 8 }}>
+              <Text type="secondary" style={{ fontSize: 11 }}>
+                {t(
+                  'myspace.governance.thrHint',
+                  '0 = 不拦/沿用回退；「连续同工具」回退值 = 迭代上限的 60%。改的是全部署生效值，下一轮判断即用新阈值。',
+                )}
+              </Text>
+            </div>
+            <Space style={{ marginTop: 8 }}>
+              <Button
+                type="primary"
+                size="small"
+                loading={thrSaving}
+                onClick={saveThr}
+                data-testid="thr-save-btn"
+              >
+                {t('myspace.governance.thrSave', '保存')}
+              </Button>
+              <Button size="small" onClick={() => setThrEdit(false)}>
+                {t('myspace.governance.thrCancel', '取消')}
+              </Button>
+            </Space>
+          </div>
         ) : null}
         {!gatesS.error && gatesS.data ? (
           <Space size={10} wrap style={{ marginBottom: 12 }}>

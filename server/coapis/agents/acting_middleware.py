@@ -75,8 +75,9 @@ from coapis.agents.runtime_dependency import (
     _manager as _dep_manager,  # 单例（带 _install_cache），见 _dep_precheck 说明
 )
 from coapis.agents.utils.usage_tracker import record_tool_call
+from coapis.agents.utils.tool_call_guard import report_loop_verdict
 # v1 模块级纯函数（无实例依赖，可直接复用；import react_agent 已实测无循环依赖）
-from coapis.agents.react_agent import (
+from coapis.plan.delivery import (
     _detect_soft_failure,
     _verify_delivery_freshness,
 )
@@ -438,6 +439,12 @@ class CoApisActingMiddleware(MiddlewareBase):
                 "Loop-level protection: %s called %d times consecutively "
                 "(threshold: %d)", tool_name, self._consecutive_same_tool, threshold,
             )
+            report_loop_verdict(
+                "acting.loop_guard",
+                action="block",
+                hits=self._consecutive_same_tool,
+                detail=f"{tool_name} (threshold={threshold})",
+            )
             return (
                 f"[循环保护] {tool_name} 已连续调用 {self._consecutive_same_tool} 次，"
                 f"已触发循环保护（阈值: {threshold}）。请基于已有信息直接给出结论。"
@@ -445,6 +452,15 @@ class CoApisActingMiddleware(MiddlewareBase):
         return None
 
     def _loop_threshold(self, agent: Any) -> int:
+        # L2 阈值归一：hub 三层链优先（loop_gate_loop_protection > 0 时），
+        # 其次 running.loop_protection_threshold（兼容旧配置），最后回退逻辑。
+        try:
+            from coapis.agents.utils.tool_call_guard import _gate_thresholds
+            _th = _gate_thresholds()
+            if _th is not None and getattr(_th, "loop_protection", 0) > 0:
+                return int(_th.loop_protection)
+        except Exception:
+            pass
         cfg = getattr(agent, "_agent_config", None)
         running = getattr(cfg, "running", None)
         threshold = getattr(running, "loop_protection_threshold", None)

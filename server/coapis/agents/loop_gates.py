@@ -51,6 +51,16 @@ GATE_CODES: tuple[str, ...] = (
     GATE_PLAN_DRIFT,
     GATE_STOP_PHRASE,
     GATE_FAIL_SIG,
+    # L1 统一台账归集（2026-12-25）：三处计数机制的判定点正式登记，
+    # 治理页从"未登记闸码"升级成正式分桶 + 白话说明。
+    "toolcall_guard.exact_dedup",
+    "toolcall_guard.empty_block",
+    "toolcall_guard.session_warn",
+    "reasoning_loop.stagnant_exit",
+    "reasoning_loop.stagnant_hint",
+    "reasoning_loop.cycle_exit",
+    "reasoning_loop.cycle_hint",
+    "acting.loop_guard",
 )
 
 # 闸码 → 白话说明（治理页/日志用；不给用户看行话）
@@ -66,6 +76,14 @@ GATE_LABELS: dict[str, str] = {
     GATE_PLAN_DRIFT: "越出本轮计划范围",
     GATE_STOP_PHRASE: "自称完成却继续动手",
     GATE_FAIL_SIG: "同一工具连续同类失败",
+    "toolcall_guard.exact_dedup": "重复调用拦截",
+    "toolcall_guard.empty_block": "空结果连击拦截",
+    "toolcall_guard.session_warn": "单会话调用量提醒",
+    "reasoning_loop.stagnant_exit": "思考停滞强制退出",
+    "reasoning_loop.stagnant_hint": "思考停滞提示",
+    "reasoning_loop.cycle_exit": "思考打转强制退出",
+    "reasoning_loop.cycle_hint": "思考打转提示",
+    "acting.loop_guard": "连续同工具拦截",
 }
 
 # 闸码 → 台账岗位语义（岗位=loop_gate，purpose=闸码）
@@ -172,6 +190,9 @@ _HUB_TO_FIELD: dict[str, str] = {
     "loop_gate_round_budget": "round_budget",
     "loop_gate_fail_streak": "fail_streak",
     "loop_gate_fail_cooldown_s": "fail_cooldown_s",
+    "loop_gate_cycle_hint": "cycle_hint",
+    "loop_gate_cycle_exit": "cycle_exit",
+    "loop_gate_loop_protection": "loop_protection",
 }
 
 
@@ -195,6 +216,11 @@ class GateThresholds:
     fail_streak: int = 2
     fail_cooldown_s: int = 60
     fail_hint_enabled: bool = True
+    # L2 归一（2026-12-25）：原 tool_call_guard/acting_middleware 硬编码常量
+    # 收编进三层链（hub > env > 默认，默认=原常量，零行为变化）。
+    cycle_hint: int = 2          # 无进展循环提示（原 _REASONING_CYCLE_HINT_HITS）
+    cycle_exit: int = 4          # 无进展循环强退（原 _REASONING_CYCLE_EXIT_HITS）
+    loop_protection: int = 0     # 同工具连击；0 = 沿用 running 字段/回退逻辑
 
     @classmethod
     def from_env(cls) -> "GateThresholds":
@@ -215,6 +241,9 @@ class GateThresholds:
             fail_streak=_env_int("COAPIS_LOOP_GATE_FAIL_STREAK", 2),
             fail_cooldown_s=_env_int_zero_ok("COAPIS_LOOP_GATE_FAIL_COOLDOWN", 60),
             fail_hint_enabled=_env_flag("COAPIS_LOOP_GATE_FAIL_HINT", True),
+            cycle_hint=_env_int("COAPIS_LOOP_GATE_CYCLE_HINT", 2),
+            cycle_exit=_env_int("COAPIS_LOOP_GATE_CYCLE_EXIT", 4),
+            loop_protection=_env_int("COAPIS_LOOP_GATE_LOOP_PROTECTION", 0),
         )
 
     @classmethod

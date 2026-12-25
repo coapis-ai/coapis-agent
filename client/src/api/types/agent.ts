@@ -74,6 +74,10 @@ export interface AgentsRunningConfig {
   llm_acquire_timeout: number;
   max_input_length: number;
   history_max_length: number;
+  tool_groups_enabled: boolean;
+  loop_protection_threshold?: number | null;
+  context_window_safety_factor: number;
+  daily_memory_dir: string;
   context_manager_backend: string;
   light_context_config: LightContextConfig;
   memory_manager_backend: string;

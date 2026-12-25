@@ -195,6 +195,9 @@ DEFAULTS = {
     "loop_gate_round_budget": 0,     # 0 = 只计数不拦
     "loop_gate_fail_streak": 2,
     "loop_gate_fail_cooldown_s": 60,  # 0 = 不冷却
+    "loop_gate_cycle_hint": 2,        # 无进展循环提示阈值（原 _REASONING_CYCLE_HINT_HITS）
+    "loop_gate_cycle_exit": 4,        # 无进展循环强退阈值（原 _REASONING_CYCLE_EXIT_HITS）
+    "loop_gate_loop_protection": 0,   # 同工具连击闸；0 = 沿用 running.loop_protection_threshold/回退
     # 完成度哨兵（自称完成却继续调写操作）的三态灰度：
     #   off     = 整条熄火（现默认，与改动前一致）
     #   shadow  = 命中只入账不拦——用它攒"该不该点亮"的数据
@@ -470,6 +473,9 @@ class DecisionHubConfig:
     loop_gate_round_budget: int = 0
     loop_gate_fail_streak: int = 2
     loop_gate_fail_cooldown_s: int = 60
+    loop_gate_cycle_hint: int = 2
+    loop_gate_cycle_exit: int = 4
+    loop_gate_loop_protection: int = 0
     loop_gate_stop_phrase_mode: str = "off"
     # v19 P2-2 接线（消费点：decision/gateway.py 轮内池子闸）：启动期前 N 轮，
     # 每个岗位**本轮第一格**判断不吃轮内池子闸——判档/计划门禁/计划审查/技能触发
