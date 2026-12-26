@@ -190,7 +190,14 @@ def retire_plan_at_turn_end(
         # 塞进 last-plan 缓存：下一次 _persist_finished_plans 合并时
         # 退休章随快照进持久化列表，刷新后兜底也认不出它。
         notebook._qp_last_plan_data = marked
-        notebook.current_plan = None
+        if hasattr(notebook, "retire_current"):
+            # B5 甲·甲案（2026-12-26 小蜜蜂拍板）：轮末退役只撤 current
+            # 归属并给真值任务打退休标记，**不清空** ``tasks_context``——
+            # 否则跨轮 TaskList 永远报"任务没了"（16:32 会话 75982cb1
+            # 解剖实证）。归档/门禁的"彻底作废"语义仍走 clear_current。
+            notebook.retire_current()
+        else:
+            notebook.current_plan = None
         return marked
     except Exception:  # pragma: no cover - 防御：退役失败不能炸轮末
         logger.debug("plan: retire at turn end failed", exc_info=True)
@@ -225,6 +232,10 @@ def _normalize_finished(snapshot: dict[str, Any]) -> dict[str, Any]:
         snapshot["state"] = "done"
     elif all(s == "todo" for s in states):
         snapshot["state"] = "abandoned"
+    elif all(s == "retired" for s in states):
+        # 甲案：整份轮末退休的计划——归档时如实报 retired，不冒充
+        # abandoned（用户没放弃它，只是这轮结束了）。
+        snapshot["state"] = "retired"
     else:
         snapshot["state"] = "in_progress"
     snapshot["finished"] = True

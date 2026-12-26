@@ -3694,10 +3694,38 @@ class AgentRunner(Runner):
             # 落盘之前，钩子触发的存档任务才能被本轮 drain 收走。
             if plan_notebook is not None and hasattr(plan_notebook, "refresh"):
                 try:
+                    # 甲案配套：轮末 retire 已给任务打了 retired 标记，若
+                    # 快照随之变化（retired 态进 digest），必须在 retire
+                    # **之前**触发钩子——归档钩子走 _finished_plan_snapshot，
+                    # retire 后 current_plan 为 None 会把它误判成"计划已
+                    # 结束"路径。refresh 在 retire 之前跑一遍，retire 自身
+                    # 只清缓存不再产生 digest 变化。
                     plan_notebook.refresh()
                 except Exception:
                     logger.debug(
                         "tasks adapter refresh skipped",
+                        exc_info=True,
+                    )
+            if plan_notebook is not None and hasattr(plan_notebook, "retire_current"):
+                # retire_plan_at_turn_end 只在 _persist_chat_messages 的
+                # 回放增强块里被调；若那条链没跑（异常/无消息落库），这里
+                # 兜底撤 current 归属（幂等：已撤时 current_plan 为 None，
+                # retire_current 对空任务列表是 no-op）。
+                try:
+                    from coapis.plan.lifecycle import retire_plan_at_turn_end
+
+                    _fallback_snap = getattr(
+                        plan_notebook, "_qp_last_plan_data", None
+                    )
+                    if (
+                        getattr(plan_notebook, "current_plan", None) is not None
+                        and isinstance(_fallback_snap, dict)
+                        and _fallback_snap
+                    ):
+                        retire_plan_at_turn_end(plan_notebook, _fallback_snap)
+                except Exception:
+                    logger.debug(
+                        "tasks adapter fallback retire skipped",
                         exc_info=True,
                     )
             if _qp_persist_tasks:
