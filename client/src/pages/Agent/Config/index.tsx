@@ -9,6 +9,7 @@ import {
   LlmRateLimiterCard,
   ToolExecutionLevelCard,
   SceneSelectorCard,
+  LoopProtectionCard,
 } from "./components";
 import { PageHeader } from "@/components/PageHeader";
 import {
@@ -25,16 +26,10 @@ function AgentConfigPage() {
     loading,
     saving,
     error,
-    language,
-    savingLang,
-    timezone,
-    savingTimezone,
     approvalLevel,
     setApprovalLevel,
     fetchConfig,
     handleSave,
-    handleLanguageChange,
-    handleTimezoneChange,
   } = useAgentConfig();
 
   const llmRetryEnabled = Form.useWatch("llm_retry_enabled", form) ?? true;
@@ -56,14 +51,7 @@ function AgentConfigPage() {
         ),
         children: (
           <div className={styles.tabContent}>
-            <ReactAgentCard
-              language={language}
-              savingLang={savingLang}
-              onLanguageChange={handleLanguageChange}
-              timezone={timezone}
-              savingTimezone={savingTimezone}
-              onTimezoneChange={handleTimezoneChange}
-            />
+            <ReactAgentCard />
             <SceneSelectorCard
               value={agentScene}
               onChange={(v) => form.setFieldsValue({ agent_scene: v })}
@@ -154,15 +142,24 @@ function AgentConfigPage() {
       ),
     });
 
+    // Loop protection thresholds tab（写治理配置 hub 链，卡内独立保存）
+    baseTabs.push({
+      key: "loopProtection",
+      label: (
+        <span className={styles.tabLabel}>
+          {t("agentConfig.loopProtectionTitle")}
+        </span>
+      ),
+      children: (
+        <div className={styles.tabContent}>
+          <LoopProtectionCard />
+        </div>
+      ),
+    });
+
     return baseTabs;
   }, [
     t,
-    language,
-    savingLang,
-    timezone,
-    savingTimezone,
-    handleLanguageChange,
-    handleTimezoneChange,
     llmRetryEnabled,
     maxInputLength,
     contextBackend,

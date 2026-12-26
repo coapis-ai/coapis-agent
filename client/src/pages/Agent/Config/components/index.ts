@@ -5,4 +5,5 @@ export { LlmRateLimiterCard } from "./LlmRateLimiterCard";
 export { LightContextCard } from "./LightContextCard";
 export { ReMeLightMemoryCard } from "./ReMeLightMemoryCard";
 export { ToolExecutionLevelCard } from "./ToolExecutionLevelCard";
+export { LoopProtectionCard } from "./LoopProtectionCard";
 export { SceneSelector as SceneSelectorCard } from "./SceneSelectorCard";

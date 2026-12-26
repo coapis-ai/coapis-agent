@@ -1296,6 +1296,18 @@
     "lightContextTitle": "コンテキスト管理",
     "remeLightMemoryTitle": "長期記憶",
     "toolExecutionLevelTitle": "ツール実行セキュリティ",
+    "loopProtectionTitle": "ループ保護",
+    "loopProtection": {
+      "exactDedup": "重複呼び出し遮断（同一呼び出し N 回目で遮断）",
+      "emptyStreak": "空結果連続遮断",
+      "sessionWarn": "セッション内呼び出し回数警告",
+      "cycleHint": "思考ループヒント",
+      "cycleExit": "思考ループ強制終了",
+      "loopProtection": "同一ツール連続遮断（0 = フォールバック）",
+      "hint": "0 = 遮断しない/フォールバック使用。「同一ツール連続」のフォールバック値 = イテレーション上限の 60%。保存後即反映、再起動不要。",
+      "saved": "保存しました。即座に有効になります",
+      "ignored": "認識されなかったキー："
+    },
     "toolExecutionLevel": {
       "title": "ツール実行セキュリティ",
       "alertMessage": "ツール呼び出しの承認ポリシーを設定し、エージェントがツールを実行する際のセキュリティレベルを制御します",

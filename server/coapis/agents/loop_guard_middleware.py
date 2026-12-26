@@ -40,6 +40,7 @@ import logging
 from typing import Any, AsyncGenerator
 
 from agentscope.message import HintBlock, Msg
+from coapis.agents import native_loop_detection as _nld
 from agentscope.middleware import MiddlewareBase
 
 logger = logging.getLogger(__name__)
@@ -121,7 +122,7 @@ class LoopGuardMiddleware(MiddlewareBase):
     @staticmethod
     def _reset_loop_gates(agent: Any) -> None:
         """v1 react_agent.py:3375 _reset_loop_gates 语义对拍."""
-        chain = getattr(agent, "_loop_gate_chain", None)
+        chain = _nld.ensure_loop_chain(agent)
         if chain is None:
             return
         try:
@@ -147,6 +148,9 @@ class LoopGuardMiddleware(MiddlewareBase):
         async for item in next_handler():
             if isinstance(item, Msg):
                 msg = item
+                # 停滞/打转判定（自 compat 轨 react_agent 检测段迁入）：
+                # hint 注入提示；force_exit 剥掉本轮 tool_call 块。
+                item = _nld.run_loop_detection(agent, item)
             yield item
 
         self._observe_stop_phrase(agent, msg)
@@ -251,7 +255,7 @@ class LoopGuardMiddleware(MiddlewareBase):
     @staticmethod
     def _observe_stop_phrase(agent: Any, msg: Msg | None) -> None:
         """v1 react_agent.py:3363 _observe_loop_stop_phrase 对拍."""
-        chain = getattr(agent, "_loop_gate_chain", None)
+        chain = _nld.ensure_loop_chain(agent)
         if chain is None or msg is None:
             return
         tool_names = _tool_call_names(msg)

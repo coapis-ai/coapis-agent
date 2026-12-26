@@ -240,21 +240,27 @@ def test_policy_gate_denies_when_engine_blocks(usage_recorder, monkeypatch):
 # ---------------------------------------------------------------- 5. 循环保护
 
 def test_loop_protection_blocks_after_threshold(usage_recorder):
+    # 2026-12-26 闸序迁移适配：同参重复调用现由 ToolCallGuard（4.5 闸）先短路
+    # （镜像 v1 闸序，见 test_native_loop_gates_migration.py），循环保护闸的
+    # 计数测试必须用**不同参数**才能到达本闸——循环闸按工具名计数、与参数无关。
     mw = CoApisActingMiddleware()
     agent = FakeAgent(loop_threshold=3)         # 阈值 3
-    tc = make_tool_call("web_search")
+    tcs = [make_tool_call("web_search", input_dict={"q": f"x{i}"}, tc_id=f"tc{i}")
+           for i in range(4)]
 
     async def next_handler(tool_call=None):
         yield ToolResponse(content=[TextBlock(text="ok")], state="success")
 
     states = []
-    for _ in range(3):
+    for tc in tcs[:2]:
         out = _drain(mw.on_acting(agent=agent, input_kwargs={"tool_call": tc},
                                   next_handler=next_handler))
         states.append(out[0].state)
-    assert states == ["success", "success", "error"]   # 第 3 次触发循环保护
-    assert "循环保护" in _drain(mw.on_acting(agent=agent, input_kwargs={"tool_call": tc},
-                                             next_handler=next_handler))[0].content[0].text
+    assert states == ["success", "success"]      # 前 2 次放行执行
+    out3 = _drain(mw.on_acting(agent=agent, input_kwargs={"tool_call": tcs[2]},
+                               next_handler=next_handler))
+    assert out3[0].state == "error"              # 第 3 次（计数达阈值 3）触发循环保护
+    assert "循环保护" in out3[0].content[0].text
 
 
 def test_loop_counter_resets_on_different_tool(usage_recorder):

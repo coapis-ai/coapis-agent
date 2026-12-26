@@ -76,6 +76,7 @@ from coapis.agents.runtime_dependency import (
 )
 from coapis.agents.utils.usage_tracker import record_tool_call
 from coapis.agents.utils.tool_call_guard import report_loop_verdict
+from coapis.agents import native_loop_detection as _nld
 # v1 模块级纯函数（无实例依赖，可直接复用；import react_agent 已实测无循环依赖）
 from coapis.plan.delivery import (
     _detect_soft_failure,
@@ -164,6 +165,20 @@ class CoApisActingMiddleware(MiddlewareBase):
             yield _error_response(denied)
             return
 
+        # 2.5) 每轮调用预算闸（默认关：预算 0 只计数不拦）——compat
+        # tool_guard_mixin:752 对位；命中即不执行工具、转文本汇报。
+        # compat 复用 auto_denied 的 i18n/markdown UI 链；这里直接用简短
+        # 提示（该旋钮默认关，不值得为它搬整套 UI 链）。
+        if _nld.check_round_budget(agent, tool_name):
+            logger.warning(
+                "loop-gate: round call budget exhausted tool=%s", tool_name,
+            )
+            yield _error_response(
+                "[循环闸] 本轮工具调用预算已耗尽，请停止调用工具，"
+                "用文字向用户汇报当前进展与卡点。",
+            )
+            return
+
         # 3) 计划工具闸（check_plan_tool_gate）
         gate_err = self._plan_gate(agent, tool_name)
         if gate_err:
@@ -174,6 +189,15 @@ class CoApisActingMiddleware(MiddlewareBase):
         freshness = await self._delivery_gate(agent, tool_call, tool_name)
         if freshness:
             yield _error_response(freshness)
+            return
+
+        # 4.5) ToolCallGuard：exact-dedup / 空结果硬阻断（自 compat 轨
+        # tool_guard_mixin._acting 迁入，位于循环闸之前——镜像 v1 闸序：
+        # guard 短路的调用不消耗循环闸计数。exact_dedup/empty_streak/
+        # session_warn 三旋钮的执行前半边，记账在 _postprocess.record_call）
+        guard_msg = _nld.tool_guard_check(agent, tool_call, tool_name)
+        if guard_msg is not None:
+            yield ToolResponse(content=[TextBlock(text=guard_msg)], state="success")
             return
 
         # 5) 循环保护（连续同工具超阈值）
@@ -511,6 +535,10 @@ class CoApisActingMiddleware(MiddlewareBase):
                     "Soft failure detected for %s: %s", tool_name,
                     _result_text[:200],
                 )
+            # 失败签名闸（compat tool_guard_mixin:587 对位）：同签名
+            # 连败达阈值 → 诊断提示注入上下文；advisor 处方随 W2.4
+            # 接线（见 native_loop_detection.observe_tool_failure）。
+            _nld.observe_tool_failure(agent, tool_name, _result_text)
             # 幂等工具写缓存
             if cache is not None and final_response is not None:
                 try:
@@ -534,6 +562,9 @@ class CoApisActingMiddleware(MiddlewareBase):
                     tracker.record(tool_name, params, final_response)
                 except Exception:  # noqa: BLE001
                     pass
+            # ToolCallGuard 记账 + ReasoningLoopDetector 进展信号
+            # （自 compat 轨 tool_guard_mixin._acting 后置段迁入）
+            _nld.record_call(agent, tool_name, params, _result_text)
         except Exception:  # noqa: BLE001 - 观测绝不影响执行
             logger.debug("acting postprocess skipped", exc_info=True)
         return _output_len
