@@ -238,6 +238,40 @@ def _search_candidates(raw: str) -> list[Path]:
 # --------------------------------------------------------------------------
 async def _read_with_markitdown(filepath: str) -> Optional[dict[str, Any]]:
     """Parse with markitdown: Python API first, CLI as a last resort."""
+    # 容器实证闸（2026-12-26 质量审计第二轮）：markitdown 对"头对但体坏"
+    # 的文件不抛异常而是按纯文本 dump（实测 %PDF- 头 + 全空字节的坏 PDF
+    # 返回 88 字符原文）。dump 前验证容器实证：OOXML 必须是 zip 包、
+    # PDF 必须有 %%EOF 尾标（ISO 32000 要求，缺失即损坏/截断）。
+    ext = Path(filepath).suffix.lower()
+    if ext in (".docx", ".xlsx", ".pptx"):
+        import zipfile
+        if not zipfile.is_zipfile(filepath):
+            logger.warning(
+                "[doc_parse] markitdown refused: %s is not a real %s package",
+                Path(filepath).name, ext)
+            return {
+                "error": (
+                    f"文件不是有效的 {ext} 文档（内容与容器结构不符），"
+                    "可能已损坏。请重新导出/上传。"
+                ),
+            }
+    elif ext == ".pdf":
+        try:
+            with open(filepath, "rb") as _f:
+                _f.seek(max(0, _f.seek(0, 2) - 1024))
+                _tail = _f.read()
+            if b"%%EOF" not in _tail:
+                logger.warning(
+                    "[doc_parse] markitdown refused: %s has no %%%%EOF trailer",
+                    Path(filepath).name)
+                return {
+                    "error": (
+                        "PDF 文件已损坏或不完整（缺少 %%EOF 尾标），"
+                        "无法解析。请重新导出/上传。"
+                    ),
+                }
+        except OSError:
+            pass
     try:
         from markitdown import MarkItDown
 
@@ -598,6 +632,39 @@ async def _read_text(filepath: str, max_chars: int = 100000) -> dict[str, Any]:
         return {"error": str(exc)}
 
 
+def _content_gate_error(filepath: str, fmt: Optional[str]) -> Optional[str]:
+    """结构化格式内容闸：文件头特征与扩展名不符 → 返回错误说明。
+
+    背景（2026-12-26 质量审计实测，markitdown 0.1.10）：扩展名是
+    docx/xlsx/pptx 但内容根本不是 zip 时，markitdown 不抛异常而是把
+    字节流按纯文本 dump 出来，垃圾内容冒充解析成功喂给模型；PDF 同理
+    （pymupdf4llm 失败后 markitdown 也会 dump 文本）。结构化格式必须
+    有真实容器特征：OOXML=zip 包（is_zipfile 查 EOCD，截断包也拦得住）、
+    PDF=%PDF- 头。闸门不过直接报错，不放行给 fallback 链 dump 文本。
+    """
+    if fmt not in ("docx", "xlsx", "pptx", "pdf"):
+        return None
+    try:
+        with open(filepath, "rb") as f:
+            head = f.read(8)
+    except OSError:
+        return None  # 读不动交给下游解析器报错，这里不抢戏
+    if fmt in ("docx", "xlsx", "pptx"):
+        import zipfile
+        if not zipfile.is_zipfile(filepath):
+            return (
+                f"文件内容与 {fmt} 扩展名不符（不是有效的 zip 包）：文件可能已损坏、"
+                "下载不完整，或是设置了密码的加密文档。请重新导出/上传，"
+                "或先解除密码保护。"
+            )
+    else:  # pdf
+        if not head.startswith(b"%PDF-"):
+            return (
+                "文件不是有效的 PDF（缺少 %PDF- 文件头）：可能已损坏，"
+                "或内容根本不是 PDF。请重新导出/上传。"
+            )
+    return None
+
 def _legacy_format(file_path: str) -> Optional[str]:
     ext = Path(_clean_input_path(file_path)).suffix.lower()
     return LEGACY_FORMATS.get(ext)
@@ -858,6 +925,12 @@ async def _doc_reader_core(
                 "supported": sorted(SUPPORTED_FORMATS),
             }
 
+        # 内容有效性闸（2026-12-26 质量审计）：文档扩展名的垃圾字节会被
+        # markitdown 按纯文本 dump 成"看似成功"的结果，模型会把垃圾当
+        # 内容。结构化格式先验容器特征，不符直接报错。
+        gate_err = _content_gate_error(fp, fmt)
+        if gate_err:
+            return {"error": gate_err, "file": fp}
         # ── B3 pagination (2026-10-17) ──────────────────────────────
         # index / range / search read a parsed, cached copy of the document
         # and return a cursor, so "read the rest" is a position and a second
