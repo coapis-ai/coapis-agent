@@ -140,15 +140,18 @@
   flex-direction: column;
   border: 1px solid rgba(0, 0, 0, 0.04);
   padding: 4px;
-  padding-bottom: 24px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
 
-  :global(.ant-card-body) {
+  /* 2026-12-26 修复：design 库真实前缀是 coapis-，旧规则只写了
+     .ant-card-body 从未命中（实测 DOM 为 coapis-card-body），导致
+     body 不是 flex 列、按钮只能绝对定位悬在内容上压字。两种前缀都
+     写上，body 变 flex 列后按钮走 margin-top:auto 沉底，卡片高度
+     随内容自然撑开，不再遮挡摘要文字。 */
+  :global(.ant-card-body),
+  :global(.coapis-card-body) {
     display: flex;
     flex-direction: column;
     flex: 1;
-    height: 100%;
-    padding: 0 !important;
   }
 }
 
@@ -342,10 +345,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  position: absolute;
-  bottom: 16px;
-  left: 16px;
-  right: 16px;
+  /* 2026-12-26：绝对定位 → 文档流内沉底（配合 body flex 列），
+     按钮不再遮住摘要文字；同行卡片按钮仍底部对齐。 */
+  margin-top: auto;
+  padding-top: 8px;
   background: #fff;
   z-index: 10;
 }
@@ -1816,5 +1819,153 @@
 
   .tabCount {
     color: rgba(255, 255, 255, 0.35);
+  }
+}
+
+/* ---- 档 A（2026-12-26）：默认槽位下拉 + 未就绪磁贴 ---- */
+
+.defaultModelChipSelect {
+  flex: 1;
+  min-width: 0;
+
+  :global(.ant-select-selector) {
+    padding-inline: 4px !important;
+  }
+
+  :global(.ant-select-selection-item),
+  :global(.ant-select-selection-placeholder) {
+    font-size: 12px;
+  }
+}
+
+.providerTiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.providerTile {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: #fff;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 0.15s, box-shadow 0.15s;
+
+  &:hover {
+    border-color: #1677ff;
+    box-shadow: 0 1px 4px rgba(22, 119, 255, 0.12);
+  }
+}
+
+.providerTileName {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: #333;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.providerTileTag {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: #999;
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.providerTileTagWarn {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: #faad14;
+  background: rgba(250, 173, 20, 0.1);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.providerTileAction,
+.providerTileDelete {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: #999;
+  padding: 2px;
+
+  &:hover {
+    color: #1677ff;
+  }
+}
+
+.providerTileDelete:hover {
+  color: #ff4d4f;
+}
+
+:global(.dark-mode) {
+  .providerTile {
+    background: #2a2a2a;
+    border-color: rgba(255, 255, 255, 0.08);
+
+    &:hover {
+      border-color: #4096ff;
+    }
+  }
+
+  .providerTileName {
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  .providerTileTag {
+    color: rgba(255, 255, 255, 0.4);
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .defaultModelChipSelect {
+    :global(.ant-select-selection-item) {
+      color: rgba(255, 255, 255, 0.85);
+    }
+  }
+}
+
+/* ---- 卡片摘要行（2026-12-26 补：tsx 引用了 cardSummary* 但样式
+   一直没定义，摘要文字无间距裸奔；顺带暗色适配） ---- */
+
+.cardSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.65);
+  margin: 2px 0 4px;
+}
+
+.cardSummaryCount {
+  font-weight: 500;
+  color: #333;
+}
+
+.cardSummaryTypes {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+:global(.dark-mode) {
+  .cardSummary {
+    color: rgba(255, 255, 255, 0.65);
+  }
+
+  .cardSummaryCount {
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  .cardSummaryTypes {
+    color: rgba(255, 255, 255, 0.4);
   }
 }

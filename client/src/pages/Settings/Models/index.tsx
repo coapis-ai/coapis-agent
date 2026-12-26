@@ -1,8 +1,12 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useState } from "react";
 import { Empty, Button } from "@agentscope-ai/design";
 import { PageHeader } from "@/components/PageHeader";
-import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
-import { Input } from "antd";
+import {
+  PlusOutlined,
+  SearchOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
+import { Input, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 import { useAppMessage } from "@/hooks/useAppMessage";
 import api from "@/api";
@@ -11,6 +15,7 @@ import {
   DefaultModelBar,
   ConfiguredModelsSection,
   ProviderCard,
+  UnreadyProviderTiles,
   CustomProviderModal,
   JudgeHealthCard,
 } from "./components";
@@ -32,6 +37,9 @@ const ModelsPage: React.FC = () => {
 
   const [showAddProviderModal, setShowAddProviderModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  // 档 A-4：提供商搜索防抖（同 ConfiguredModelsSection，React 18
+  // useDeferredValue——输入跟手，过滤在空闲帧跟进）。
+  const deferredQuery = useDeferredValue(searchQuery);
 
   // Load default models on mount
   useEffect(() => {
@@ -122,10 +130,10 @@ const ModelsPage: React.FC = () => {
   }, [fetchAll]);
 
   const filteredProviders = providers.filter((p) => {
-    if (!searchQuery) return true;
+    if (!deferredQuery) return true;
     return p.name
       .toLowerCase()
-      .includes(searchQuery.toLowerCase());
+      .includes(deferredQuery.toLowerCase());
   });
 
   const isConfigured = (p: (typeof providers)[number]) => {
@@ -160,10 +168,11 @@ const ModelsPage: React.FC = () => {
         </div>
       ) : (
         <>
-          {/* Zone 1: default model bar (read-only, above everything) */}
+          {/* Zone 1: default model bar — 档 A-1 起可直接下拉切换 */}
           <DefaultModelBar
             defaultModels={defaultModels}
             providers={providers}
+            onSetDefault={handleDefaultModelChange}
           />
 
           {/* Zone 2: configured models — type filter + table, tightly coupled */}
@@ -185,6 +194,13 @@ const ModelsPage: React.FC = () => {
                 </p>
               </div>
               <div className={styles.providersHeaderActions}>
+                <Tooltip title={t("models.refresh")}>
+                  <Button
+                    size="small"
+                    icon={<ReloadOutlined />}
+                    onClick={() => fetchAll(false)}
+                  />
+                </Tooltip>
                 <Input
                   size="small"
                   prefix={<SearchOutlined />}
@@ -206,7 +222,17 @@ const ModelsPage: React.FC = () => {
             </div>
 
             {filteredProviders.length === 0 ? (
-              <Empty description={t("models.noProviders")} />
+              // 档 A-4：区分"一个提供商都没有"与"搜索无匹配"——后者给
+              // 清空入口，不让用户对着 Empty 猜为什么列表空了。
+              searchQuery ? (
+                <Empty description={t("models.noSearchMatch")}>
+                  <Button size="small" onClick={() => setSearchQuery("")}>
+                    {t("models.clearSearch")}
+                  </Button>
+                </Empty>
+              ) : (
+                <Empty description={t("models.noProviders")} />
+              )
             ) : (
               <>
                 {availableProviders.length > 0 && (
@@ -243,16 +269,12 @@ const ModelsPage: React.FC = () => {
                         {unreadyProviders.length}
                       </span>
                     </div>
-                    <div className={styles.providerCards}>
-                      {unreadyProviders.map((provider) => (
-                        <ProviderCard
-                          key={provider.id}
-                          provider={provider}
-                          activeModels={activeModels}
-                          onSaved={handleSaved}
-                        />
-                      ))}
-                    </div>
+                    {/* 档 A-3：未就绪提供商压缩成磁贴网格，不再一排大卡 */}
+                    <UnreadyProviderTiles
+                      providers={unreadyProviders}
+                      activeModels={activeModels}
+                      onSaved={handleSaved}
+                    />
                   </div>
                 )}
               </>

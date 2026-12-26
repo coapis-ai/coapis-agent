@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useDeferredValue, useMemo, useState } from "react";
 import { Space, Table, Input } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { StarFilled, SearchOutlined, ThunderboltOutlined } from "@ant-design/icons";
@@ -63,6 +63,9 @@ export const ConfiguredModelsSection = React.memo(function ConfiguredModelsSecti
   const { isDark } = useTheme();
   const [activeType, setActiveType] = useState<string | undefined>(undefined);
   const [query, setQuery] = useState("");
+  // 档 A-4：搜索防抖（React 18 useDeferredValue）——大列表下每次击键都
+  // 全量重算 rows 会卡顿，延迟值让输入保持跟手、过滤在空闲帧跟进。
+  const deferredQuery = useDeferredValue(query);
 
   // Only models from available providers (configured + has models) are
   // "usable". Models from unconfigured providers (e.g. built-in OpenAI/
@@ -120,7 +123,7 @@ export const ConfiguredModelsSection = React.memo(function ConfiguredModelsSecti
     } else if (activeType) {
       list = list.filter((r) => (r.model.model_type || "chat") === activeType);
     }
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (q) {
       list = list.filter(
         (r) =>
@@ -139,7 +142,7 @@ export const ConfiguredModelsSection = React.memo(function ConfiguredModelsSecti
         return a.model.name.localeCompare(b.model.name);
       },
     );
-  }, [allRows, activeType, defaultModels, query]);
+  }, [allRows, activeType, defaultModels, deferredQuery]);
 
   const typeLabels: Record<string, string> = {
     chat: t("models.chatModels"),
@@ -338,7 +341,16 @@ export const ConfiguredModelsSection = React.memo(function ConfiguredModelsSecti
         rowKey="key"
         columns={columns}
         dataSource={rows}
-        pagination={false}
+        // 档 A-2：模型多时不再无限平铺——每页 10 条起步，单页自动隐藏
+        // 分页器（提供商少时与旧版观感一致）。
+        pagination={{
+          pageSize: 10,
+          hideOnSinglePage: true,
+          size: "small",
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50, 100],
+          showTotal: (total) => t("models.totalModels", { count: total }),
+        }}
         locale={{ emptyText: t("models.noConfiguredModels") }}
       />
     </section>
