@@ -785,6 +785,17 @@ class SceneAgentService:
         """
         if hard_delete:
             success = self._enterprise_repo.delete_scene(scene_id)
+            if success:
+                # §48 A1-1（2026-12-26）：硬删必须同步清理磁盘人设档案。
+                # 此前只删库行，agents/scene-<id>/ 目录成孤儿，runner 的
+                # 文件回退会据此复活已删场景人设（幽灵运行，活体实证：
+                # 删场景后工作流运行仍 completed）。与社区 JSON/SQLite
+                # 路径的 rmtree 语义对齐。
+                import shutil
+                agent_dir = self.agents_dir / f"scene-{scene_id}"
+                if agent_dir.exists():
+                    shutil.rmtree(agent_dir, ignore_errors=True)
+                    logger.info(f"Removed agent dir for hard-deleted scene: {agent_dir}")
         else:
             success = self._enterprise_repo.update_scene(
                 scene_id,

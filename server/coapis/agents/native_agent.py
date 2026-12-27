@@ -1699,14 +1699,43 @@ class CoApisAgentNative(
         return ""
 
     def _create_business_model(self, agent_config: Any) -> tuple:
-        """建 (model, formatter)：request_context 带 binding_key 时走场景绑定，
-        否则默认。对齐 v1 react_agent.py 模型构建段。"""
+        """建 (model, formatter)：request_context 带 scene_model 时优先
+        （场景绑定模型 / 企业版工作流节点级模型覆盖，二者同通道下传），
+        其次 binding_key 会话绑定，否则默认。对齐 v1 react_agent.py
+        模型构建段（react_agent.py 消费 scene_model 的同款语义）。
+
+        2026-12-27 补：此前原生内核不读 scene_model——场景绑定模型对原生
+        智能体一直无效（存量缺口，全仓只有 react_agent 消费该键）；企业版
+        工作流步骤节点的模型覆盖也走这条通道，一并修复。"""
+        _sm = self._request_context.get("scene_model") \
+            if isinstance(self._request_context, dict) else None
+        _sm_provider = str(
+            (_sm or {}).get("provider") or (_sm or {}).get("model_provider") or ""
+        ).strip()
+        _sm_name = str(
+            (_sm or {}).get("model_name") or (_sm or {}).get("name") or ""
+        ).strip()
+        if _sm_provider and _sm_name:
+            try:
+                # 注意：from_ref 只收 "provider:model" 一个参数（签名实测
+                # model_factory.py:1197）；旧 binding_key 分支多传的
+                # agent_id= 是不存在的形参，真走到必 TypeError——一并修掉
+                model, formatter = create_model_and_formatter_from_ref(
+                    "%s:%s" % (_sm_provider, _sm_name),
+                )
+                logger.info(
+                    "[SceneModel] 场景绑定模型生效(native): %s:%s (agent=%s)",
+                    _sm_provider, _sm_name, agent_config.id,
+                )
+                return model, formatter
+            except Exception as _sm_exc:  # noqa: BLE001
+                # 绑定不可用只回落默认，不能把整轮对话卡死（同 v1 语义）
+                logger.warning(
+                    "[SceneModel] 场景绑定模型不可用，回落默认模型: %s", _sm_exc)
         ref_key = (self._request_context.get("binding_key") or "").strip()
         if ref_key:
             try:
-                return create_model_and_formatter_from_ref(
-                    ref_key, agent_id=agent_config.id,
-                )
+                return create_model_and_formatter_from_ref(ref_key)
             except ValueError:
                 logger.warning(
                     "Session binding_key=%r not found, falling back to default model",

@@ -2062,6 +2062,9 @@ class AgentRunner(Runner):
             # ⭐ D1/B3.1: 场景表为唯一权威源 —— 每轮请求都读表（多轮粘性）。
             # ChatSpec 快照在场景编辑后不会刷新（scene_agent_service 无刷新逻辑），
             # 所以表优先于快照；表读失败才回退快照/文件，绝不阻断聊天。
+            # §48 A1-3（2026-12-26）：_scene_authoritative_miss = 权威源明确
+            # 「查无此场景」，此时禁止文件回退从孤儿目录捞人设复活（幽灵实证）。
+            _scene_authoritative_miss = False
             if scene_id:
                 try:
                     from ...services.scene_agent_service import SceneAgentService
@@ -2092,7 +2095,9 @@ class AgentRunner(Runner):
                             f"prompt_len={len(scene_prompt or '')}"
                         )
                     else:
-                        logger.info(f"[Scene] Scene {scene_id} not found in table, using snapshot")
+                        _scene_authoritative_miss = True
+                        logger.info(f"[Scene] Scene {scene_id} not found in "
+                                    f"table; file fallback disabled (ghost guard)")
                 except Exception as e:
                     logger.warning(
                         f"[Scene] Table read failed for scene_id={scene_id}, "
@@ -2100,7 +2105,8 @@ class AgentRunner(Runner):
                     )
 
             # ⭐ 如果有 scene_id，但没有场景配置快照，才加载场景智能体配置文件
-            if scene_id and not scene_prompt:
+            # （§48 A1-3：权威源明确查无 → 不从磁盘捞，防幽灵复活）
+            if scene_id and not scene_prompt and not _scene_authoritative_miss:
                 try:
                     # NOTE: no function-local imports here. `Path` (line 25) and
                     # `WORKING_DIR` (line 57) are module-level; re-importing them
@@ -2288,6 +2294,31 @@ class AgentRunner(Runner):
                 if scene_model_binding:
                     base_request_context["scene_model"] = scene_model_binding
                 logger.info(f"[Scene] Scene context added to request_context: {scene_name}")
+
+            # ── 节点级模型覆盖（企业版工作流 步骤/智能体节点 data.model）──
+            # metadata.model_override = "provider/model"（企业版 step.py 下传）。
+            # 命中即覆盖场景绑定写入 scene_model（节点级更具体、优先），复用
+            # react_agent 现成消费通道（react_agent.py 的 _rc.get("scene_model")
+            # → create_model_and_formatter_from_ref）；未配置时零行为变化。
+            # 独立于 if scene_id 块：无场景绑定的节点也能单独指定模型。
+            try:
+                if hasattr(request, "input") and request.input:
+                    _ov_msg = request.input[0]
+                    _ov_md = getattr(_ov_msg, "metadata", None)
+                    if isinstance(_ov_md, dict):
+                        _ov = str(_ov_md.get("model_override") or "").strip()
+                        if _ov and "/" in _ov:
+                            _ov_p, _ov_m = _ov.split("/", 1)
+                            _ov_p, _ov_m = _ov_p.strip(), _ov_m.strip()
+                            if _ov_p and _ov_m:
+                                base_request_context["scene_model"] = {
+                                    "provider": _ov_p,
+                                    "model_name": _ov_m,
+                                }
+                                logger.info(
+                                    "[SceneModel] 节点级模型覆盖生效: %s", _ov)
+            except Exception as _ov_exc:  # noqa: BLE001
+                logger.warning("[SceneModel] 节点级模型覆盖解析失败: %s", _ov_exc)
 
             # ── 从 auth middleware 注入 role（用于记忆配额等多用户场景）──
             _role = getattr(getattr(request, "state", None), "role", None)
