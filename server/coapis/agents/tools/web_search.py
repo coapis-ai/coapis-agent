@@ -30,6 +30,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 import warnings
 
@@ -483,6 +484,16 @@ def _search_sogou(query: str, max_results: int = 5) -> list[dict] | None:
 
 # ── Backend: DuckDuckGo ──────────────────────────────────────────────
 
+# P28 修复（2026-12-27）：下面的 stderr/fd2 重定向段必须串行执行。
+# 事故根因：fd 2 与 sys.stderr 都是进程级资源，两个并发调用交错时，
+# 后完成方的 finally 会把「已被对方关闭的 devnull 文件对象」写回
+# sys.stderr，从此全进程日志瘫痪（ValueError: I/O operation on
+# closed file），随后服务路由全线 500，只能重启容器。复现：工作流
+# 并行分支里两个步骤的 agent 同时自发调用 web_search（2026-12-27
+# 两次踩中）。单线程下原实现无恙，所以此前的探针测试没有复现。
+_DDGS_REDIRECT_LOCK = threading.Lock()
+
+
 def _search_ddgs(query: str, max_results: int = 5) -> list[dict] | None:
     """Search via DuckDuckGo (free, no API key)."""
     try:
@@ -490,6 +501,12 @@ def _search_ddgs(query: str, max_results: int = 5) -> list[dict] | None:
             from ddgs import DDGS
         except ImportError:
             from duckduckgo_search import DDGS
+    except ImportError:
+        logger.debug("duckduckgo-search not installed")
+        return None
+
+    items: list = []
+    try:
         # 旧包名 duckduckgo_search 在 DDGS() 构造时发 RuntimeWarning
         # （"renamed to ddgs"），2026-12-09 实测确认触发点是构造函数
         # （DDGS() __init__ 第一行）而非 import。三轮实测排除的修法：
@@ -501,26 +518,36 @@ def _search_ddgs(query: str, max_results: int = 5) -> list[dict] | None:
         # 因此双保险：warnings.catch_warnings(record=True) 捕获 +
         # 临时把 sys.stderr 重定向到 devnull 防止任何打印路径外泄，
         # 两条路径的 finally 都恢复原状。
+        # 整段用 _DDGS_REDIRECT_LOCK 串行化，杜绝并发交错（见上方
+        # P28 注释）；恢复步骤各自容错，确保 sys.stderr 必被恢复。
         import sys as _sys
 
-        _devnull = open(os.devnull, "w")  # noqa: SIM115 — 进程级 devnull
-        _saved_stderr = _sys.stderr
-        _saved_fileno = os.dup(2)
-        try:
-            with warnings.catch_warnings(record=True):
-                try:
-                    _sys.stderr = _devnull
-                    os.dup2(_devnull.fileno(), 2)
-                    with DDGS() as ddgs:
-                        items = list(
-                            ddgs.text(query, max_results=max_results),
-                        )
-                finally:
-                    os.dup2(_saved_fileno, 2)
-                    os.close(_saved_fileno)
-                    _sys.stderr = _saved_stderr
-        finally:
-            _devnull.close()
+        with _DDGS_REDIRECT_LOCK:
+            _devnull = open(os.devnull, "w")  # noqa: SIM115 — 进程级 devnull
+            _saved_stderr = _sys.stderr
+            _saved_fileno = os.dup(2)
+            try:
+                with warnings.catch_warnings(record=True):
+                    try:
+                        _sys.stderr = _devnull
+                        os.dup2(_devnull.fileno(), 2)
+                        with DDGS() as ddgs:
+                            items = list(
+                                ddgs.text(query, max_results=max_results),
+                            )
+                    finally:
+                        # P28 修复：先恢复 Python 级 stderr（最关键），
+                        # fd 级恢复各自吞错，任一步失败不再连坐后续步骤。
+                        _sys.stderr = _saved_stderr
+                        try:
+                            os.dup2(_saved_fileno, 2)
+                        finally:
+                            try:
+                                os.close(_saved_fileno)
+                            except OSError:
+                                pass
+            finally:
+                _devnull.close()
         results = []
         for item in items:
             results.append({
@@ -529,9 +556,6 @@ def _search_ddgs(query: str, max_results: int = 5) -> list[dict] | None:
                 "snippet": item.get("body", ""),
             })
         return results
-    except ImportError:
-        logger.debug("duckduckgo-search not installed")
-        return None
     except Exception as e:
         logger.warning("DDGS search failed: %s", e)
         return None
