@@ -887,16 +887,17 @@ async def web_search(
             logger.warning("Backend %s failed: %s", b, e)
     else:
         # 多个 backend：并发竞速，返回第一个成功的结果
-        async def _try_backend(b_name, fn):
+        async def _try_backend(b_name, fn, q=None):
+            q = query if q is None else q
             try:
                 if asyncio.iscoroutinefunction(fn):
-                    r = await asyncio.wait_for(fn(query, max_results), timeout=_TIMEOUT)
+                    r = await asyncio.wait_for(fn(q, max_results), timeout=_TIMEOUT)
                 else:
                     # 同步后端必须丢线程池：直接在事件循环里调用会阻塞
                     # 整个 loop，导致 asyncio.wait 的 timeout 失效、
                     # 多后端退化为串行（实测 20s 全灭的根因）。
                     r = await asyncio.wait_for(
-                        asyncio.to_thread(fn, query, max_results),
+                        asyncio.to_thread(fn, q, max_results),
                         timeout=_TIMEOUT,
                     )
                 return b_name, r
@@ -908,6 +909,19 @@ async def web_search(
             asyncio.create_task(_try_backend(b, fn)): b
             for b, fn in available
         }
+
+        # 官网定向源竞速（2026-12-27）：政府官网自家搜索接口（gov.cn 统一
+        # 搜索、新华社搜索）对服务器直连一律 403 拒绝（实测），但借搜索
+        # 引擎的 site: 语法可拿到官网内容——searxng＋"site:gov.cn" 实测
+        # 7/7 全官方域（国务院办公厅文件原文/民政部/省政府门户）。加一路
+        # 定向竞速，与主查询并行、不吃总超时预算；质量竞速择优，官网源
+        # 打不过普通源时自然不采纳。用户已查询本身带 site: 时不重复加。
+        if _gov_fn := next(((b, fn) for b, fn in available
+                            if b == "searxng"), None):
+            if not re.search(r"\bsite:", query, re.IGNORECASE):
+                tasks[asyncio.create_task(
+                    _try_backend("searxng_gov", _gov_fn[1],
+                                 f"{query} site:gov.cn"))] = "searxng_gov"
 
         # 逐个收割。FIRST_COMPLETED 只保证"有任务结束"，而先回来的很可能是
         # 空手而归的后端（实测 browser 0.00s 返回 None）。旧写法拿完这一批
