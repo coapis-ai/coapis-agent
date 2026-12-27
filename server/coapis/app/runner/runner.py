@@ -2292,6 +2292,18 @@ class AgentRunner(Runner):
                 base_request_context["scene_tools"] = scene_tool_names
                 base_request_context["scene_mcp_servers"] = scene_mcp_names
                 if scene_model_binding:
+                    # 键名归一（2026-12-27）：管理台前端写 {provider,
+                    # model_name}，但 API schema 文档标的是 {provider_id,
+                    # model}——按文档走 API 的绑定会因键名对不上被消费端
+                    # （native_agent/react_agent 只读 provider|model_provider、
+                    # model_name|name）静默忽略、无声回落默认模型。此处统一
+                    # 翻译，两种写法都认。
+                    _smb = dict(scene_model_binding)
+                    if not _smb.get("provider") and _smb.get("provider_id"):
+                        _smb["provider"] = _smb["provider_id"]
+                    if not _smb.get("model_name") and _smb.get("model"):
+                        _smb["model_name"] = _smb["model"]
+                    scene_model_binding = _smb
                     base_request_context["scene_model"] = scene_model_binding
                 logger.info(f"[Scene] Scene context added to request_context: {scene_name}")
 
@@ -2762,7 +2774,21 @@ class AgentRunner(Runner):
                 plan_notebook=plan_notebook,
             )
             await agent.register_mcp_clients()
-            mcp_tool_count = len([t for t in (agent.toolkit.tools or {}) if t.startswith("mcp_")]) if hasattr(agent, "toolkit") and agent.toolkit else 0
+            # MCP 工具计数要认两种形态：compat toolkit 的 tools 字典带
+            # mcp_ 前缀；原生 toolkit（W2.0 起）MCP 客户端挂在
+            # ToolGroup.mcps（工具动态展开，无静态字典）。旧探针只数前者，
+            # 原生轨注册成功也误报 [MCP_BROKEN]（2026-12-27 实测）。
+            mcp_tool_count = 0
+            if hasattr(agent, "toolkit") and agent.toolkit:
+                _tk = agent.toolkit
+                mcp_tool_count = len(
+                    [t for t in (getattr(_tk, "tools", None) or {}) if t.startswith("mcp_")],
+                )
+                if mcp_tool_count == 0:
+                    mcp_tool_count = sum(
+                        len(getattr(g, "mcps", None) or [])
+                        for g in (getattr(_tk, "tool_groups", None) or [])
+                    )
             _all_names = sorted((agent.toolkit.tools or {}).keys()) if hasattr(agent, "toolkit") and agent.toolkit else []
             logger.warning(
                 f"[MCP_DEBUG] register_mcp_clients done: mcp_clients={len(mcp_clients)}, toolkit_mcp_tools={mcp_tool_count}, total_tools={len(_all_names)}"
@@ -2776,6 +2802,25 @@ class AgentRunner(Runner):
                     "toolkit — registration chain is broken; model cannot see "
                     "MCP tools", len(mcp_clients),
                 )
+                # 2026-12-27: MCP 健康状态入 dep_hub 状态表，
+                # 控制台「依赖与安装」面板可见（原来只在日志里）
+                try:
+                    from coapis.utils.dep_hub import record_event as _dep_record
+
+                    _names = ",".join(
+                        sorted(
+                            str(getattr(c, "name", "") or "") for c in mcp_clients
+                        )
+                    ) or "unknown"
+                    _dep_record(
+                        "mcp",
+                        _names,
+                        "broken",
+                        f"{len(mcp_clients)} client(s) registered but 0 tools exposed",
+                        actor="runner",
+                    )
+                except Exception:
+                    pass
             agent.set_console_output_enabled(enabled=False)
 
             # ── B5 甲：native 轨计划适配（tasks_context = 计划唯一真值）──

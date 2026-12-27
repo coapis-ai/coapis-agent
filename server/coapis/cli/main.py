@@ -125,6 +125,7 @@ class LazyGroup(click.Group):
             ".channels_cmd",
         ),
         "daemon": ("coapis.cli.daemon_cmd", "daemon_group", ".daemon_cmd"),
+        "deps": ("coapis.cli.deps_cmd", "deps_group", ".deps_cmd"),
         "chats": ("coapis.cli.chats_cmd", "chats_group", ".chats_cmd"),
         "chat": ("coapis.cli.chats_cmd", "chats_group", ".chats_cmd"),
         "clean": ("coapis.cli.clean_cmd", "clean_cmd", ".clean_cmd"),

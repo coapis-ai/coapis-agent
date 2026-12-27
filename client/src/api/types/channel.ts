@@ -190,3 +190,41 @@ export type SingleChannelConfig =
   | SIPChannelConfig
   | XiaoYiConfig
   | OneBotConfig;
+
+// ── 依赖安装中心（2026-12-27 扩展运行时安装机制）──────────────────────
+
+export interface ChannelDepEntry {
+  spec: string;
+  installed: boolean;
+}
+
+export interface ChannelDepsInfo {
+  deps: ChannelDepEntry[];
+  all_installed: boolean;
+  missing: string[];
+}
+
+export interface DepsStatusResponse {
+  channels: Record<string, ChannelDepsInfo>;
+  offline_mode: boolean;
+  offline_dir: string | null;
+  pip_index_url: string | null;
+  npm_registry: string | null;
+  shared_runtime: string;
+}
+
+export interface DepsInstallItemResult {
+  ok: boolean;
+  manager?: string;
+  spec: string;
+  status: string;
+  detail?: string;
+  source?: string | null;
+}
+
+export interface DepsInstallResult {
+  ok: boolean;
+  channel?: string;
+  error?: string;
+  results?: DepsInstallItemResult[];
+}

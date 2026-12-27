@@ -15,6 +15,7 @@ import type { FormInstance } from "antd";
 import { useCallback } from "react";
 import { getChannelLabel, type ChannelKey } from "./constants";
 import { useChannelQrcode } from "./useChannelQrcode";
+import { ChannelDepsPanel } from "./ChannelDepsPanel";
 import styles from "../index.module.less";
 import { useTheme } from "../../../../contexts/ThemeContext";
 import { useAgentStore } from "../../../../stores/agentStore";
@@ -1320,6 +1321,8 @@ export function ChannelDrawer({
       destroyOnClose
       footer={drawerFooter}
     >
+      {/* 依赖检测与一键安装（2026-12-27 扩展安装中心） */}
+      <ChannelDepsPanel channelKey={activeKey} canWrite={canWrite} />
       {activeKey && (
         <Form
           form={form}

@@ -352,6 +352,11 @@ export function normalizeContentUrls(part: any): any {
  */
 export function toDisplayUrl(url: string | undefined): string {
   if (!url) return "";
+  // data: URI（后端 agentscope_msg_to_message 对 base64 图片块拼的
+  // `data:<mime>;base64,...`）浏览器可直接渲染。不拦会落进末尾的
+  // 我的空间分支，拼出 /api/myfiles/download?path=data%3A... 必 404
+  // （2026-12-27 真实浏览器复现：刷新历史会话后图片气泡裂开）。
+  if (url.startsWith("data:")) return url;
   if (url.startsWith("http://") || url.startsWith("https://")) return url;
   if (url.startsWith("file://")) url = url.replace("file://", "");
   if (url.startsWith("/api/")) {

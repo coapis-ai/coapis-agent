@@ -695,12 +695,18 @@ def _loop_gate_enabled_flag() -> dict[str, Any]:
     不是纯 env 读数——否则页面报一套、闸里跑另一套，调参时必然对着假数字猜。
     """
     try:
-        from coapis.agents.loop_gates import GateThresholds
+        from coapis.agents.loop_gates import GateThresholds, threshold_sources
         from coapis.decision.config import get_hub_config
 
-        cfg = GateThresholds.effective(get_hub_config())
+        hub = get_hub_config()
+        cfg = GateThresholds.effective(hub)
         return {
             "round_budget": int(cfg.round_budget),
+            # 波次1（2026-12-26）：防提前收工自检三态 + 逐字段生效来源层
+            # （治理卡徽标数据源：hub / env / default 三层一眼可见）。
+            "prestop_mode": str(cfg.prestop_mode),
+            "prestop_max": int(cfg.prestop_max),
+            "sources": threshold_sources(hub),
             # 旧字段保持布尔语义（页面在用），新字段给出三态档位。
             "stop_phrase": cfg.stop_phrase_mode != "off",
             "stop_phrase_mode": str(cfg.stop_phrase_mode),

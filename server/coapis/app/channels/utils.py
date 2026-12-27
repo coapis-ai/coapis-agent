@@ -250,6 +250,9 @@ def is_package_installed(package_spec: str) -> bool:
 def install_package(package_spec: str, timeout: int = 300) -> bool:
     """Install a PyPI package.
 
+    2026-12-27: 统一委托 dep_hub（持久化落点 shared_runtime / 源解析链 /
+    离线模式 / 并发锁 / 状态表 / 白名单），保持原 bool 契约不变。
+
     Args:
         package_spec: PyPI package specifier.
         timeout: Max seconds to wait for pip to complete.
@@ -258,37 +261,26 @@ def install_package(package_spec: str, timeout: int = 300) -> bool:
         True if installation succeeded.
     """
     try:
+        from coapis.utils.dep_hub import install_package_sync
+
         logger.info("Installing optional dependency: %s", package_spec)
-        result = subprocess.run(
-            _PIP_CMD + [package_spec],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
+        result = install_package_sync(
+            package_spec, "pip", timeout=timeout, actor="channels",
         )
-        if result.returncode == 0:
-            logger.info("Successfully installed: %s", package_spec)
+        if result.get("ok"):
+            logger.info("Successfully installed (or already present): %s", package_spec)
             return True
-        else:
-            logger.error(
-                "Failed to install %s: %s",
-                package_spec,
-                result.stderr.strip()[-500:],  # Last 500 chars
-            )
-            return False
-    except subprocess.TimeoutExpired:
         logger.error(
-            "Installation of %s timed out after %ds",
+            "Failed to install %s [%s]: %s",
             package_spec,
-            timeout,
+            result.get("status"),
+            str(result.get("detail", ""))[-500:],
         )
         return False
     except Exception as e:
-        logger.error(
-            "Exception during installation of %s: %s",
-            package_spec,
-            e,
-        )
+        logger.error("Exception during installation of %s: %s", package_spec, e)
         return False
+
 
 
 def ensure_packages_installed(

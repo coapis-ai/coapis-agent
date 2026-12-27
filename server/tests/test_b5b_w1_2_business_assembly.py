@@ -181,8 +181,9 @@ def test_场景绑定_有binding_key走from_ref(assembly_mocks):
         agent_config=cfg,
         request_context={"binding_key": "scene-key-1"},
     )
-    assembly_mocks["from_ref"].assert_called_once_with(
-        "scene-key-1", agent_id="agent-test")
+    # 2026-12-27 6ed445a 起 from_ref 只收 "provider:model" 一个参数
+    # （旧断言多传 agent_id 与新签名不符，本测试对齐已提交的产品行为）
+    assembly_mocks["from_ref"].assert_called_once_with("scene-key-1")
     assembly_mocks["default"].assert_not_called()
 
 

@@ -155,15 +155,65 @@ class LoopGuardMiddleware(MiddlewareBase):
 
         self._observe_stop_phrase(agent, msg)
 
+        # ── 防提前收工自检（波次1，2026-12-26）──────────────────────
+        # 三态：off=与改动前逐字节一致；shadow=行为不变+后台入账攒数据；
+        # enforce=判 done 跳过续跑、判 continue 注入完成标准自检提示。
+        # 决策模型依赖铁律：槽位空/异常/弃权一律 fail-open 回退现行为。
+        from . import loop_prestop
+
+        try:
+            _th = loop_prestop.current_thresholds(agent)
+            _mode = str(getattr(_th, "prestop_mode", "off") or "off")
+            if _mode not in ("off", "shadow", "enforce"):
+                _mode = "off"
+            _bound = (
+                max(1, int(getattr(_th, "prestop_max", _MAX_EXTRA)))
+                if _mode == "enforce"
+                else _MAX_EXTRA
+            )
+        except Exception:  # noqa: BLE001 - 自检读取失败按 off，主链照旧
+            _mode, _bound = "off", _MAX_EXTRA
+
         extra = 0
-        while extra < _MAX_EXTRA and self._auto_continue_allowed(agent, msg):
+        while extra < _bound and self._auto_continue_allowed(agent, msg):
             extra += 1
-            self._inject_auto_continue_hint(agent, msg)
+            if _mode == "enforce":
+                _verdict = await loop_prestop.judge_prestop(
+                    agent, self._tail_context(msg),
+                )
+                if _verdict is not None:
+                    _judgment = str(_verdict.get("judgment") or "abstain")
+                    _gated = _judgment == "done"
+                    self._record_prestop(agent, _verdict, _gated)
+                    if _gated:
+                        # 判"真完成"：不续跑，当前 text-only 即本轮结论
+                        logger.info(
+                            "LoopGuard prestop: done verdict, finalize "
+                            "without continuation (%d round)", extra,
+                        )
+                        break
+                    if _judgment == "continue":
+                        self._inject_prestop_hint(agent, _verdict)
+                    else:
+                        # 弃权：generic hint 照旧（fail-open）
+                        self._inject_auto_continue_hint(agent, msg)
+                else:
+                    # 槽位空（结构性不发射）或异常：回退现行为
+                    self._inject_auto_continue_hint(agent, msg)
+            else:
+                self._inject_auto_continue_hint(agent, msg)
+                if _mode == "shadow":
+                    loop_prestop.fire_prestop_shadow(
+                        agent,
+                        self._tail_context(msg),
+                        getattr(agent, "_loop_gate_chain", None),
+                    )
             logger.info(
-                "LoopGuard auto-continue: text-only (%d/%d); hint + "
-                "re-reasoning",
+                "LoopGuard auto-continue: text-only (%d/%d, prestop=%s); "
+                "hint + re-reasoning",
                 extra,
-                _MAX_EXTRA,
+                _bound,
+                _mode,
             )
             try:
                 next_msg: Msg | None = None
@@ -227,6 +277,51 @@ class LoopGuardMiddleware(MiddlewareBase):
             )
         except Exception:  # noqa: BLE001
             logger.debug("loop_guard: hint injection failed", exc_info=True)
+
+    @staticmethod
+    def _record_prestop(agent: Any, verdict: dict, gated: bool) -> None:
+        """自检判定入账（enforce 轨）。链缺席就留白，不炸主链。"""
+        try:
+            chain = getattr(agent, "_loop_gate_chain", None)
+            if chain is None:
+                return
+            chain.observe_prestop(
+                judgment=str(verdict.get("judgment") or "abstain"),
+                layer=str(verdict.get("layer") or ""),
+                evidence=str(verdict.get("evidence") or ""),
+                gated=bool(gated),
+                mode="enforce",
+            )
+        except Exception:  # noqa: BLE001 - 台账是增强项
+            logger.debug("loop_guard: prestop record failed", exc_info=True)
+
+    @classmethod
+    def _inject_prestop_hint(cls, agent: Any, verdict: dict) -> None:
+        """完成标准自检提示（enforce 判 continue）：原话目标+证据一起给。
+
+        与 generic hint 的区别：generic 只说"别停"，这条把**判官点名的
+        缺口**和**用户原话**塞回去，续跑才有靶子——这是自检闸的价值所在，
+        不是换个文案再喊一遍"继续"。
+        """
+        try:
+            try:
+                query = str(getattr(agent, "_current_query", "") or "")[:600]
+            except Exception:  # noqa: BLE001
+                query = ""
+            evidence = str(verdict.get("evidence") or "").strip()
+            parts = ["自动续跑：完成度自检发现还有未完成的项。"]
+            if query:
+                parts.append(f"用户原话需求：{query}")
+            if evidence:
+                parts.append(f"自检指出缺口：{evidence}")
+            parts.append("请继续工作直到真正完成，不要停在半成品上。")
+            agent.state.append_context(
+                getattr(agent, "name", "user"),
+                [HintBlock(source="loop_prestop", hint="\n".join(parts))],
+            )
+        except Exception:  # noqa: BLE001
+            logger.debug("loop_guard: prestop hint injection failed",
+                         exc_info=True)
 
     @staticmethod
     def _system_hint(agent: Any) -> str:

@@ -367,6 +367,11 @@ class NativeRunnerCompatMixin:
 
         slug = _re.sub(r"[^0-9a-zA-Z]+", "_", str(client_name)).strip("_").lower()
         group_name = f"mcp_{slug}" if slug else "mcp_server"
+        # 原生 Toolkit：没有 .groups 字典/create_tool_group 方法，组在
+        # .tool_groups（list[ToolGroup]）。2026-12-27 W2.0 接线。
+        if not hasattr(self.toolkit, "groups"):
+            self._ensure_mcp_group_native(group_name, client_name)
+            return group_name
         if group_name not in self.toolkit.groups:
             self.toolkit.create_tool_group(
                 group_name,
@@ -383,6 +388,33 @@ class NativeRunnerCompatMixin:
                 self._mcp_group_keywords = {}
             self._mcp_group_keywords[group_name] = tokens
         return group_name
+
+    def _ensure_mcp_group_native(self, group_name: str, client_name: str) -> None:
+        """原生 Toolkit 的组确保：直接操作 tool_groups 列表（幂等）。"""
+        groups_list = getattr(self.toolkit, "tool_groups", None)
+        if groups_list is None:
+            return
+        if any(getattr(g, "name", "") == group_name for g in groups_list):
+            return
+        from agentscope.tool import ToolGroup
+
+        groups_list.append(
+            ToolGroup(
+                name=group_name,
+                description=f"Tools from MCP server '{client_name}'.",
+            ),
+        )
+        import re as _re
+
+        tokens = {
+            t.lower()
+            for t in _re.split(r"[^0-9a-zA-Z]+", str(client_name))
+            if len(t) >= 3
+        }
+        tokens.add(str(client_name).lower())
+        if not isinstance(getattr(self, "_mcp_group_keywords", None), dict):
+            self._mcp_group_keywords = {}
+        self._mcp_group_keywords[group_name] = tokens
 
     def _finalize_mcp_group_description(self, group_name: str, client_name: str) -> None:
         """把 server 的工具名写进组描述（模型发现 MCP 工具的唯一前置依据）。"""
@@ -411,12 +443,16 @@ class NativeRunnerCompatMixin:
         if not clients:
             return
         toolkit = getattr(self, "toolkit", None)
-        if toolkit is None or not hasattr(toolkit, "register_mcp_client"):
-            logger.error(
-                "native track: toolkit lacks register_mcp_client; %d MCP "
-                "client(s) NOT registered (model will not see MCP tools)",
-                len(clients),
-            )
+        if toolkit is None:
+            return
+        if not hasattr(toolkit, "register_mcp_client"):
+            # 原生 Toolkit（W2.0 起 native 轨主形态）没有 register_mcp_client
+            # 方法；MCP 客户端改放 ToolGroup.mcps 结构——原生 _get_schemas
+            # 每次构建 schema 时动态读 group.mcps 并 await client.list_tools()
+            # （_toolkit.py:523，单客户端失败仅 warning 不炸整轮）。
+            # 2026-12-27 实测：缺本分支时 yxbj-mcp + mcp-server-oa 全丢
+            # （[MCP_BROKEN] 2 clients / 0 tools）。
+            await self._register_mcp_clients_native(clients)
             return
         from coapis.app.mcp.description_sanitizer import wrap_client_list_tools
 
@@ -444,6 +480,80 @@ class NativeRunnerCompatMixin:
             "native track: registered %d/%d MCP client(s) into toolkit",
             registered, len(clients),
         )
+
+    async def _register_mcp_clients_native(self, clients: list) -> None:
+        """原生 Toolkit 分支：客户端挂进 ToolGroup.mcps（2026-12-27 接线）。
+
+        - 幂等：按客户端名去重（本方法每轮都被 register_mcp_clients 调）；
+        - 沿用 wrap_client_list_tools 脱敏（与 compat 同语义）；
+        - 组描述写入工具名单（原生 prompt 的 MCP 工具发现依据，等价
+          compat 的 _finalize_mcp_group_description）；
+        - 单客户端失败不阻塞其余。
+        """
+        from coapis.app.mcp.description_sanitizer import wrap_client_list_tools
+
+        groups_list = getattr(self.toolkit, "tool_groups", None)
+        if groups_list is None:
+            logger.error(
+                "native track: toolkit has no tool_groups; %d MCP client(s) "
+                "NOT registered",
+                len(clients),
+            )
+            return
+        registered = 0
+        for client in clients:
+            client_name = str(getattr(client, "name", "") or repr(client))
+            try:
+                client = wrap_client_list_tools(client)
+                group_name = self._ensure_mcp_group(client_name)
+                grp = next(
+                    (g for g in groups_list if getattr(g, "name", "") == group_name),
+                    None,
+                )
+                if grp is None:
+                    logger.warning(
+                        "MCP native: group '%s' missing for client '%s'",
+                        group_name, client_name,
+                    )
+                    continue
+                existing = {
+                    str(getattr(c, "name", ""))
+                    for c in (getattr(grp, "mcps", None) or [])
+                }
+                if client_name in existing:
+                    registered += 1  # 幂等：上一轮已挂
+                    continue
+                grp.mcps.append(client)
+                try:
+                    tools = await client.list_tools()
+                    names = sorted(
+                        str(getattr(t, "name", ""))
+                        for t in tools
+                        if getattr(t, "name", "")
+                    )
+                    if names:
+                        shown = ", ".join(names[:12])
+                        more = f"，等共{len(names)}个" if len(names) > 12 else ""
+                        grp.description = (
+                            f"MCP server '{client_name}' tools: {shown}{more}."
+                        )
+                except Exception:
+                    pass  # 描述拉取失败不阻塞注册
+                registered += 1
+                logger.info(
+                    "MCP native: client '%s' attached to group '%s'",
+                    client_name, group_name,
+                )
+            except Exception as e:
+                logger.warning(
+                    "MCP native: client '%s' registration failed: %s",
+                    client_name, e, exc_info=True,
+                )
+        logger.info(
+            "MCP native: registered %d/%d client(s) into toolkit groups",
+            registered, len(clients),
+        )
+
     def set_console_output_enabled(self, enabled: bool = True) -> None:
         """v1 print 队列开关。native 轨输出走事件泵（stream_utils 管队列），
         这里只记录标志保持契约存在。"""

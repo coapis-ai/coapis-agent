@@ -65,6 +65,7 @@ from .update_api import router as update_router
 from .decisions import router as decisions_router
 from .provider_availability import router as provider_availability_router
 from .config_router import router as config_router_ext
+from .deps import router as deps_router
 from .health import router as health_router
 from .chats import router as chats_router
 from .websocket import router as websocket_router
@@ -159,6 +160,7 @@ router.include_router(provider_availability_router)
 
 # Additional routers (CoApis extensions)
 router.include_router(config_router_ext)
+router.include_router(deps_router)
 router.include_router(health_router)
 router.include_router(chats_router)
 router.include_router(websocket_router)

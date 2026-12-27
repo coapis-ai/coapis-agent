@@ -152,6 +152,17 @@ def ensure_loop_chain(agent: Any) -> Any:
             hub = getter() if callable(getter) else None
         except Exception:  # noqa: BLE001
             hub = None
+        if hub is None:
+            # native 轨断链修复（2026-12-26 实测）：_decision_hub 是 v1
+            # react_agent 的方法，native MRO 全链 0 命中——只认它的话治理卡
+            # 保存的阈值永远到不了 native 闸（只有 env 生效）。回落到全局
+            # 配置（决策中枢面板写的就是这份，保存即生效）。
+            try:
+                from coapis.decision.config import get_hub_config
+
+                hub = get_hub_config()
+            except Exception:  # noqa: BLE001
+                hub = None
         chain = LoopGateChain(
             thresholds=GateThresholds.effective(hub),
             session_id=str(ctx.get("session_id", "") or ""),

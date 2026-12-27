@@ -736,7 +736,11 @@ class LightContextManager(BaseContextManager):
         )
 
         # Commands are handled before the ReAct loop — skip memory search.
-        command_handler = agent.command_handler
+        # getattr 防御：native 轨 CoApisAgentNative 没有 command_handler
+        # 属性（v1 专属，react_agent.py 装配），裸访问抛 AttributeError 会
+        # 把整个 pre_reply 带崩（含下方记忆检索）——2026-12-27 实测每轮
+        # "ContextManagerMiddleware.pre_reply failed" 即此因。
+        command_handler = getattr(agent, "command_handler", None)
         if command_handler is not None and command_handler.is_command(query):
             return None
 

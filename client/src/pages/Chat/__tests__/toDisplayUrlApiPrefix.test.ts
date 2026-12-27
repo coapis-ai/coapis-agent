@@ -57,4 +57,10 @@ describe("toDisplayUrl /api/ 前缀分支", () => {
     expect(a.startsWith("/api/files/preview" + ABS)).toBe(true);
     expect(b.startsWith("/api/files/preview" + ABS)).toBe(true);
   });
+
+  it("data: URI 原样返回，不落我的空间分支（2026-12-27 404 修复）", () => {
+    const dataUri = "data:image/png;base64,iVBORw0KGgo=";
+    expect(toDisplayUrl(dataUri)).toBe(dataUri);
+    expect(toDisplayUrl(dataUri)).not.toContain("myfiles/download");
+  });
 });

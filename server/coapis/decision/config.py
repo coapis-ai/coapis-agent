@@ -44,6 +44,9 @@ POSTS = (
     # v21-C：前置规划岗 —— 判档为复杂任务后、进入推理循环前，先让模型只回答
     # 「这题要分几步做完」。关掉它 = 回退到「计划由模型自己 create_plan」。
     "plan_compose",
+    # 波次1（2026-12-26）：防提前收工自检——text-only 收尾时让决策模型
+    # 复核「真完成还是早停」，单字契约 DONE/CONTINUE（D5·A3 同款教训）。
+    "prestop",
 )
 
 DEFAULTS = {
@@ -203,6 +206,12 @@ DEFAULTS = {
     #   shadow  = 命中只入账不拦——用它攒"该不该点亮"的数据
     #   enforce = 命中即禁止写操作
     "loop_gate_stop_phrase_mode": "off",
+    # 波次1（2026-12-26）：防提前收工自检三态。默认 shadow 起步（D1 拍板）：
+    # 行为与 off 逐字节一致（fire-and-forget 零延迟），只把决策复核入账攒灰度
+    # 数据；enforce 才让判定决定「跳过续跑 / 注入完成标准自检」。
+    "loop_gate_prestop_mode": "shadow",
+    # 自检续跑上限（对齐原 _MAX_EXTRA=2）：防自检自身成为新循环。
+    "loop_gate_prestop_max": 2,
 }
 
 
@@ -477,6 +486,9 @@ class DecisionHubConfig:
     loop_gate_cycle_exit: int = 4
     loop_gate_loop_protection: int = 0
     loop_gate_stop_phrase_mode: str = "off"
+    # 波次1（2026-12-26）：防提前收工自检（消费点 agents/loop_prestop.py）。
+    loop_gate_prestop_mode: str = "shadow"
+    loop_gate_prestop_max: int = 2
     # v19 P2-2 接线（消费点：decision/gateway.py 轮内池子闸）：启动期前 N 轮，
     # 每个岗位**本轮第一格**判断不吃轮内池子闸——判档/计划门禁/计划审查/技能触发
     # 全落在前几轮，池子默认 6 格，工具门禁一多就把启动期判断整批砍掉

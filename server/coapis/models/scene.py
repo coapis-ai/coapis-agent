@@ -122,7 +122,7 @@ class SceneConfig(BaseModel):
     knowledge_bases: List[str] = Field(default_factory=list, description="Bound knowledge bases (preferred)")
     tools: List[str] = Field(default_factory=list, description="Bound tool names (preferred)")
     mcp_servers: List[str] = Field(default_factory=list, description="Bound MCP server keys (preferred)")
-    model: Dict[str, str] = Field(default_factory=dict, description="Bound model {provider_id, model}")
+    model: Dict[str, str] = Field(default_factory=dict, description="Bound model {provider, model_name}（管理台前端实际写法；API 侧 provider_id/model 亦兼容，runner 入口归一）")
     system_prompt: str = Field(default="", description="System prompt for the scene agent")
     welcome_message: str = Field(default="", description="Welcome message for users")
     
@@ -175,7 +175,7 @@ class SceneConfigCreate(BaseModel):
     knowledge_bases: List[str] = Field(default_factory=list, description="Bound knowledge bases (preferred)")
     tools: List[str] = Field(default_factory=list, description="Bound tool names (preferred)")
     mcp_servers: List[str] = Field(default_factory=list, description="Bound MCP server keys (preferred)")
-    model: Dict[str, str] = Field(default_factory=dict, description="Bound model {provider_id, model}")
+    model: Dict[str, str] = Field(default_factory=dict, description="Bound model {provider, model_name}（管理台前端实际写法；API 侧 provider_id/model 亦兼容，runner 入口归一）")
     system_prompt: str = Field(default="", description="System prompt")
     welcome_message: str = Field(default="", description="Welcome message")
     

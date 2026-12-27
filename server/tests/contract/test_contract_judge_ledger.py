@@ -214,6 +214,8 @@ def test_source_whitelist_is_closed_set():
         "selfcheck",
         # B4b：循环闸岗位（闸码在 reason 前缀，按门分桶）
         "loop_gate",
+        # 波次1（2026-12-26）：防提前收工自检（网关判定行 purpose=prestop）
+        "prestop",
     } == set(lc.SOURCES)
 
 

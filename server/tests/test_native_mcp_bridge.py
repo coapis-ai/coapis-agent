@@ -132,3 +132,64 @@ async def test_native_register_mcp_clients_no_clients_is_noop():
     host = _Host(tk, [])
     await host.register_mcp_clients()  # 不炸即可
     assert not any(t.startswith("mcp_") for t in tk.tools)
+
+# ── 2026-12-27 W2.0 原生 Toolkit 分支（真·agentscope Toolkit，无 compat 补丁）──
+
+
+class _FakeNativeToolkit:
+    """最小原生 Toolkit 替身：有 tool_groups 列表，无 register_mcp_client/
+    groups/create_tool_group——与真·agentscope.tool.Toolkit 的探测面一致。"""
+
+    def __init__(self):
+        from agentscope.tool import ToolGroup
+
+        self.tool_groups = [ToolGroup(name="basic", description="base tools")]
+
+
+@pytest.mark.asyncio
+async def test_native_toolkit_clients_attached_to_group_mcps():
+    tk = _FakeNativeToolkit()
+    client = _FakeMcpClient("oa_server", [_FakeMcpTool("oa_create")])
+    host = _Host(tk, [client])
+
+    await host.register_mcp_clients()
+
+    grp = next((g for g in tk.tool_groups if g.name == "mcp_oa_server"), None)
+    assert grp is not None, "MCP 组未创建"
+    names = {getattr(c, "name", "") for c in grp.mcps}
+    assert "oa_server" in names, f"客户端未挂入 group.mcps: {names}"
+    assert "oa_create" in grp.description, f"组描述缺工具名单: {grp.description}"
+
+
+@pytest.mark.asyncio
+async def test_native_toolkit_registration_idempotent():
+    tk = _FakeNativeToolkit()
+    client = _FakeMcpClient("dup_server", [_FakeMcpTool("dup_echo")])
+    host = _Host(tk, [client])
+
+    await host.register_mcp_clients()
+    await host.register_mcp_clients()  # 第二轮：不重复挂
+
+    grp = next((g for g in tk.tool_groups if g.name == "mcp_dup_server"), None)
+    mcps = [getattr(c, "name", "") for c in grp.mcps]
+    assert mcps.count("dup_server") == 1, f"重复挂载: {mcps}"
+
+
+@pytest.mark.asyncio
+async def test_native_toolkit_broken_client_does_not_block_others():
+    class _Broken:
+        name = "broken_native"
+
+        async def list_tools(self):
+            raise RuntimeError("reset")
+
+    tk = _FakeNativeToolkit()
+    good = _FakeMcpClient("good_native", [_FakeMcpTool("good_echo")])
+    host = _Host(tk, [_Broken(), good])
+
+    await host.register_mcp_clients()
+
+    grp = next((g for g in tk.tool_groups if g.name == "mcp_good_native"), None)
+    assert grp is not None and any(
+        getattr(c, "name", "") == "good_native" for c in grp.mcps
+    )

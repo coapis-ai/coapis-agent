@@ -1,5 +1,10 @@
 import { request } from "../request";
-import type { ChannelConfig, SingleChannelConfig } from "../types";
+import type {
+  ChannelConfig,
+  SingleChannelConfig,
+  DepsStatusResponse,
+  DepsInstallResult,
+} from "../types";
 import { useAgentStore } from "../../stores/agentStore";
 
 /** Read current selectedAgent from Zustand store (sync, no hooks). */
@@ -71,4 +76,18 @@ export const channelApi = {
       )}/qrcode/status?token=${encodeURIComponent(token)}`,
       { headers: agentHeaders() },
     ),
+
+  /** 依赖安装状态（2026-12-27 扩展安装中心） */
+  getDepsStatus: () =>
+    request<DepsStatusResponse>("/deps/status", {
+      headers: agentHeaders(),
+    }),
+
+  /** 手动安装某频道的缺失依赖 */
+  installChannelDeps: (channel: string) =>
+    request<DepsInstallResult>("/deps/install", {
+      method: "POST",
+      body: JSON.stringify({ channel }),
+      headers: agentHeaders(),
+    }),
 };

@@ -38,6 +38,7 @@ GATE_ROUND_BUDGET = "round"      # 单轮调用预算耗尽
 GATE_PLAN_DRIFT = "plan_drift"   # 越出计划范围
 GATE_STOP_PHRASE = "stop_phrase"  # 自称完成却继续调写操作
 GATE_FAIL_SIG = "fail_sig"       # 同一工具连续同类失败（签名表归因）
+GATE_PRESTOP = "premature_stop"  # 提前收工自检（决策模型复核完成度，波次1）
 
 GATE_CODES: tuple[str, ...] = (
     GATE_DUPLICATE,
@@ -51,6 +52,7 @@ GATE_CODES: tuple[str, ...] = (
     GATE_PLAN_DRIFT,
     GATE_STOP_PHRASE,
     GATE_FAIL_SIG,
+    GATE_PRESTOP,
     # L1 统一台账归集（2026-12-25）：三处计数机制的判定点正式登记，
     # 治理页从"未登记闸码"升级成正式分桶 + 白话说明。
     "toolcall_guard.exact_dedup",
@@ -76,6 +78,7 @@ GATE_LABELS: dict[str, str] = {
     GATE_PLAN_DRIFT: "越出本轮计划范围",
     GATE_STOP_PHRASE: "自称完成却继续动手",
     GATE_FAIL_SIG: "同一工具连续同类失败",
+    GATE_PRESTOP: "提前收工自检（复核是真完成还是说早话）",
     "toolcall_guard.exact_dedup": "重复调用拦截",
     "toolcall_guard.empty_block": "空结果连击拦截",
     "toolcall_guard.session_warn": "单会话调用量提醒",
@@ -178,6 +181,19 @@ def _norm_stop_mode(raw: Any) -> str:
     return mode if mode in ("off", "shadow", "enforce") else "off"
 
 
+def _env_prestop_mode() -> str:
+    """env 读防早停自检档位：未设 = shadow（D1 拍板的灰度起步档）。
+
+    与 stop_phrase 不同点在**默认档**：那个默认 off（会改行为所以要人开），
+    这个默认 shadow（fire-and-forget 行为中性，开着只为攒数据）。
+    拼错兜底同样落 off——宁可没数据，不让 typo 把主链接进 enforce。
+    """
+    raw = os.getenv("COAPIS_LOOP_GATE_PRESTOP_MODE", "").strip()
+    if not raw:
+        return "shadow"
+    return _norm_stop_mode(raw)
+
+
 # hub 键 → GateThresholds 字段。写在这里而不是散在方法里：新增一个阈值时
 # 只有这一张表需要动，配置侧（DEFAULTS）与闸侧不会各认一套名字。
 _HUB_TO_FIELD: dict[str, str] = {
@@ -193,7 +209,32 @@ _HUB_TO_FIELD: dict[str, str] = {
     "loop_gate_cycle_hint": "cycle_hint",
     "loop_gate_cycle_exit": "cycle_exit",
     "loop_gate_loop_protection": "loop_protection",
+    "loop_gate_prestop_max": "prestop_max",
 }
+
+#: 治理卡「生效来源层」徽标的数据源表：(API 字段名, GateThresholds 字段,
+#: hub 键全名, env 变量名)。:func:`threshold_sources` 按这张表逐字段判
+#: 「当前生效值来自 hub / env / 默认哪一层」——三层继承下这是排查
+#: "我改了怎么没生效"的刚需。表若与 :meth:`GateThresholds.from_env` 各认
+#: 一套 env 名，徽标就会撒谎，故有漂移锁测试
+#: （test_threshold_meta_env_drift_lock）逐名钉死。
+_THRESHOLD_META: tuple[tuple[str, str, str, str], ...] = (
+    ("dedup", "exact_dedup", "loop_gate_exact_dedup", "COAPIS_LOOP_GATE_DEDUP"),
+    ("dup_global", "dup_global", "loop_gate_dup_global", "COAPIS_LOOP_GATE_DUP_GLOBAL"),
+    ("empty_streak", "empty_streak", "loop_gate_empty_streak", "COAPIS_LOOP_GATE_EMPTY"),
+    ("session_warn", "session_warn", "loop_gate_session_warn", "COAPIS_LOOP_GATE_SESSION_WARN"),
+    ("stagnation_similarity", "stagnation_similarity", "loop_gate_stagnant", "COAPIS_LOOP_GATE_STAGNANT"),
+    ("stagnation_force_exit", "stagnation_force_exit", "loop_gate_force_exit", "COAPIS_LOOP_GATE_FORCE_EXIT"),
+    ("round_budget", "round_budget", "loop_gate_round_budget", "COAPIS_LOOP_GATE_ROUND_BUDGET"),
+    ("fail_streak", "fail_streak", "loop_gate_fail_streak", "COAPIS_LOOP_GATE_FAIL_STREAK"),
+    ("fail_cooldown_s", "fail_cooldown_s", "loop_gate_fail_cooldown_s", "COAPIS_LOOP_GATE_FAIL_COOLDOWN"),
+    ("cycle_hint", "cycle_hint", "loop_gate_cycle_hint", "COAPIS_LOOP_GATE_CYCLE_HINT"),
+    ("cycle_exit", "cycle_exit", "loop_gate_cycle_exit", "COAPIS_LOOP_GATE_CYCLE_EXIT"),
+    ("loop_protection", "loop_protection", "loop_gate_loop_protection", "COAPIS_LOOP_GATE_LOOP_PROTECTION"),
+    ("stop_phrase_mode", "stop_phrase_mode", "loop_gate_stop_phrase_mode", "COAPIS_LOOP_GATE_STOP_PHRASE"),
+    ("prestop_mode", "prestop_mode", "loop_gate_prestop_mode", "COAPIS_LOOP_GATE_PRESTOP_MODE"),
+    ("prestop_max", "prestop_max", "loop_gate_prestop_max", "COAPIS_LOOP_GATE_PRESTOP_MAX"),
+)
 
 
 @dataclass(frozen=True)
@@ -221,6 +262,12 @@ class GateThresholds:
     cycle_hint: int = 2          # 无进展循环提示（原 _REASONING_CYCLE_HINT_HITS）
     cycle_exit: int = 4          # 无进展循环强退（原 _REASONING_CYCLE_EXIT_HITS）
     loop_protection: int = 0     # 同工具连击；0 = 沿用 running 字段/回退逻辑
+    # 防提前收工自检（波次1，2026-12-26）：text-only 收尾时决策模型复核
+    # 「真完成还是早停」。三态：off=与改动前一致；shadow=行为不变+后台入账
+    # 攒灰度数据（D1 拍板默认档）；enforce=判 done 跳过续跑、判 continue
+    # 注入完成标准自检提示。消费点 agents/loop_prestop.py。
+    prestop_mode: str = "shadow"
+    prestop_max: int = 2         # 自检续跑上限（对齐原 _MAX_EXTRA=2）
 
     @classmethod
     def from_env(cls) -> "GateThresholds":
@@ -244,6 +291,8 @@ class GateThresholds:
             cycle_hint=_env_int("COAPIS_LOOP_GATE_CYCLE_HINT", 2),
             cycle_exit=_env_int("COAPIS_LOOP_GATE_CYCLE_EXIT", 4),
             loop_protection=_env_int("COAPIS_LOOP_GATE_LOOP_PROTECTION", 0),
+            prestop_mode=_env_prestop_mode(),
+            prestop_max=_env_int("COAPIS_LOOP_GATE_PRESTOP_MAX", 2),
         )
 
     @classmethod
@@ -281,7 +330,49 @@ class GateThresholds:
             mode = _norm_stop_mode(mode)
             if mode != _norm_stop_mode(DEFAULTS["loop_gate_stop_phrase_mode"]):
                 override["stop_phrase_mode"] = mode
+        # prestop 档位同款三态处理（默认档不同：DEFAULTS 是 shadow）
+        pmode = getattr(hub, "loop_gate_prestop_mode", None)
+        if pmode is not None:
+            pmode = _norm_stop_mode(pmode)
+            if pmode != _norm_stop_mode(DEFAULTS["loop_gate_prestop_mode"]):
+                override["prestop_mode"] = pmode
         return replace(base, **override) if override else base
+
+
+def threshold_sources(hub: Any | None = None) -> dict[str, str]:
+    """逐字段判「当前生效值来自哪一层」：``hub`` / ``env`` / ``default``。
+
+    治理卡的来源徽标数据源。判定序与 :meth:`GateThresholds.effective`
+    的优先级一致（hub > env > 默认）：
+
+    * hub 字段离开 DEFAULTS → ``hub``（注意 hub 自身混入了 ``LOOP_GATE_*``
+      env 层，这与 effective() 注释里说的是同一个既定口径，不另发明）；
+    * 否则本闸的 ``COAPIS_LOOP_GATE_*`` env 有值 → ``env``；
+    * 都没有 → ``default``。
+
+    ``hub=None`` 时只判 env/默认（单测与治理页的纯 env 读数场景）。
+    """
+    import os as _os
+
+    from ..decision.config import DEFAULTS
+
+    out: dict[str, str] = {}
+    for api_name, _field, hub_key, env_name in _THRESHOLD_META:
+        src = "default"
+        hv = getattr(hub, hub_key, None) if hub is not None else None
+        if hv is not None:
+            if hub_key.endswith("_mode"):
+                differs = _norm_stop_mode(hv) != _norm_stop_mode(
+                    DEFAULTS.get(hub_key, "off"),
+                )
+            else:
+                differs = hv != DEFAULTS.get(hub_key)
+            if differs:
+                src = "hub"
+        if src == "default" and _os.getenv(env_name, "").strip():
+            src = "env"
+        out[api_name] = src
+    return out
 
 
 @dataclass(frozen=True)
@@ -464,6 +555,30 @@ class LoopGateChain:
         action = "force_text_only" if mode == "enforce" else "observe"
         return self._hit(GATE_STOP_PHRASE, action, detail=str(tool_name))
 
+    # -- 防提前收工自检（波次1）------------------------------------------
+    def observe_prestop(self, *, judgment: str, layer: str = "",
+                        evidence: str = "", gated: bool = False,
+                        mode: str = "") -> GateVerdict:
+        """自检判定入账（loop_prestop 复核后调用；判定逻辑不搬第二套）。
+
+        三种判定共用一个桶 ``premature_stop``，用 action 区分轻重：
+
+        * ``gated=True``（enforce 判 done、跳过续跑）→ ``finalize``；
+        * 其余（shadow 全量、enforce 的 continue/弃权）→ ``observe``。
+
+        口径说实话：shadow 的行是"如果没有 enforce 会怎样"的灰度证据，
+        不是拦截记录——治理页读这两类行时用 action 列区分，别混算。
+        """
+        action = "finalize" if gated else "observe"
+        detail = f"判定={judgment}"
+        if layer:
+            detail += f" 层={layer}"
+        if mode:
+            detail += f" 模式={mode}"
+        if evidence:
+            detail += f" 证据={evidence}"
+        return self._hit(GATE_PRESTOP, action, detail=detail)
+
     # -- 失败签名闸（A1）-------------------------------------------------
     def observe_failure(self, tool_name: str, output: str) -> GateVerdict | None:
         """工具执行后观察一次输出：签名归因 → 连续同类计数 → 达阈值提示换路。
@@ -618,4 +733,6 @@ __all__ = [
     "gate_plan_drift",
     "gate_round_budget",
     "gate_stop_phrase",
+    "threshold_sources",
+    "GATE_PRESTOP",
 ]

@@ -31,9 +31,14 @@ CHANNEL_DEPENDENCIES: dict[str, list[str]] = {
     "discord": ["discord.py>=2.3.0"],
     "telegram": ["python-telegram-bot>=21.0"],
     "matrix": ["matrix-nio>=0.22.0"],
-    "mattermost": ["mattermostdriver>=8.0.0"],
-    "qq": ["napcat-api>=2.0.0"],
-    "onebot": ["pygobot>=1.0.0"],
+    # 2026-12-27 实测修正：以下三频道原声明的 PyPI 包根本不存在
+    # （mattermostdriver / napcat-api / pygobot），且实现从未 import——
+    # 纯幽灵声明，装不上还让状态面板永远报缺。实现实际只用核心依赖：
+    # mattermost→httpx+websockets、qq→aiohttp+websocket-client、
+    # onebot→aiohttp（均已在 requirements.txt）。
+    "mattermost": [],
+    "qq": [],
+    "onebot": [],
 
     # ── Voice / SIP ──
     "voice": ["twilio>=9.0.0"],
@@ -43,7 +48,9 @@ CHANNEL_DEPENDENCIES: dict[str, list[str]] = {
     "mqtt": ["paho-mqtt>=2.0.0"],
 
     # ── iMessage (macOS only) ──
-    "imessage": ["pyatv>=0.10.0"],
+    # 2026-12-27 实测修正：pyatv 是 Apple TV 媒体库，与 iMessage 无关且
+    # 实现从未 import（纯 stdlib：sqlite3 等）。原声明为幽灵依赖。
+    "imessage": [],
 
     # ── Huawei Cloud XiaoYi ──
     "xiaoyi": [],

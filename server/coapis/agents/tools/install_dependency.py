@@ -107,52 +107,32 @@ async def install_dependency(
 
     if manager == "pip":
         spec = f"{package}=={version}" if version else package
-        cmd = ["pip", "install", "--user", spec]
     else:
-        if version:
-            spec = f"{package}@{version}"
-        else:
-            spec = package
-        if global_install:
-            cmd = ["npm", "install", "-g", spec]
-        else:
-            cmd = ["npm", "install", spec]
+        spec = f"{package}@{version}" if version else package
+        if not global_install:
+            # hub 把 npm 钉进共享卷（-g + NPM_CONFIG_PREFIX），
+            # 非全局装在多用户容器里没有隔离收益，一律按全局处理
+            logger.info(
+                "install_dependency: npm non-global install routed to shared prefix",
+            )
 
-    logger.info("Installing dependency: %s", cmd)
-    try:
-        result = await asyncio.to_thread(
-            subprocess.run,
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=300,
-            check=False,
-            env=os.environ,
-        )
-    except subprocess.TimeoutExpired:
-        output = "Installation timed out after 300 seconds."
-        _write_install_log(manager, package, version, False, output)
-        return ToolResponse(
-            content=[TextBlock(type="text", text=output)],
-        )
-    except Exception as e:
-        output = f"Installation error: {e!s}"
-        _write_install_log(manager, package, version, False, output)
-        return ToolResponse(
-            content=[TextBlock(type="text", text=output)],
-        )
+    # 2026-12-27: 统一走 dep_hub——持久化落点、源解析链（镜像/离线）、
+    # 并发锁、install_state 状态表、白名单治理全部继承
+    from coapis.utils.dep_hub import install_package as _hub_install
 
-    stdout = result.stdout or ""
-    stderr = result.stderr or ""
-    output = f"STDOUT:\n{stdout}\nSTDERR:\n{stderr}"
-    success = result.returncode == 0
-    _write_install_log(manager, package, version, success, output)
-
-    if success:
-        text = f"成功安装 {spec}（通过 {manager}）。\n{output}"
+    result = await _hub_install(spec, manager, timeout=300, actor="agent_tool")
+    output = str(result.get("detail", ""))
+    status = result.get("status")
+    if status == "already_installed":
+        text = f"{spec} 已安装（{manager}），跳过。"
+    elif result.get("ok"):
+        text = (
+            f"成功安装 {spec}（通过 {manager}，来源={result.get('source')}）。\n{output}"
+        )
     else:
-        text = f"安装 {spec} 失败（通过 {manager}）。\n{output}"
-
+        text = (
+            f"安装 {spec} 失败（通过 {manager}，状态={status}）。\n{output}"
+        )
     return ToolResponse(
         content=[TextBlock(type="text", text=text)],
     )

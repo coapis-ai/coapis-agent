@@ -49,6 +49,8 @@ export interface LoopGateRecentRow {
 export interface LoopGateThresholds {
   round_budget?: number;
   stop_phrase?: boolean;
+  /** 完成度哨兵三态档位（off/shadow/enforce）；stop_phrase 布尔是旧兼容位 */
+  stop_phrase_mode?: string;
   dedup?: number;
   empty_streak?: number;
   session_warn?: number;
@@ -57,6 +59,16 @@ export interface LoopGateThresholds {
   cycle_hint?: number;
   cycle_exit?: number;
   loop_protection?: number;
+  /** 防提前收工自检三态档位（波次1，2026-12-26）：off/shadow/enforce */
+  prestop_mode?: string;
+  /** 自检续跑上限（enforce 时生效） */
+  prestop_max?: number;
+  /**
+   * 逐字段生效来源层（hub=页面保存 / env=环境变量 / default=默认）。
+   * 后端 threshold_sources() 按 _THRESHOLD_META 逐名判定——三层继承下
+   * "我改了怎么没生效"先看这里，键名与后端 API 字段名一致。
+   */
+  sources?: Record<string, string>;
 }
 
 export interface LoopGatesResponse {
