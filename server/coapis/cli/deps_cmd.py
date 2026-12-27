@@ -113,6 +113,22 @@ def deps_export(out: str, enabled_only: bool, channels: tuple, npm_pkgs: tuple) 
         raise SystemExit(1)
 
 
+@deps_group.command("archive")
+def deps_archive() -> None:
+    """查看乙模式自动归档（安装成功产物已自动落 shared_runtime/offline_archive）。"""
+    from coapis.utils.dep_hub import archive_dir
+
+    a = archive_dir()
+    click.echo(f"归档目录：{a}")
+    if not a.is_dir():
+        click.echo("（目录尚不存在，尚无自动归档产物）")
+        return
+    files = [p for p in a.rglob("*") if p.is_file()]
+    click.echo(f"自动归档产物 {len(files)} 个")
+    for p in sorted(files)[:20]:
+        click.echo(f"  {p.relative_to(a)}")
+
+
 @deps_group.command("import")
 @click.option("--dir", "src", required=True, type=click.Path(exists=True), help="bundle 目录（含 manifest.json）")
 @click.option("--channel", "channel", default=None, help="只安装指定频道的依赖")

@@ -216,9 +216,25 @@ class TestInstallSync:
 # ---------------------------------------------------------------------------
 
 class TestWhitelist:
-    def test_off_allows_silently(self, shared):
+    def test_off_allows_silently(self, shared, monkeypatch):
+        monkeypatch.setenv("COAPIS_DEP_WHITELIST_MODE", "off")
         allowed, reason = dep_hub.check_whitelist("pip", "anything")
         assert allowed and reason == ""
+
+    def test_default_mode_is_audit(self, shared):
+        # 拍板 2026-12-27：不配任何环境变量，默认 audit
+        assert dep_hub.whitelist_mode() == "audit"
+
+    def test_declared_dep_in_patterns(self, shared):
+        pats = dep_hub._whitelist_patterns()
+        assert any("wecom-aibot" in p for p in pats)
+
+    def test_enforce_allows_declared_channel_dep(self, shared, monkeypatch):
+        # 白名单 enforce 下，声明清单内的频道依赖天然放行
+        monkeypatch.setenv("COAPIS_DEP_WHITELIST_MODE", "enforce")
+        monkeypatch.setenv("COAPIS_DEP_WHITELIST", "requests")
+        allowed, _ = dep_hub.check_whitelist("pip", "wecom-aibot-python-sdk>=1.0.0")
+        assert allowed is True
 
     def test_audit_allows_but_records(self, shared, monkeypatch):
         monkeypatch.setenv("COAPIS_DEP_WHITELIST_MODE", "audit")
@@ -240,6 +256,41 @@ class TestWhitelist:
         monkeypatch.setattr(dep_hub, "is_dist_installed", lambda m, s: True)
         r = dep_hub.install_package_sync("requests>=2.31")
         assert r["status"] == "already_installed"  # 过了白名单闸
+
+
+# ---------------------------------------------------------------------------
+# MCP stdio 预检（P0-4）
+# ---------------------------------------------------------------------------
+
+class TestMcpPreflight:
+    def test_missing_command_recorded(self, shared, tmp_path, monkeypatch):
+        from coapis.app.mcp.manager import MCPClientManager
+
+        cfg = SimpleNamespace(
+            transport="stdio", command="definitely-not-a-real-cmd", args=[],
+        )
+        MCPClientManager._preflight_stdio("bad-client", cfg)
+        state = dep_hub.load_install_state()
+        entry = state["packages"].get("mcp:bad-client")
+        assert entry and entry["status"] == "preflight_failed"
+        assert "definitely-not-a-real-cmd" in entry["detail"]
+
+    def test_existing_command_no_record(self, shared):
+        from coapis.app.mcp.manager import MCPClientManager
+
+        cfg = SimpleNamespace(transport="stdio", command="sh", args=[])
+        MCPClientManager._preflight_stdio("ok-client", cfg)
+        state = dep_hub.load_install_state()
+        assert "mcp:ok-client" not in state.get("packages", {})
+
+    def test_http_transport_skipped(self, shared):
+        from coapis.app.mcp.manager import MCPClientManager
+
+        cfg = SimpleNamespace(transport="streamable_http", command="", args=[])
+        MCPClientManager._preflight_stdio("http-client", cfg)
+        state = dep_hub.load_install_state()
+        assert "packages" not in dep_hub.load_install_state() or \
+            "mcp:http-client" not in dep_hub.load_install_state()["packages"]
 
 
 # ---------------------------------------------------------------------------

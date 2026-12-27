@@ -315,6 +315,7 @@ class MCPClientManager:
                 self._clients[key] = client
             return
 
+        self._preflight_stdio(key, client_config)
         client = self._build_client(client_config, key)
         try:
             await asyncio.wait_for(client.connect(), timeout=timeout)
@@ -330,6 +331,36 @@ class MCPClientManager:
                 await client.close()
                 return
             self._clients[key] = client
+
+    @staticmethod
+    def _preflight_stdio(key: str, client_config: "MCPClientConfig") -> None:
+        """P0-4：stdio 型 MCP 启动前预检 command 可用性。
+
+        命令不存在（npx 未装/包名写错/离线环境缺 node）时立刻把结构化
+        原因写进 dep_hub 状态表，控制台面板可见——不再等 30s 超时后
+        只剩一条 MCP_BROKEN 日志。预检只探测不拦截：连接仍照常尝试。
+        """
+        if (client_config.transport or "stdio") != "stdio":
+            return
+        command = (client_config.command or "").strip()
+        if not command:
+            return
+        import shutil as _shutil
+
+        if _shutil.which(command) is None:
+            from ...utils.dep_hub import record_event
+
+            hint = ""
+            if command in ("npx", "npm", "node"):
+                hint = "（离线环境请先安装 Node.js，或用 coapis deps import 从离线包安装）"
+            record_event(
+                "mcp", key, "preflight_failed",
+                f"stdio 命令不存在：{command}{hint}", actor="mcp_manager",
+            )
+            logger.warning(
+                "MCP client '%s' preflight: command %r not found %s",
+                key, command, hint,
+            )
 
     @staticmethod
     async def _force_cleanup_client(client: Any) -> None:

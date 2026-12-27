@@ -31,7 +31,9 @@
 4. **状态可见**：结构化状态表 ``$SHARED/state/install_state.json``，
    控制台面板经 ``/api/deps/*`` 读取。
 5. **治理**：per-package 文件锁防并发撞 pip/npm；白名单
-   （``COAPIS_DEP_WHITELIST`` + ``COAPIS_DEP_WHITELIST_MODE=off|audit|enforce``）；
+   （``COAPIS_DEP_WHITELIST`` + ``COAPIS_DEP_WHITELIST_MODE=off|audit|enforce``，
+   默认 ``audit``；声明依赖清单内的包天然放行）；成功安装产物自动归档进
+   ``$SHARED/offline_archive``（离线供给乙模式，2026-12-27 拍板）；
    ``install.log`` 审计续写。
 """
 
@@ -104,8 +106,13 @@ def is_offline_mode() -> bool:
     return os.environ.get("COAPIS_OFFLINE", "0").strip() in ("1", "true", "True", "yes")
 
 
+def archive_dir() -> Path:
+    """乙模式归档目录：安装成功产物自动落这里（拍板 2026-12-27）。"""
+    return shared_runtime_dir() / "offline_archive"
+
+
 def _ensure_dirs() -> None:
-    for d in (_state_dir(), _locks_dir()):
+    for d in (_state_dir(), _locks_dir(), archive_dir()):
         try:
             d.mkdir(parents=True, exist_ok=True)
         except Exception as e:  # pragma: no cover - fs 异常不阻断主流程
@@ -172,7 +179,7 @@ def record_event(
         packages = state.setdefault("packages", {})
         old = packages.get(key)
         prev_installed = old.get("installed_at") if isinstance(old, dict) else None
-        if status == "installed":
+        if status in ("installed", "already_installed"):
             # 保留首次安装时间，重复安装只刷新 updated_at
             entry["installed_at"] = prev_installed or now
         else:
@@ -200,13 +207,31 @@ def record_event(
 # 白名单治理
 # ---------------------------------------------------------------------------
 
+def _declared_patterns() -> list[str]:
+    """声明依赖清单（频道 CHANNEL_DEPENDENCIES）→ 白名单条目。
+
+    拍板（2026-12-27）：白名单默认开——清单内的包天然放行，
+    ``COAPIS_DEP_WHITELIST`` 环境变量只做增量。
+    """
+    pats: list[str] = []
+    try:
+        for deps in _channel_dependencies().values():
+            for spec in deps:
+                pats.append(dist_name_from_spec(spec))
+    except Exception:
+        pass
+    return pats
+
+
 def _whitelist_patterns() -> list[str]:
     raw = os.environ.get("COAPIS_DEP_WHITELIST", "")
-    return [p.strip() for p in raw.split(",") if p.strip()]
+    extra = [p.strip() for p in raw.split(",") if p.strip()]
+    return _declared_patterns() + extra
 
 
 def whitelist_mode() -> str:
-    mode = os.environ.get("COAPIS_DEP_WHITELIST_MODE", "off").strip().lower()
+    # 默认 audit（2026-12-27 拍板：白名单默认开，enforce 需显式配置）
+    mode = os.environ.get("COAPIS_DEP_WHITELIST_MODE", "audit").strip().lower()
     return mode if mode in ("off", "audit", "enforce") else "off"
 
 
@@ -530,6 +555,7 @@ def install_package_sync(
     stderr = (proc.stderr or "")[-1500:]
     output = f"STDOUT:\n{stdout}\nSTDERR:\n{stderr}"
     if proc.returncode == 0:
+        _archive_artifact(manager, spec, offline_hit)
         record_event(manager, spec, "installed", output, source=source, actor=actor)
         _ensure_shared_on_path()
         logger.info(
@@ -715,6 +741,39 @@ def import_deps_sync(
             os.environ.pop("COAPIS_OFFLINE_DIR", None)
         else:
             os.environ["COAPIS_OFFLINE_DIR"] = prev_offline
+
+
+def _archive_artifact(manager: str, spec: str, offline_hit: Optional[Path]) -> None:
+    """乙模式：成功安装的产物自动归档进 offline_archive（best-effort）。
+
+    - 离线命中安装：把原始包文件复制进归档（有网 export 的等价补充）。
+    - 在线安装：pip 无法可靠拿到刚下载的 wheel，跳过（export 走
+      pip download 全量）；npm 在缓存里找刚解包的 tgz 复制。
+    """
+    try:
+        adir = archive_dir() / manager
+        adir.mkdir(parents=True, exist_ok=True)
+        if offline_hit is not None and offline_hit.is_file():
+            dst = adir / offline_hit.name
+            if not dst.exists():
+                shutil.copy2(offline_hit, dst)
+            return
+        if manager != "npm":
+            return
+        # npm：缓存 _cacache 里按包名找最新 tgz（content-addressed，尽力而为）
+        name = dist_name_from_spec(spec).lstrip("@").replace("/", "-")
+        cache = Path(os.environ.get("npm_config_cache") or "")
+        if not cache.is_dir():
+            return
+        hits = sorted(cache.rglob(name + "*"), key=lambda p: p.stat().st_mtime,
+                      reverse=True)[:1]
+        for h in hits:
+            if h.is_file() and h.suffix in (".tgz", ".gz"):
+                dst = adir / h.name
+                if not dst.exists():
+                    shutil.copy2(h, dst)
+    except Exception as e:  # 归档失败不影响安装结果
+        logger.debug("dep_hub: archive artifact failed: %s", e)
 
 
 def _newest_artifacts(directory: Path, spec: str) -> list[Path]:
