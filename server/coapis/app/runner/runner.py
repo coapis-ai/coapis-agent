@@ -2317,6 +2317,16 @@ class AgentRunner(Runner):
                                 }
                                 logger.info(
                                     "[SceneModel] 节点级模型覆盖生效: %s", _ov)
+                        # §50.1（2026-12-27）节点级系统提示词覆盖：企业版
+                        # 工作流步骤节点 data.system_prompt 经 metadata 下传，
+                        # 命中即覆盖场景人设（节点级 > 场景级），消费端是
+                        # agent_business._build_sys_prompt 读的同一键。
+                        _ov_sys = str(_ov_md.get("system_prompt_override") or "").strip()
+                        if _ov_sys:
+                            base_request_context["scene_system_prompt"] = _ov_sys
+                            logger.info(
+                                "[SceneModel] 节点级系统提示词覆盖生效（%d 字）",
+                                len(_ov_sys))
             except Exception as _ov_exc:  # noqa: BLE001
                 logger.warning("[SceneModel] 节点级模型覆盖解析失败: %s", _ov_exc)
 
