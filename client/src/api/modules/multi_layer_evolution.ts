@@ -120,10 +120,6 @@ export const reviewExperience = (
   return request(`/evolution/review/${experienceId}?${params.toString()}`, { method: 'POST' });
 };
 
-export const getReviewLog = (limit: number = 50): Promise<{ log: any[]; total: number }> => {
-  return request(`/evolution/review-log?limit=${limit}`);
-};
-
 // ==================== 归档管理 API ====================
 
 export const listArchivedEntries = (
@@ -172,26 +168,4 @@ export const demoteFromFoundation = (
     body: JSON.stringify({ comment }),
     headers: { 'Content-Type': 'application/json' },
   });
-};
-
-// ==================== 配置管理 API ====================
-
-export const getEvolutionConfig = () => {
-  return request('/evolution/config');
-};
-
-export const updateEvolutionConfig = (config: any) => {
-  return request('/evolution/config', {
-    method: 'PUT',
-    body: JSON.stringify(config),
-    headers: { 'Content-Type': 'application/json' },
-  });
-};
-
-export const enableEvolution = () => {
-  return request('/evolution/enable', { method: 'POST' });
-};
-
-export const disableEvolution = () => {
-  return request('/evolution/disable', { method: 'POST' });
 };
