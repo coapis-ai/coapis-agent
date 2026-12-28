@@ -22,25 +22,43 @@ export default defineConfig({
     MOBILE: false,
   },
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-      "@enterprise": path.resolve(__dirname, "./src/enterprise"),
-      "@coapis-c2a/renderer": path.resolve(
-        __dirname,
-        "./vendor/coapis-c2a/typescript/c2a-renderer-react/src",
-      ),
+    // 2026-12-28：alias 从对象改数组。原因——对象形式的字符串 key 做【前缀匹配】，
+    // 把深路径导入 `@agentscope-ai/chat/lib/...` 也重写成 `lib/index.js/lib/...`，
+    // 解析失败（ResponseStepsFold 深导入 SDK 内部组件时踩中）。改成数组 + 正则
+    // 精确匹配：只匹配裸包名 `@agentscope-ai/chat`，深路径放行给 vite resolver
+    // 正常解析（自动补 .js）。构建侧 vite.config.ts 本就没有这两个 alias，不受影响。
+    alias: [
+      { find: "@", replacement: path.resolve(__dirname, "./src") },
+      {
+        find: "@enterprise",
+        replacement: path.resolve(__dirname, "./src/enterprise"),
+      },
+      {
+        find: "@coapis-c2a/renderer",
+        replacement: path.resolve(
+          __dirname,
+          "./vendor/coapis-c2a/typescript/c2a-renderer-react/src",
+        ),
+      },
       // 这两个包只写了 "module" 字段、没写 "main"/"exports"：
       // Vite 构建走 module，Node 解析（vitest 的执行侧）走 main → 解析不到入口，
       // 报 "Failed to resolve entry for package"。构建侧不用动，测试侧显式指到 lib。
-      "@agentscope-ai/chat": path.resolve(
-        __dirname,
-        "./node_modules/@agentscope-ai/chat/lib/index.js",
-      ),
-      "@agentscope-ai/design": path.resolve(
-        __dirname,
-        "./node_modules/@agentscope-ai/design/lib/index.js",
-      ),
-    },
+      // 用 ^...$ 精确匹配裸包名，深路径（/lib/...）不被重写。
+      {
+        find: /^@agentscope-ai\/chat$/,
+        replacement: path.resolve(
+          __dirname,
+          "./node_modules/@agentscope-ai/chat/lib/index.js",
+        ),
+      },
+      {
+        find: /^@agentscope-ai\/design$/,
+        replacement: path.resolve(
+          __dirname,
+          "./node_modules/@agentscope-ai/design/lib/index.js",
+        ),
+      },
+    ],
   },
   test: {
     environment: "jsdom",

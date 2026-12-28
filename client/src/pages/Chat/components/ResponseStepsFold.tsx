@@ -43,10 +43,17 @@ import {
   AgentScopeRuntimeMessageType,
 } from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/types.js";
 import { useChatAnywhereOptions } from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/Context/ChatAnywhereOptionsContext";
+import type { IAgentScopeRuntimeMessage } from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/types";
 import styles from "./ResponseStepsFold.module.css";
 
-/** mergeToolMessages 之后的单条消息（结构由 SDK 决定，这里只读 type/id）。 */
+/**
+ * mergeToolMessages 之后的单条消息。结构由 SDK 决定（IAgentScopeRuntimeMessage），
+ * 这里只读 type/id，所以放宽成可选字段 + 索引签名；传给 SDK 组件时再 cast 回去。
+ */
 type MergedMessage = { id?: string; type?: string; [k: string]: unknown };
+
+/** 传给 SDK 内部组件（Message/Tool/Reasoning/Error）的 data prop。 */
+type SdkMessageData = IAgentScopeRuntimeMessage;
 
 export interface ResponseMessageGroup {
   /** 进折叠卡的步骤（工具调用 + 思考）。 */
@@ -143,9 +150,9 @@ const StepsFoldCard: React.FC<{ steps: MergedMessage[] }> = ({ steps }) => {
         <div className={styles.foldBody} data-testid="steps-fold-body">
           {steps.map((m) =>
             m?.type === AgentScopeRuntimeMessageType.REASONING ? (
-              <Reasoning data={m} key={m.id} />
+              <Reasoning data={m as unknown as SdkMessageData} key={m.id} />
             ) : (
-              <Tool data={m} key={m.id} />
+              <Tool data={m as unknown as SdkMessageData} key={m.id} />
             ),
           )}
         </div>
@@ -160,29 +167,33 @@ const CoApisFoldedResponse: React.FC<{
   isLast?: boolean;
   groups: ResponseMessageGroup;
 }> = ({ data, isLast, groups }) => {
+  // 无 Provider 时 useChatAnywhereOptions 的 selector 抛错被 catch 返回 {}，
+  // 所以 avatar/nick 要用 string 检查兜底（测试环境无 Provider）。
   const avatar = useChatAnywhereOptions(
     (v) => (v as { welcome?: { avatar?: string } }).welcome?.avatar,
   );
   const nick = useChatAnywhereOptions(
     (v) => (v as { welcome?: { nick?: string } }).welcome?.nick,
   );
+  const avatarUrl = typeof avatar === "string" ? avatar : "";
+  const nickText = typeof nick === "string" ? nick : "";
   return (
     <>
-      {avatar ? (
+      {avatarUrl ? (
         <Flex align="center" gap={8} style={{ marginBottom: 8 }}>
-          <Avatar src={avatar} />
-          {nick ? <span>{nick}</span> : null}
+          <Avatar src={avatarUrl} />
+          {nickText ? <span>{nickText}</span> : null}
         </Flex>
       ) : null}
       <StepsFoldCard steps={groups.steps} />
       {groups.texts.map((m) => (
-        <Message data={m} key={m.id} />
+        <Message data={m as unknown as SdkMessageData} key={m.id} />
       ))}
       {groups.pinned.map((m) =>
         m?.type === AgentScopeRuntimeMessageType.ERROR ? (
-          <ErrorCard data={m} key={m.id} />
+          <ErrorCard data={m as unknown as SdkMessageData} key={m.id} />
         ) : (
-          <Tool data={m} isApproval key={m.id} />
+          <Tool data={m as unknown as SdkMessageData} isApproval key={m.id} />
         ),
       )}
       {data?.error ? <ErrorCard data={data.error as never} /> : null}
@@ -206,7 +217,7 @@ export function renderCoApisResponse({
 }): React.ReactNode {
   const messages = AgentScopeRuntimeResponseBuilder.mergeToolMessages(
     (data?.output ?? []) as never,
-  ) as MergedMessage[];
+  ) as unknown as MergedMessage[];
   const groups = groupResponseMessages(messages);
   if (!shouldFoldResponse(data, groups)) return fallback();
   return (

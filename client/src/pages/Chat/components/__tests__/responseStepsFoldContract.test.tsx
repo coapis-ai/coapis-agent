@@ -111,7 +111,7 @@ describe("shouldFoldResponse 折叠判定", () => {
   it("已完成 + 有步骤 → 折", () => {
     expect(
       shouldFoldResponse(
-        { status: AgentScopeRuntimeRunStatus.COMPLETED },
+        { status: AgentScopeRuntimeRunStatus.Completed },
         groups,
       ),
     ).toBe(true);
@@ -120,7 +120,7 @@ describe("shouldFoldResponse 折叠判定", () => {
   it("流式中（in_progress）+ 有步骤 → 不折", () => {
     expect(
       shouldFoldResponse(
-        { status: AgentScopeRuntimeRunStatus.IN_PROGRESS },
+        { status: AgentScopeRuntimeRunStatus.InProgress },
         groups,
       ),
     ).toBe(false);
@@ -129,7 +129,7 @@ describe("shouldFoldResponse 折叠判定", () => {
   it("已完成 + 无步骤（纯文本回答）→ 不折", () => {
     expect(
       shouldFoldResponse(
-        { status: AgentScopeRuntimeRunStatus.COMPLETED },
+        { status: AgentScopeRuntimeRunStatus.Completed },
         { steps: [], texts: [], pinned: [] },
       ),
     ).toBe(false);
@@ -139,13 +139,20 @@ describe("shouldFoldResponse 折叠判定", () => {
 describe("renderCoApisResponse 入口", () => {
   const completedData = {
     id: "run-1",
-    status: AgentScopeRuntimeRunStatus.COMPLETED,
+    status: AgentScopeRuntimeRunStatus.Completed,
     output: [
       {
         id: "call-1",
         type: AgentScopeRuntimeMessageType.PLUGIN_CALL,
-        name: "web_search",
-        content: [{ type: "plugin_call", id: "call-1", name: "web_search" }],
+        // mergeToolMessages 要求 tool input 消息的 content[0].data 带 call_id/name
+        // （Builder.js:234 content.data.call_id）——真实 wire_stream 的 plugin_call
+        // content[0] 是 DataContent{type:"data", data:{call_id,name,arguments}}。
+        content: [
+          {
+            type: "data",
+            data: { call_id: "call-1", name: "web_search", arguments: "" },
+          },
+        ],
       },
       {
         id: "msg-1",
@@ -168,7 +175,7 @@ describe("renderCoApisResponse 入口", () => {
   it("流式中 → 调 fallback 原样渲染", () => {
     const fallback = vi.fn(() => <div>fallback</div>);
     render(
-      <>{renderCoApisResponse({ data: { ...completedData, status: AgentScopeRuntimeRunStatus.IN_PROGRESS }, fallback })}</>,
+      <>{renderCoApisResponse({ data: { ...completedData, status: AgentScopeRuntimeRunStatus.InProgress }, fallback })}</>,
     );
     expect(fallback).toHaveBeenCalledTimes(1);
     expect(screen.getByText("fallback")).toBeInTheDocument();
@@ -178,7 +185,7 @@ describe("renderCoApisResponse 入口", () => {
   it("已完成 + 纯文本（无步骤）→ 调 fallback", () => {
     const fallback = vi.fn(() => <div>fallback</div>);
     render(
-      <>{renderCoApisResponse({ data: { id: "r", status: AgentScopeRuntimeRunStatus.COMPLETED, output: [{ id: "m", type: AgentScopeRuntimeMessageType.MESSAGE, content: [{ type: "text", text: "hi" }] }] }, fallback })}</>,
+      <>{renderCoApisResponse({ data: { id: "r", status: AgentScopeRuntimeRunStatus.Completed, output: [{ id: "m", type: AgentScopeRuntimeMessageType.MESSAGE, content: [{ type: "text", text: "hi" }] }] }, fallback })}</>,
     );
     expect(fallback).toHaveBeenCalledTimes(1);
   });
@@ -248,12 +255,23 @@ describe("SDK 深导入存在性（升级哨兵）", () => {
       >("@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Response/Builder")
     ).default;
 
-    expect(typeof Message).toBe("function");
-    expect(typeof Tool).toBe("function");
-    expect(typeof Reasoning).toBe("function");
-    expect(typeof ErrorCard).toBe("function");
-    expect(typeof Actions).toBe("function");
-    expect(typeof Builder).toBe("object");
+    // Message/Tool 是 React.memo 包裹（typeof "object"），Reasoning/Error/Actions
+    // 是普通函数组件（typeof "function"）。哨兵只要求"是有效组件、非 undefined"。
+    for (const [name, mod] of [
+      ["Message", Message],
+      ["Tool", Tool],
+      ["Reasoning", Reasoning],
+      ["Error", ErrorCard],
+      ["Actions", Actions],
+    ] as const) {
+      expect(mod, name).toBeTruthy();
+      expect(
+        ["function", "object"].includes(typeof mod),
+        `${name} 应为函数或 memo/forwardRef 对象`,
+      ).toBe(true);
+    }
+    // Builder 是 class（编译后 typeof "function"），静态方法 mergeToolMessages/maybeDone。
+    expect(typeof Builder).toBe("function");
     expect(typeof Builder.mergeToolMessages).toBe("function");
     expect(typeof Builder.maybeDone).toBe("function");
   });
