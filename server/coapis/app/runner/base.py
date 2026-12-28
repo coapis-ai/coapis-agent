@@ -76,8 +76,13 @@ class CoApisRunner:
 
     @property
     def _health(self) -> bool:
-        """上游 ``Runner._health``：启动位（CoApis 只读不写，见 workspace 探针）。"""
+        """上游 ``Runner._health``：启动位的读取视图（写入走下方 setter）。"""
         return self._started
+
+    @_health.setter
+    def _health(self, value: bool) -> None:
+        """兼容 workspace 懒构建路径的手动健康标记（映射到启动位）。"""
+        self._started = bool(value)
 
     async def stream_query(
         self,
