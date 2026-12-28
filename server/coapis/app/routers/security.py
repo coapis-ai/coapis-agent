@@ -45,16 +45,10 @@ router = APIRouter(tags=["security"])
 
 # ── Storage paths ───────────────────────────────────────────────────
 SECURITY_DIR = DATA_DIR / "config" / "security"
-FILE_GUARD_FILE = SECURITY_DIR / "file_guard.json"
 SKILL_SCANNER_FILE = SECURITY_DIR / "skill_scanner.json"
 ALLOW_NO_AUTH_FILE = SECURITY_DIR / "allow_no_auth_hosts.json"
 BLOCKED_HISTORY_FILE = SECURITY_DIR / "blocked_history.json"
 # ── Default configs ─────────────────────────────────────────────────
-
-DEFAULT_FILE_GUARD: Dict[str, Any] = {
-    "enabled": True,
-    "paths": ["/etc/shadow", "/etc/passwd", "/root/.ssh"],
-}
 
 DEFAULT_SKILL_SCANNER: Dict[str, Any] = {
     "mode": "warn",
@@ -82,30 +76,6 @@ def _save_json(path: Path, data: Dict[str, Any]) -> None:
     """Save JSON config."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
-
-
-# ── File Guard ──────────────────────────────────────────────────────
-
-@router.get("/config/security/file-guard")
-@require_permission("admin:admin")
-async def get_file_guard(request: Request) -> Dict[str, Any]:
-    """Get File Guard configuration."""
-    return _load_json(FILE_GUARD_FILE, DEFAULT_FILE_GUARD)
-
-
-@router.put("/config/security/file-guard")
-@require_permission("admin:admin")
-async def update_file_guard(
-    request: Request,
-    body: Dict[str, Any] = Body(...),
-) -> Dict[str, Any]:
-    """Update File Guard configuration."""
-    cfg = _load_json(FILE_GUARD_FILE, DEFAULT_FILE_GUARD)
-    for key in ("enabled", "paths"):
-        if key in body:
-            cfg[key] = body[key]
-    _save_json(FILE_GUARD_FILE, cfg)
-    return cfg
 
 
 # ── Skill Scanner ───────────────────────────────────────────────────

@@ -30,6 +30,7 @@ from ..permissions.decorators import require_permission
 from coapis.constant import SYSTEM_DIR
 from fastapi import APIRouter, HTTPException, Body
 from fastapi.requests import Request
+from ..channels.qrcode_auth_handler import QRCODE_AUTH_HANDLERS, generate_qrcode_image
 
 logger = logging.getLogger(__name__)
 
@@ -443,3 +444,54 @@ async def update_acp_agent_config(
     config["acp"]["agents"][agent_name] = payload
     _save_config(request, config)
     return payload
+
+
+# ── Unified QR code endpoints for all channels ─────────────────────────────
+# 2026-12-27 自被禁用的旧 config.py 搬入：控制台 ChannelDrawer 的钉钉/企微/
+# 微信扫码绑定一直在调这两条端点，config_router 迁移时漏搬导致 404。
+# 处理器逻辑零改动，仅路径补齐 /config 前缀（本文件路由带字面量前缀）。
+
+
+@router.get(
+    "/config/channels/{channel}/qrcode",
+    summary="Get channel authorization QR code",
+    description=(
+        "Fetch a QR code image (base64 PNG) for the given channel. "
+        "Supported channels: " + ", ".join(QRCODE_AUTH_HANDLERS.keys())
+    ),
+)
+@require_permission("admin:admin")
+async def get_channel_qrcode(request: Request, channel: str) -> dict:
+    """Return {qrcode_img, poll_token} for the requested channel."""
+    handler = QRCODE_AUTH_HANDLERS.get(channel)
+    if handler is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"QR code not supported for channel: {channel}",
+        )
+
+    result = await handler.fetch_qrcode(request)
+    qrcode_img = generate_qrcode_image(result.scan_url)
+    return {"qrcode_img": qrcode_img, "poll_token": result.poll_token}
+
+
+@router.get(
+    "/config/channels/{channel}/qrcode/status",
+    summary="Poll channel QR code authorization status",
+)
+@require_permission("admin:admin")
+async def get_channel_qrcode_status(
+    request: Request,
+    channel: str,
+    token: str,
+) -> dict:
+    """Return {status, credentials} for the requested channel."""
+    handler = QRCODE_AUTH_HANDLERS.get(channel)
+    if handler is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"QR code not supported for channel: {channel}",
+        )
+
+    result = await handler.poll_status(token, request)
+    return {"status": result.status, "credentials": result.credentials}

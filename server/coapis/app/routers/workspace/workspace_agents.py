@@ -321,6 +321,28 @@ async def get_my_agent(
     return _agent_to_summary(agent_id, scope, username=username)
 
 
+@router.put("/workspace/agents/reorder")
+async def reorder_my_agents(
+    request: Request,
+    payload: ReorderAgentsRequest = Body(...),
+) -> Dict[str, Any]:
+    """调整智能体排序."""
+    username = _get_username(request)
+    
+    # 存储用户级排序
+    order_dir = WORKSPACES_DIR / username / "agent_order"
+    order_dir.mkdir(parents=True, exist_ok=True)
+    order_file = order_dir / "order.json"
+    
+    with open(order_file, "w") as f:
+        json.dump({"agent_ids": payload.agent_ids}, f)
+    
+    return {
+        "success": True,
+        "agent_ids": payload.agent_ids,
+    }
+
+
 @router.put("/workspace/agents/{agent_id}")
 async def update_my_agent(
     request: Request,
@@ -477,28 +499,6 @@ async def delete_my_agent(
         )
     
     return {"success": True, "agent_id": agent_id}
-
-
-@router.put("/workspace/agents/reorder")
-async def reorder_my_agents(
-    request: Request,
-    payload: ReorderAgentsRequest = Body(...),
-) -> Dict[str, Any]:
-    """调整智能体排序."""
-    username = _get_username(request)
-    
-    # 存储用户级排序
-    order_dir = WORKSPACES_DIR / username / "agent_order"
-    order_dir.mkdir(parents=True, exist_ok=True)
-    order_file = order_dir / "order.json"
-    
-    with open(order_file, "w") as f:
-        json.dump({"agent_ids": payload.agent_ids}, f)
-    
-    return {
-        "success": True,
-        "agent_ids": payload.agent_ids,
-    }
 
 
 @router.post("/workspace/agents/{agent_id}/toggle")

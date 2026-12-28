@@ -14,12 +14,14 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Root router - Root and version endpoints (CoApis console compatible)."""
+"""Root router - root endpoint (CoApis console compatible)."""
 
 import logging
 from typing import Dict, Any
 
 from fastapi import APIRouter, Request
+
+from ...__version__ import __version__
 
 logger = logging.getLogger(__name__)
 
@@ -31,12 +33,6 @@ async def root(request: Request) -> Dict[str, Any]:
     """Root endpoint."""
     return {
         "name": "coapis",
-        "version": "0.1.0",
+        "version": __version__,
         "status": "running",
     }
-
-
-@router.get("/version")
-async def get_version(request: Request) -> Dict[str, Any]:
-    """Get version information."""
-    return {"version": "0.1.0"}

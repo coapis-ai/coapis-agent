@@ -101,7 +101,6 @@ from ..onboarding import router as onboarding_router
 from ...recommendation import router as recommendation_router
 from ..search import router as search_router
 from ..i18n import router as i18n_router
-from ..config_hot_reload import router as config_reload_router
 from ..theme import router as theme_router
 from ..monitoring import monitoring_router
 from ..external_login import external_login_router
@@ -145,9 +144,6 @@ router.include_router(token_usage_router)
 router.include_router(usage_session_router)
 router.include_router(agent_stats_router)
 router.include_router(auth_router)
-# files_router is included directly in _app.py — skip here to avoid double registration
-# router.include_router(files_router)
-# router.include_router(files_router)
 router.include_router(settings_router)
 router.include_router(plugins_router)
 router.include_router(backup_router)
@@ -204,7 +200,6 @@ router.include_router(onboarding_router)
 router.include_router(recommendation_router)
 router.include_router(search_router)
 router.include_router(i18n_router)
-router.include_router(config_reload_router)
 router.include_router(theme_router)
 router.include_router(admin_agent_eval_router)
 router.include_router(admin_providers_router)

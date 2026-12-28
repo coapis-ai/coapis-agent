@@ -17,6 +17,8 @@ the removed endpoints answer 404, and every guard route reads the same YAML.
 """
 from __future__ import annotations
 
+from collections import Counter
+
 import re
 from pathlib import Path
 
@@ -93,20 +95,57 @@ def _build_app() -> FastAPI:
     return app
 
 
-def _routes(app: FastAPI):
+def _walk(routes, prefix=""):
+    """Flatten the router tree, resolving lazy ``_IncludedRouter`` wrappers.
+
+    ``app.routes`` only exposes top-level entries; everything mounted via
+    ``include_router`` sits behind a lazy wrapper whose real full path is
+    ``include_context.prefix + original_router tree``.  Reading
+    ``app.routes`` naively sees ZERO guard routes, so every uniqueness
+    assertion in this file used to pass vacuously -- the exact blind spot
+    that let a live ``/config/security/file-guard`` duplicate survive into
+    production (measured 2026-12-27: security.py's orphan-JSON handler
+    shadowed tool_guard.py's single-source handler by registration order).
+    """
     out = []
-    for r in app.routes:
-        path = getattr(r, "path", None)
-        if path and any(path == "/api" + p for p in GUARD_PATHS):
-            out.append((path, getattr(r, "methods", set()), r.endpoint.__name__))
+    for r in routes:
+        ctx = getattr(r, "include_context", None)
+        orig = getattr(r, "original_router", None)
+        sub = getattr(r, "routes", None)
+        if ctx is not None and orig is not None:
+            out.extend(_walk(orig.routes, prefix + (getattr(ctx, "prefix", "") or "")))
+        elif orig is not None:
+            out.extend(_walk(orig.routes, prefix))
+        elif sub is not None:
+            out.extend(_walk(sub, prefix + str(getattr(r, "path", "") or "")))
+        elif getattr(r, "methods", None):
+            out.append((
+                prefix + str(getattr(r, "path", "") or ""),
+                getattr(r, "methods", set()),
+                getattr(getattr(r, "endpoint", None), "__name__", "?"),
+            ))
     return out
 
 
-def test_no_duplicate_guard_routes():
-    dup = [
-        p for p in GUARD_PATHS
-        if len([m for m in _routes(_build_app()) if m[0] == "/api" + p]) > 1
+def _routes(app: FastAPI):
+    return [
+        row for row in _walk(app.routes)
+        if any(row[0] == "/api" + g for g in GUARD_PATHS)
     ]
+
+
+def test_no_duplicate_guard_routes():
+    """No (path, method) pair may be registered twice.
+
+    Counted per (path, method), NOT per path: a path legitimately carries
+    one route per method (GET + PUT ...), and the pre-2026-12-27 row-count
+    version of this test would have flagged those as false duplicates once
+    the lazy-wrapper traversal was fixed.
+    """
+    rows = _routes(_build_app())
+    pairs = [(row[0], m) for row in rows for m in row[1]]
+    counts = Counter(pairs)
+    dup = [pair for pair, c in counts.items() if c > 1]
     assert not dup, f"routes registered more than once: {dup}"
 
 
@@ -117,12 +156,30 @@ def test_removed_endpoints_answer_404():
         assert r.status_code == 404, f"{path} should be gone, got {r.status_code}"
 
 
-def test_file_guard_is_served_from_the_yaml_source():
+def test_file_guard_is_served_from_the_yaml_source(isolated_yaml):
+    """GET/PUT must read and write the isolated single-source YAML.
+
+    Hardened 2026-12-27: the old version only checked key presence, so it
+    passed even while an orphan-JSON handler in ``routers/security.py``
+    (registered earlier) served the live URL.  Now the PUT must land in the
+    fixture YAML -- the same file the guard engine reads.
+    """
+    import yaml
+
     client = TestClient(_build_app(), raise_server_exceptions=False)
-    r = client.get("/api/config/security/file-guard")
+    r = client.put("/api/config/security/file-guard", json={"enabled": False})
     assert r.status_code == 200, r.text
     body = r.json()
     assert "enabled" in body and "paths" in body
+    assert body["enabled"] is False
+
+    data = yaml.safe_load(isolated_yaml.read_text(encoding="utf-8")) or {}
+    pg = data.get("path_guard") or {}
+    assert pg.get("enabled") is False, "PUT must persist to the single-source YAML"
+
+    r = client.get("/api/config/security/file-guard")
+    assert r.status_code == 200, r.text
+    assert r.json()["enabled"] is False
 
 
 def test_tool_guard_switch_reads_writes_the_single_source():

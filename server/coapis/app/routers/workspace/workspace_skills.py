@@ -179,6 +179,30 @@ async def install_skill(
     }
 
 
+@router.get("/workspace/skills/pool")
+async def get_skill_pool(request: Request) -> Dict[str, Any]:
+    """获取技能池（可用技能列表）."""
+    username = _get_username(request)
+    
+    pool_skills = _get_skill_pool()
+    
+    # 标记已安装的技能
+    skills_dir = get_user_skills_dir(username)
+    installed_ids = set()
+    if skills_dir.exists():
+        for skill_folder in skills_dir.iterdir():
+            if skill_folder.is_dir():
+                installed_ids.add(skill_folder.name)
+    
+    for s in pool_skills:
+        s.installed = s.id in installed_ids
+    
+    return {
+        "skills": [s.model_dump() for s in pool_skills],
+        "total": len(pool_skills),
+    }
+
+
 @router.get("/workspace/skills/{skill_id}")
 async def get_skill(
     request: Request,
@@ -269,26 +293,3 @@ async def uninstall_skill(
         "skill_id": skill_id,
     }
 
-
-@router.get("/workspace/skills/pool")
-async def get_skill_pool(request: Request) -> Dict[str, Any]:
-    """获取技能池（可用技能列表）."""
-    username = _get_username(request)
-    
-    pool_skills = _get_skill_pool()
-    
-    # 标记已安装的技能
-    skills_dir = get_user_skills_dir(username)
-    installed_ids = set()
-    if skills_dir.exists():
-        for skill_folder in skills_dir.iterdir():
-            if skill_folder.is_dir():
-                installed_ids.add(skill_folder.name)
-    
-    for s in pool_skills:
-        s.installed = s.id in installed_ids
-    
-    return {
-        "skills": [s.model_dump() for s in pool_skills],
-        "total": len(pool_skills),
-    }
