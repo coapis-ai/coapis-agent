@@ -12,7 +12,7 @@ import json
 import logging
 from typing import Any, AsyncGenerator, Dict, List, Optional, Union
 
-from agentscope_runtime.engine.schemas.agent_schemas import (
+from coapis.compat.runtime_schemas import (
     RunStatus,
     ContentType,
     TextContent,

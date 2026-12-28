@@ -56,7 +56,7 @@ from nio import (
 )
 from nio.responses import JoinedMembersResponse, WhoamiResponse
 
-from agentscope_runtime.engine.schemas.agent_schemas import (
+from coapis.compat.runtime_schemas import (
     AudioContent,
     ContentType,
     FileContent,

@@ -29,7 +29,7 @@ from typing import (
 
 from pathlib import Path
 
-from agentscope_runtime.engine.schemas.agent_schemas import (
+from coapis.compat.runtime_schemas import (
     RunStatus,
     ContentType,
     TextContent,
@@ -320,7 +320,7 @@ def _media_part_to_text_pointer(
 
 
 if TYPE_CHECKING:
-    from agentscope_runtime.engine.schemas.agent_schemas import (
+    from coapis.compat.runtime_schemas import (
         AgentRequest,
         AgentResponse,
         Event,
@@ -589,7 +589,7 @@ class BaseChannel(ABC):
         channel_meta: Optional[Dict[str, Any]] = None,
     ) -> "AgentRequest":
         """Build AgentRequest from runtime content parts."""
-        from agentscope_runtime.engine.schemas.agent_schemas import (
+        from coapis.compat.runtime_schemas import (
             AgentRequest,
             Message,
             Role,

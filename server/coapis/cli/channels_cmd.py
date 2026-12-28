@@ -89,7 +89,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from agentscope_runtime.engine.schemas.agent_schemas import (
+from coapis.compat.runtime_schemas import (
     TextContent,
     ContentType,
 )

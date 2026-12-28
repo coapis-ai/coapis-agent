@@ -91,7 +91,7 @@ from acp.schema import (
     TextContentBlock,
 )
 from coapis.compat import Msg
-from agentscope_runtime.engine.schemas.agent_schemas import (
+from coapis.compat.runtime_schemas import (
     AgentRequest,
     Message,
 )

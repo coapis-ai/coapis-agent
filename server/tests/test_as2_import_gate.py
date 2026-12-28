@@ -151,9 +151,15 @@ def test_agentscope_pinned_to_migration_target():
     )
 
 
-def test_runtime_still_pinned():
-    """agentscope-runtime 本批不动 (1.1.6.post2), 但必须钉死可复现."""
+def test_runtime_stays_removed():
+    """B3 阶段二 (2026-12-28) 已物理移除 agentscope-runtime; 棘轮反转: 不得回流."""
     text = REQUIREMENTS.read_text(encoding="utf-8-sig")
-    assert re.search(r"^agentscope-runtime==1\.1\.6\.post2(,[^\s]+)?\s*$", text, re.M), (
-        "agentscope-runtime 必须钉在 1.1.6.post2 (as2 批次不动它)"
+    bad = [
+        ln.strip()
+        for ln in text.splitlines()
+        if ln.strip().startswith("agentscope-runtime")
+    ]
+    assert not bad, (
+        "agentscope-runtime 已于 B3 阶段二物理移除, requirements 不得重新钉回: "
+        + "; ".join(bad)
     )

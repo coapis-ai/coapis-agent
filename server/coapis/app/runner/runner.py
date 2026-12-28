@@ -31,8 +31,8 @@ import frontmatter as fm
 from coapis.compat import Msg, TextBlock
 from coapis.compat import is_msg
 from coapis.compat.runtime_blocks import to_runtime_blocks
-from agentscope_runtime.engine.runner import Runner
-from agentscope_runtime.engine.schemas.agent_schemas import AgentRequest, Message
+from coapis.app.runner.base import CoApisRunner
+from coapis.compat.runtime_schemas import AgentRequest, Message
 from coapis.app.runner.reasoning_guard import ReasoningCompletionGuard
 from coapis.compat.runtime_exceptions import (
     AgentException,
@@ -708,7 +708,7 @@ def _drop_pre_persisted_placeholder(agent, user_text) -> None:
 
 
 
-class AgentRunner(Runner):
+class AgentRunner(CoApisRunner):
     def __init__(
         self,
         agent_id: str = "default",
@@ -1689,7 +1689,7 @@ class AgentRunner(Runner):
         try:
             _tail = _kb_filter.flush()
             if _tail:
-                from agentscope_runtime.engine.schemas.agent_schemas import (
+                from coapis.compat.runtime_schemas import (
                     TextContent as _TextContent,
                 )
                 yield _TextContent(
@@ -1705,7 +1705,7 @@ class AgentRunner(Runner):
         # 这里补发一个完成事件，避免前端 loading 不结束。
         if not completed_response_yielded:
             try:
-                from agentscope_runtime.engine.schemas.agent_schemas import Event
+                from coapis.compat.runtime_schemas import Event
                 _fallback = Event(
                     object="response",
                     id=f"resp_{created_at}",

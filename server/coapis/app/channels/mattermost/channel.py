@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Union
 
 import httpx
-from agentscope_runtime.engine.schemas.agent_schemas import (
+from coapis.compat.runtime_schemas import (
     ContentType,
     FileContent,
     ImageContent,

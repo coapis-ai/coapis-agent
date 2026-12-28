@@ -52,6 +52,42 @@ def _source_dict(url: str, media_type: str | None) -> dict:
     }
 
 
+def _base64_source_dict(data: str, kind: str, media_type: str | None) -> dict:
+    return {
+        "type": "base64",
+        "data": data,
+        "media_type": media_type or kind,
+    }
+
+
+def make_base64_media_block(
+    kind: str,
+    data: str,
+    media_type: str | None = None,
+) -> Any:
+    """构造 base64 媒体内容块（``make_media_block`` 的 base64 对应版）。
+
+    与 ``make_media_block`` 同一套版本分发口径：v2 走
+    ``DataBlock(source=Base64Source)``，v1 走 ``{kind}Block(source=...)``。
+    v1 符号只在本 compat 层（as2 棘轮豁免区）出现，业务层一律走本函数。
+    """
+    if kind not in ("image", "audio", "video"):
+        raise ValueError(f"不支持的媒体类型: {kind}")
+    source = _base64_source_dict(data, kind, media_type)
+    if V2:
+        from agentscope.message import DataBlock
+
+        return DataBlock(type="data", source=source)
+    from agentscope.message import (  # noqa: F401 - v1 三兄弟按需取
+        AudioBlock,
+        ImageBlock,
+        VideoBlock,
+    )
+
+    cls = {"image": ImageBlock, "audio": AudioBlock, "video": VideoBlock}[kind]
+    return cls(type=kind, source=source)  # type: ignore[call-arg]
+
+
 def make_media_block(
     kind: str,
     url: str,

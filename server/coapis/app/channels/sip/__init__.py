@@ -278,7 +278,7 @@ class SIPChannel(BaseChannel):
         self,
         native_payload: Any,
     ) -> Any:
-        from agentscope_runtime.engine.schemas.agent_schemas import (
+        from coapis.compat.runtime_schemas import (
             AgentRequest,
             ContentType,
             Message,
@@ -616,9 +616,7 @@ class SIPChannel(BaseChannel):
 
         try:
             # Import here to avoid top-level dependency
-            from agentscope_runtime.engine.schemas import (
-                agent_schemas as _as,
-            )
+            from coapis.compat import runtime_schemas as _as
 
             completed = _as.RunStatus.Completed
             async for event in self._process(request):

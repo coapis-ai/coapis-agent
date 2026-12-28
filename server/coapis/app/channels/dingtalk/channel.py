@@ -69,7 +69,7 @@ from alibabacloud_dingtalk.card_1_0 import (
 )
 from alibabacloud_tea_util import models as tea_util_models
 from Tea.exceptions import TeaException
-from agentscope_runtime.engine.schemas.agent_schemas import RunStatus
+from coapis.compat.runtime_schemas import RunStatus
 
 from ..utils import file_url_to_local_path
 from ....config.config import DingTalkConfig as DingTalkChannelConfig
@@ -112,7 +112,7 @@ from .ai_card import (
 from .utils import guess_suffix_from_file_content
 
 if TYPE_CHECKING:
-    from agentscope_runtime.engine.schemas.agent_schemas import AgentRequest
+    from coapis.compat.runtime_schemas import AgentRequest
 
 # Short aliases for long SDK model names (≤79 chars)
 _GroupDeliverModel = (

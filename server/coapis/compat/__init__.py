@@ -6,6 +6,7 @@ from .agentscope_v2 import (
     Base64Source,
     prepare_model_inputs,
     URLSource,
+    DataBlock,
 
     TokenCounterBase,
 
@@ -34,6 +35,7 @@ from .blocks import (
     ToolUseBlock,
     VideoBlock,
     guess_media_type,
+    make_base64_media_block,
     make_media_block,
     make_tool_use_block,
 )
@@ -45,6 +47,8 @@ __all__ = [
     "AudioBlock",
     "Base64Source",
     "CharTokenCounter",
+    "DataBlock",
+    "TextBlock",
     "prepare_model_inputs",
     "DATA_TYPES",
     "ImageBlock",
@@ -67,6 +71,7 @@ __all__ = [
     "guess_media_type",
     "is_msg",
     "iter_blocks",
+    "make_base64_media_block",
     "make_media_block",
     "make_tool_use_block",
     "msg_to_dict",

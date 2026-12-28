@@ -29,7 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from agentscope_runtime.engine.app import AgentApp
+from coapis.app.runner.agent_router import build_agent_router
 from coapis.compat.runtime_exceptions import (
     AppBaseException,
 )
@@ -281,29 +281,17 @@ class DynamicMultiAgentRunner:
         return None
 
 
-# Import A2A config types for AgentCard
-from agentscope_runtime.engine.deployers.adapter.a2a.a2a_protocol_adapter import (
-    AgentCard,
-    AgentCardWithRuntimeConfig,
-    AgentCapabilities,
-    AgentSkill,
-)
 
 # Use dynamic runner for AgentApp
 runner = DynamicMultiAgentRunner()
 
-agent_app = AgentApp(
-    app_name="Friday",
-    app_description="A helpful assistant with background task support",
-    runner=runner,
-    enable_stream_task=True,
-    stream_task_queue="stream_query",
-    stream_task_timeout=300,
-)
-
-# Disable A2A protocol adapter (not needed for CoApis)
-# This avoids AgentCard validation errors in newer agentscope_runtime versions
-agent_app.protocol_adapters = []
+# B3 阶段二：改用 CoApis 自有 agent 路由，不再实例化上游 ``AgentApp``。
+# 实测（2026-12-27）上游 AgentApp 的 951 行里 CoApis 只消费 ``router`` 一个属性，
+# 其 12 条路由中仅 /process、/process/task、/process/task/{id}、/health、/ 有
+# 真实调用方（/process 被 agents/tools/agent_management.py 的 5 个 register_tool
+# 工具经 stream_agent_chat 真实使用）；/shutdown、/admin/*、/docs 等无调用方且
+# /shutdown 暴露停机能力，故不搬。详见 app/runner/agent_router.py 模块文档。
+agent_app_router = build_agent_router(lambda: runner)
 
 
 @asynccontextmanager
@@ -1052,7 +1040,7 @@ app.include_router(api_router, prefix="/api")
 
 # Agent 子应用 — SSE 长连接 + 独立 lifespan，必须单独挂载
 app.include_router(
-    agent_app.router,
+    agent_app_router,
     prefix="/api/agent",
     tags=["agent"],
 )

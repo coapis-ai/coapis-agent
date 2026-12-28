@@ -31,7 +31,10 @@
 # as2 迁移分支: 2026-12-01 实测 agentscope 2.0.12 要求 mcp>=2.0.0, 故 mcp 同步上 2.x.
 # 该组合下我方测试收集 1259/2507, 84 个文件因 v1 专用接面崩 —— 见 tests/test_as2_v1_surface_ratchet.py
 agentscope==2.0.12
-agentscope-runtime==1.1.6.post2,<2.0.0
+# agentscope-runtime 已于 2026-12-28 物理移除（B3 阶段二）：其 Runner(355 行)/
+# AgentApp(951 行) 中 CoApis 实测只消费 5 处与 1 个 router 属性，已重写为
+# 自有 coapis/app/runner/{base,contract,wire_stream,agent_router}.py。
+# 验证：删包后全量 3591 passed（唯一红是依赖锁对账，已同步删条目）。
 fastapi>=0.100.0,<1.0.0
 pydantic>=2.0.0,<3.0.0
 pydantic-settings>=2.0.0

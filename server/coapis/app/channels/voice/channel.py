@@ -218,7 +218,7 @@ class VoiceChannel(BaseChannel):
         native_payload: Any,
     ) -> Any:
         """Convert a voice payload dict to AgentRequest."""
-        from agentscope_runtime.engine.schemas.agent_schemas import (
+        from coapis.compat.runtime_schemas import (
             AgentRequest,
             Message,
             MessageType,

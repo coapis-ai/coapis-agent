@@ -109,3 +109,5 @@
 | 100 | `coapis/providers/openrouter_provider.py` | 1 | An OpenRouter provider implementation. ⟨OpenRouterProvider⟩ | AS:agentscope.model | B2 compat.providers（ChatUsage/FinishedReason 改名） |
 | 101 | `coapis/compat/runtime_exceptions.py` | 1 | agentscope_runtime 异常树的唯一入口（B1 新增） | RT:engine.schemas.exception | 已收口：runtime 在就用它的类，不在就用 _vendor 那份；业务侧异常导入全部改指这里 |
 | 102 | `coapis/compat/_vendor/runtime_exception.py` | 0 | 上游 exception.py 原样搬运（B1 新增，16KB） | （无，自带实现） | 只被 runtime_exceptions.py 使用；上游若改语义以这里为准 |
+| 103 | `coapis/compat/runtime_schemas.py` | 1 | agentscope_runtime wire 协议 schema 唯一入口（B3 阶段一新增） | RT:engine.schemas.agent_schemas | 已收口：runtime 在就用它的类，不在就用 _vendor 那份；业务侧 schema 导入（26 文件 38 处）全部改指这里（2026-12-27） |
+| 104 | `coapis/compat/_vendor/agent_schemas.py` | 0 | 上游 agent_schemas.py 原样搬运（B3 阶段一新增，1021 行） | （无，自带实现） | 只被 runtime_schemas.py 当离线兜底；上游若改语义以这里为准 |

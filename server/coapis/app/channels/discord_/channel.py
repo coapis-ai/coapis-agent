@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 from typing import Any, Dict, Optional
 
 import aiohttp
-from agentscope_runtime.engine.schemas.agent_schemas import (
+from coapis.compat.runtime_schemas import (
     TextContent,
     ImageContent,
     VideoContent,

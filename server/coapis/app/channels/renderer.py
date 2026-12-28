@@ -555,7 +555,7 @@ class MessageRenderer:
         Handles: text, tool_call, tool_output, reasoning, media.
         Uses RenderStyle policy to decide visibility.
         """
-        from agentscope_runtime.engine.schemas.agent_schemas import (
+        from coapis.compat.runtime_schemas import (
             MessageType,
             TextContent,
             ImageContent,
@@ -693,7 +693,7 @@ class MessageRenderer:
 
     def _extract_parts_from_output(self, output: Any) -> List[Any]:
         """Extract parts from structured tool output (list of blocks)."""
-        from agentscope_runtime.engine.schemas.agent_schemas import (
+        from coapis.compat.runtime_schemas import (
             TextContent,
             ImageContent,
             VideoContent,

@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from coapis.compat import Msg
 from coapis.compat import is_msg
-from agentscope_runtime.engine.schemas.agent_schemas import (
+from coapis.compat.runtime_schemas import (
     Message,
     TextContent,
     ImageContent,

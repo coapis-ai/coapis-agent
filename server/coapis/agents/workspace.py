@@ -1162,7 +1162,7 @@ class Workspace:
 
             async def _stream_impl(request_obj):
                 # Import Event classes
-                from agentscope_runtime.engine.schemas.agent_schemas import (
+                from coapis.compat.runtime_schemas import (
                     Event, Message, TextContent, RunStatus, MessageType
                 )
                 import uuid as uuid_mod
