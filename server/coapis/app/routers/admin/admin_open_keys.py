@@ -9,7 +9,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Admin open-api keys router — 对外 API 密钥生命周期管理（W3-1）.
+"""CoApis API 密钥管理（管理端）— 对外 API 密钥生命周期.
 
 管理端走 BUC/JWT + ``admin:admin`` 权限；对外 v1 走 X-API-Key。两套互不干扰。
 明文密钥仅创建/轮换时返回一次，列表与详情一律只回 ``key_prefix + "…"``。

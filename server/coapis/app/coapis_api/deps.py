@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""CoApis API 认证依赖与错误助手（W1-5，SSE 死锁红线）。
+"""CoApis API 认证依赖与错误助手（SSE 死锁红线）。
 
 验 key 走**路由依赖注入**，绝不进中间件（auth_middleware.py:17-24 有
 SSE + BaseHTTPMiddleware 死锁注释实据）。错误响应统一 OpenAI 风格：
@@ -23,7 +23,7 @@ from . import keys as _keys
 
 
 async def shaped_http_exception_handler(request, exc: StarletteHTTPException):
-    """CoApis API 错误形态适配（W2）。
+    """CoApis API 错误形态适配。
 
     open_error 的 detail 是 ``{"error": {code,message,type}}``（OpenAI 风格，
     对外契约）；FastAPI 默认会再包一层 ``{"detail": ...}``。此处仅对
@@ -56,7 +56,7 @@ def open_error(
     )
 
 
-# ── 每密钥滑动窗口限流（W2-8；进程内，单实例口径）──────────────
+# ── 每密钥滑动窗口限流（进程内，单实例口径）────────────
 _RATE_WINDOW_SECONDS = 60.0
 _rate_buckets: Dict[str, Deque[float]] = defaultdict(deque)
 

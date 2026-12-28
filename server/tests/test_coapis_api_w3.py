@@ -265,7 +265,7 @@ def scene_endpoint(monkeypatch):
     from coapis.app.coapis_api.router import router
 
     endpoint = next(
-        r.endpoint for r in router.routes if getattr(r, "path", "") == "/open/v1/scene"
+        r.endpoint for r in router.routes if getattr(r, "path", "") == "/coapisapi/v1/scene"
     )
     return endpoint, state
 

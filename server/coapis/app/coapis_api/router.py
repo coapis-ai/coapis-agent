@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""对外 v1 路由（W1 占位 + W2 聊天/文件/用量）.
+"""对外 v1 路由：场景信息 / 聊天补全 / 中断 / 用量 / 文件.
 
 红线（社区版执行方案 §七-4）：验 key 走**路由依赖注入**，绝不进中间件
 （SSE 与 BaseHTTPMiddleware 死锁坑，auth_middleware.py:17-24 有注释实据）。
-白名单在 constant.PUBLIC_PREFIXES 登记 ``/api/open/v1``（中间件放行），
+白名单在 constant.PUBLIC_PREFIXES 登记 ``/api/coapisapi/v1``（中间件放行），
 认证由 deps.require_coapis_api_key 依赖独立完成。
 """
 
@@ -14,12 +14,12 @@ from fastapi import APIRouter, Depends
 from ...foundation.db.models.coapis_api_key import CoapisApiKey
 from .deps import require_coapis_api_key
 
-router = APIRouter(prefix="/open/v1", tags=["coapis-api"])
+router = APIRouter(prefix="/coapisapi/v1", tags=["coapis-api"])
 
 
 @router.get("/scene")
 async def get_scene(key: CoapisApiKey = Depends(require_coapis_api_key)) -> dict:
-    """密钥绑定信息 + 场景详情（W1 占位 → W3 补全）.
+    """密钥绑定信息 + 场景详情.
 
     ``scene`` 为 null 表示场景不存在（key 绑了一个被删除的场景）；
     场景被停用（status != active）时 ``status`` 透出 ``disabled``。
@@ -52,7 +52,7 @@ async def get_scene(key: CoapisApiKey = Depends(require_coapis_api_key)) -> dict
     }
 
 
-# W2：聊天核心 / 文件 / 用量 / stop（W3）
+# 聊天补全 / 中断 / 用量 / 文件端点（实现在 chat.py 与 files_api.py）
 from .chat import open_chat_completions, open_stop, open_usage  # noqa: E402
 from .files_api import open_files_list, open_files_upload  # noqa: E402
 

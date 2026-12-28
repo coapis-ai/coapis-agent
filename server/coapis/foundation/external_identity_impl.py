@@ -430,7 +430,7 @@ class SqlaExternalIdentityStore:
         first; protocol consumers only read ``user_id`` back.
 
         Concurrent inserts racing on the UNIQUE constraint roll back and
-        fall through to an update (last-write-wins is safe for the openapi
+        fall through to an update (last-write-wins is safe for the coapisapi
         provider: the same external id maps to the same username).
         """
         if not (provider_id and external_id and user_id):

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""W2 聊天核心：OpenAI 兼容 ``/open/v1/chat/completions`` + ``/open/v1/usage``.
+"""聊天核心：OpenAI 兼容 ``/coapisapi/v1/chat/completions`` + ``/coapisapi/v1/usage``.
 
-设计要点（社区版执行方案 §3 W2，逐条对账）：
+设计要点（社区版执行方案 §3，逐条对账）：
 - **复用 console_chat 全链路**（TaskTracker / ChatManager / SSE / 场景注入），
   不另起 runner；open 路由预置 ``request.state.user_info`` 后直接调用。
 - **场景锁定**：``biz_params.scene_id = key.scene_id``；agent_id 一律不传，
@@ -61,7 +61,7 @@ class ChatCompletionRequest(BaseModel):
         default_factory=list, description="外部上下文（唯一外部输入通道）"
     )
     files: List[str] = Field(
-        default_factory=list, description="文件引用（/open/v1/files 返回的 file_ref）"
+        default_factory=list, description="文件引用（/coapisapi/v1/files 返回的 file_ref）"
     )
 
 
@@ -704,7 +704,7 @@ def _extract_text_from_console_dict(result: Dict[str, Any]) -> str:
     return json.dumps(result, ensure_ascii=False)
 
 
-# ── stop（W3-2：中断进行中的任务）──────────────────────────────
+# ── stop：中断进行中的任务 ─────────────────────────────
 class StopRequest(BaseModel):
     """stop 请求体（chat_id/user 必须走 JSON body，query 参数会被 body 忽略）.
 

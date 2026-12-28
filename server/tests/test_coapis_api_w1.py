@@ -53,21 +53,21 @@ def _stub_store(monkeypatch):
 
 
 def test_missing_key_401(client):
-    r = client.get("/open/v1/scene")
+    r = client.get("/coapisapi/v1/scene")
     assert r.status_code == 401
     assert r.json()["error"]["code"] == "invalid_api_key"
 
 
 def test_invalid_key_401(client, monkeypatch):
     monkeypatch.setattr(keys_mod, "get_by_plain", lambda plain: None)
-    r = client.get("/open/v1/scene", headers={"X-API-Key": "cak-deadbeef"})
+    r = client.get("/coapisapi/v1/scene", headers={"X-API-Key": "cak-deadbeef"})
     assert r.status_code == 401
     assert r.json()["error"]["code"] == "invalid_api_key"
 
 
 def test_disabled_key_401(client, monkeypatch):
     monkeypatch.setattr(keys_mod, "get_by_plain", lambda plain: _FakeKey(enabled=False))
-    r = client.get("/open/v1/scene", headers={"X-API-Key": "cak-x"})
+    r = client.get("/coapisapi/v1/scene", headers={"X-API-Key": "cak-x"})
     assert r.status_code == 401
 
 
@@ -75,12 +75,12 @@ def test_expired_key_401(client, monkeypatch):
     monkeypatch.setattr(
         keys_mod, "get_by_plain", lambda plain: _FakeKey(expires_at=time.time() - 10)
     )
-    r = client.get("/open/v1/scene", headers={"X-API-Key": "cak-x"})
+    r = client.get("/coapisapi/v1/scene", headers={"X-API-Key": "cak-x"})
     assert r.status_code == 401
 
 
 def test_valid_key_passes_dependency(client):
-    r = client.get("/open/v1/scene", headers={"X-API-Key": "cak-valid"})
+    r = client.get("/coapisapi/v1/scene", headers={"X-API-Key": "cak-valid"})
     assert r.status_code == 200
     body = r.json()
     assert body["scene_id"] == "scene-1"
@@ -104,10 +104,10 @@ def test_generate_key_random():
 
 
 def test_whitelist_contract():
-    """/api/open/v1 必须在 PUBLIC_PREFIXES（中间件放行，认证由路由依赖负责）."""
-    assert "/api/open/v1" in constant_mod.PUBLIC_PREFIXES
+    """/api/coapisapi/v1 必须在 PUBLIC_PREFIXES（中间件放行，认证由路由依赖负责）."""
+    assert "/api/coapisapi/v1" in constant_mod.PUBLIC_PREFIXES
 
 
 def test_router_prefix_contract():
     paths = {r.path for r in router.routes}
-    assert "/open/v1/scene" in paths
+    assert "/coapisapi/v1/scene" in paths

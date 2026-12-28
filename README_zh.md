@@ -68,7 +68,7 @@ CoApis 是一个**私有化部署、多用户的企业级智能体平台**。不
 
 CoApis 提供 **OpenAI 兼容 API**，让业务系统直接接入同一套智能体：
 
-- `POST /api/open/v1/chat/completions` —— 流式（SSE）与非流式
+- `POST /api/coapisapi/v1/chat/completions` —— 流式（SSE）与非流式
 - 文件上传、用量查询、场景信息端点
 - `X-API-Key` 认证，带白名单、配额与限流
 

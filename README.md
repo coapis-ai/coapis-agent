@@ -68,7 +68,7 @@ Every channel shares the same agent core, memory, and governance.
 
 CoApis exposes an **OpenAI-compatible API** so your own systems can plug into the same agents:
 
-- `POST /api/open/v1/chat/completions` — streaming (SSE) and non-streaming
+- `POST /api/coapisapi/v1/chat/completions` — streaming (SSE) and non-streaming
 - File upload, usage query, and scene info endpoints
 - `X-API-Key` authentication with allowlists, quotas, and rate limits
 

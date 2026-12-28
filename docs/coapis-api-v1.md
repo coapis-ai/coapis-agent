@@ -1,8 +1,8 @@
 # CoApis API v1 — 外部对接手册
 
 > 面向外部系统开发者的完整 API 文档与对接说明。
-> 适用版本：CoApis 社区版 v1.3.13 之后的版本（功能已合入 main，尚未随 tag 发布）。
-> 本文所有示例均在 dev 环境实测通过（2026-12-18）。
+> 适用版本：main 分支当前代码（本 API 尚未随任何 tag 发布，v1.3.13 及更早的 tag 版本均不包含）。
+> 本文所有示例均在 dev 环境实测通过（2026-12-18 首测；2026-12-27 复测：全部端点在籍、401 契约与错误文案逐条对账一致）。
 
 ---
 
@@ -26,11 +26,11 @@
 CoApis API v1 是一套 **OpenAI 兼容形态** 的对外 HTTP API，允许外部系统以
 API Key 方式调用 CoApis 的场景智能体能力：
 
-- **聊天补全**：`POST /api/open/v1/chat/completions`（流式 SSE / 非流式聚合）
-- **中断任务**：`POST /api/open/v1/chat/stop`
-- **用量查询**：`GET /api/open/v1/usage`
-- **文件上传 / 列表**：`POST /api/open/v1/files`、`GET /api/open/v1/files/list`
-- **密钥与场景信息**：`GET /api/open/v1/scene`
+- **聊天补全**：`POST /api/coapisapi/v1/chat/completions`（流式 SSE / 非流式聚合）
+- **中断任务**：`POST /api/coapisapi/v1/chat/stop`
+- **用量查询**：`GET /api/coapisapi/v1/usage`
+- **文件上传 / 列表**：`POST /api/coapisapi/v1/files`、`GET /api/coapisapi/v1/files/list`
+- **密钥与场景信息**：`GET /api/coapisapi/v1/scene`
 
 设计要点（对接前必读）：
 
@@ -60,7 +60,7 @@ API Key 方式调用 CoApis 的场景智能体能力：
 ### 2.2 第一次调用
 
 ```bash
-curl -s -X POST "https://your-coapis.example.com/api/open/v1/chat/completions" \
+curl -s -X POST "https://your-coapis.example.com/api/coapisapi/v1/chat/completions" \
   -H "X-API-Key: cak-你的密钥" \
   -H "Content-Type: application/json" \
   -d '{
@@ -103,7 +103,7 @@ curl -s -X POST "https://your-coapis.example.com/api/open/v1/chat/completions" \
 
 ### 3.1 认证方式
 
-所有对外端点（`/api/open/v1/*`）都要求请求头：
+所有对外端点（`/api/coapisapi/v1/*`）都要求请求头：
 
 ```
 X-API-Key: cak-<43 位随机串>
@@ -190,12 +190,12 @@ DELETE /api/admin/open-keys/{id}
 
 ## 5. 对外端点详解
 
-基础路径：`{host}/api/open/v1`。以下示例密钥均为占位。
+基础路径：`{host}/api/coapisapi/v1`。以下示例密钥均为占位。
 
 ### 5.1 GET `/scene` — 密钥与场景信息
 
 ```
-GET /api/open/v1/scene
+GET /api/coapisapi/v1/scene
 X-API-Key: cak-…
 ```
 
@@ -277,7 +277,7 @@ data: [DONE]
 ### 5.3 POST `/chat/stop` — 中断任务
 
 ```
-POST /api/open/v1/chat/stop
+POST /api/coapisapi/v1/chat/stop
 {"chat_id": "", "user": ""}     // 均可缺省；body 可整体省略
 ```
 
@@ -292,7 +292,7 @@ POST /api/open/v1/chat/stop
 ### 5.4 GET `/usage` — 当月用量
 
 ```
-GET /api/open/v1/usage?user=<模式 B 必填>
+GET /api/coapisapi/v1/usage?user=<模式 B 必填>
 ```
 
 ```json
@@ -321,7 +321,7 @@ GET /api/open/v1/usage?user=<模式 B 必填>
 | `user` | 否 | 模式 B 终端用户 |
 
 ```bash
-curl -X POST https://host/api/open/v1/files \
+curl -X POST https://host/api/coapisapi/v1/files \
   -H "X-API-Key: cak-…" \
   -F "file=@report.pdf" -F "path=/2026-12"
 ```
@@ -338,7 +338,7 @@ curl -X POST https://host/api/open/v1/files \
 ### 5.6 GET `/files/list` — 列出文件
 
 ```
-GET /api/open/v1/files/list?path=/&category=files&user=<模式 B>
+GET /api/coapisapi/v1/files/list?path=/&category=files&user=<模式 B>
 ```
 
 ```json
@@ -429,7 +429,7 @@ GET /api/open/v1/files/list?path=/&category=files&user=<模式 B>
 ### 9.1 curl（流式）
 
 ```bash
-curl -N -X POST "https://host/api/open/v1/chat/completions" \
+curl -N -X POST "https://host/api/coapisapi/v1/chat/completions" \
   -H "X-API-Key: cak-…" -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"写一封请假邮件"}],"stream":true}'
 ```
@@ -439,7 +439,7 @@ curl -N -X POST "https://host/api/open/v1/chat/completions" \
 ```python
 import requests
 
-BASE = "https://host/api/open/v1"
+BASE = "https://host/api/coapisapi/v1"
 HEADERS = {"X-API-Key": "cak-…", "Content-Type": "application/json"}
 
 def chat(messages, session_id=None, user=None):
@@ -465,7 +465,7 @@ text2, _ = chat([{"role": "user", "content": "暗号是什么？"}], session_id=
 from openai import OpenAI
 
 client = OpenAI(
-    base_url="https://host/api/open/v1",
+    base_url="https://host/api/coapisapi/v1",
     api_key="not-used",                      # 占位即可
     default_headers={"X-API-Key": "cak-…"},
 )
@@ -484,7 +484,7 @@ print(resp.choices[0].message.content)
 ### 9.4 Node.js（fetch，流式）
 
 ```js
-const res = await fetch("https://host/api/open/v1/chat/completions", {
+const res = await fetch("https://host/api/coapisapi/v1/chat/completions", {
   method: "POST",
   headers: { "X-API-Key": "cak-…", "Content-Type": "application/json" },
   body: JSON.stringify({
@@ -562,4 +562,4 @@ OpenAI 兼容占位。
 
 ---
 
-*文档版本：2026-12-18。如与实现不符，以 `server/coapis/app/coapis_api/` 源码实测为准。*
+*文档版本：2026-12-27。如与实现不符，以源码实测为准：对外端点见 `server/coapis/app/coapis_api/`，密钥管理见 `server/coapis/app/routers/admin/admin_open_keys.py`。*
