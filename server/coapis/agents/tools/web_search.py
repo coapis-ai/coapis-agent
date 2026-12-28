@@ -50,7 +50,7 @@ _BACKEND_ORDER = [
     b.strip()
     for b in os.environ.get(
         "COAPIS_WEB_SEARCH_BACKEND_ORDER",
-        "searxng,browser,baidu,sogou,ddgs,tavily",
+        "searxng,browser,baidu,sogou,ddgs",
     ).split(",")
     if b.strip()
 ]
@@ -61,8 +61,8 @@ _TIMEOUT = int(os.environ.get("COAPIS_WEB_SEARCH_TIMEOUT", "15"))
 _QUALITY_GRACE_SECONDS = float(os.environ.get("COAPIS_WEB_SEARCH_GRACE_SECONDS", "4"))
 
 # ── Backend availability ──────────────────────────────────────────────
-# 不可用的后端不进竞速：tavily 缺 API key、或 ddgs/tavily 的 SDK 没装时，
-# 每次调用都会白起一个线程，还会把失败信息写成「已尝试: …,ddgs,tavily」骗人。
+# 不可用的后端不进竞速：ddgs 的 SDK 没装时，每次调用都会白起一个线程，
+# 还会把失败信息写成「已尝试: …,ddgs」骗人。
 # SDK 能否导入只做一次探测（进程内缓存）；API key 每次现读，改了即生效。
 _MODULE_PROBE: dict[str, bool] = {}
 
@@ -79,11 +79,6 @@ def _has_module(name: str) -> bool:
 
 def _backend_available(name: str) -> bool:
     """Cheap probe: can this backend possibly serve a request right now?"""
-    if name == "tavily":
-        return bool(
-            os.environ.get("TAVILY_API_KEY")
-            or os.environ.get("TAVILY_SEARCH_API_KEY")
-        ) and _has_module("tavily")
     if name == "ddgs":
         return _has_module("ddgs") or _has_module("duckduckgo_search")
     if name == "searxng":
@@ -561,32 +556,6 @@ def _search_ddgs(query: str, max_results: int = 5) -> list[dict] | None:
         return None
 
 
-# ── Backend: Tavily ──────────────────────────────────────────────────
-
-def _search_tavily(query: str, max_results: int = 5) -> list[dict] | None:
-    """Search via Tavily API. Returns None if unavailable."""
-    try:
-        from tavily import TavilyClient
-        api_key = os.environ.get("TAVILY_API_KEY") or os.environ.get("TAVILY_SEARCH_API_KEY")
-        if not api_key:
-            return None
-        client = TavilyClient(api_key=api_key)
-        response = client.search(query=query, max_results=max_results, search_depth="basic")
-        results = []
-        for item in response.get("results", []):
-            results.append({
-                "title": item.get("title", ""),
-                "url": item.get("url", ""),
-                "snippet": item.get("content", ""),
-            })
-        return results
-    except ImportError:
-        return None
-    except Exception as e:
-        logger.warning("Tavily search failed: %s", e)
-        return None
-
-
 # ── Backend dispatch table ──────────────────────────────────────────
 
 # ── Backend: SearXNG (self-hosted meta search) ──────────────────────
@@ -739,7 +708,6 @@ _BACKENDS = {
     "baidu": _search_baidu,
     "sogou": _search_sogou,
     "ddgs": _search_ddgs,
-    "tavily": _search_tavily,
     "searxng": _search_searxng,
 }
 
@@ -779,7 +747,7 @@ async def web_search(
 
     Args:
         query: 搜索关键词（必填）
-        backend: 搜索后端（browser/baidu/sogou/tavily/ddgs），默认 browser
+        backend: 搜索后端（browser/baidu/sogou/ddgs/searxng），默认 browser
         max_results: 最大返回结果数，默认 5
 
     Returns:
@@ -860,7 +828,7 @@ async def web_search(
             "error": (
                 "没有可用的搜索后端（已跳过: "
                 + ", ".join(skipped)
-                + "）。请配置 TAVILY_API_KEY 或安装 ddgs。"
+                + "）。请安装 ddgs 或检查 searxng 地址。"
             ),
             "query": query,
         }

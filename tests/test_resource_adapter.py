@@ -216,13 +216,13 @@ def main():
                             "url": "http://oa.internal/mcp?token=SECRET-TOKEN",
                             "headers": {"Authorization": "Bearer SECRET"},
                         },
-                        "tavily_search": {
-                            "name": "tavily",
+                        "mcp-server-local": {
+                            "name": "local",
                             "enabled": False,
                             "transport": "stdio",
                             "command": "npx",
-                            "args": ["-y", "tavily-mcp"],
-                            "env": {"TAVILY_API_KEY": "SECRET"},
+                            "args": ["-y", "some-mcp"],
+                            "env": {"SOME_TOKEN": "SECRET"},
                         },
                     }
                 }

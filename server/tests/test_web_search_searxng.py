@@ -2,7 +2,7 @@
 """SearXNG 自托管后端回归锁（2026-12-24 补丁）。
 
 背景（实测取证）：本机外抓后端全灭——baidu 安全验证墙 / sogou captcha /
-ddgs 返回 None / tavily 无 key，只剩 bing 直连独活；竞速"先非空即赢"
+ddgs 返回 None / 需 key 的后端未配置，只剩 bing 直连独活；竞速"先非空即赢"
 又无比质量判断，单点后塌即全塌。故补自托管 SearXNG（docker: coapis-searxng，
 360search/sepiasearch 引擎实测可用），本文件锁住接入契约：
 

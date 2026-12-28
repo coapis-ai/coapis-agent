@@ -158,13 +158,17 @@ def test_admin_tool_group_follows_runtime_ruler():
 
 
 def test_availability_probe_flags_unconfigured_backends(monkeypatch):
-    """没配 key 的 tavily 必须判 False——否则每次搜索都白起一个必败线程，
-    还会把失败信息写成"已尝试: …,tavily"骗人。"""
+    """没配 URL 的 searxng、没装 SDK 的 ddgs 必须判 False——否则每次搜索
+    都白起一个必败线程，还会把失败信息写成「已尝试: …」骗人。
+
+    2026-12-28：原判据用 tavily（已删除，从未配过 key），改用现存后端。
+    """
     import coapis.agents.tools.web_search as ws
 
-    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
-    monkeypatch.delenv("TAVILY_SEARCH_API_KEY", raising=False)
-    assert ws._backend_available("tavily") is False
+    monkeypatch.delenv("COAPIS_SEARXNG_URL", raising=False)
+    assert ws._backend_available("searxng") is False
+    monkeypatch.setattr(ws, "_has_module", lambda name: False)
+    assert ws._backend_available("ddgs") is False
     assert ws._backend_available("browser") is True
     assert ws._backend_available("baidu") is True
 
@@ -206,11 +210,11 @@ def test_all_backends_unavailable_reports_skipped_not_empty_race(monkeypatch):
     async def _never(query, max_results):
         return []
 
-    monkeypatch.setattr(ws, "_BACKENDS", {"tavily": _never})
-    monkeypatch.setattr(ws, "_BACKEND_ORDER", ["tavily"])
+    monkeypatch.setattr(ws, "_BACKENDS", {"ghost": _never})
+    monkeypatch.setattr(ws, "_BACKEND_ORDER", ["ghost"])
     monkeypatch.setattr(ws, "_backend_available", lambda name: False)
     monkeypatch.setattr(ws, "_get_cached", lambda q, b: None)
 
     result = asyncio.run(ws.web_search("唯一哨兵词", backend="auto"))
-    assert "tavily" in result.get("error", "")
+    assert "ghost" in result.get("error", "")
     assert "失败" not in result.get("error", "")

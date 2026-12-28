@@ -62,18 +62,6 @@ class TestBackendAvailable:
         assert ws._backend_available("baidu") is True
         assert ws._backend_available("sogou") is True
 
-    def test_tavily_needs_key_and_sdk(self, monkeypatch):
-        _clear_keys(monkeypatch)
-        monkeypatch.setattr(ws, "_has_module", lambda name: True)
-        # 有 SDK 但没 key → 不可用
-        assert ws._backend_available("tavily") is False
-        # 有 key 有 SDK → 可用
-        monkeypatch.setenv("TAVILY_API_KEY", "test-key")
-        assert ws._backend_available("tavily") is True
-        # 有 key 没 SDK → 不可用
-        monkeypatch.setattr(ws, "_has_module", lambda name: False)
-        assert ws._backend_available("tavily") is False
-
     def test_ddgs_needs_sdk(self, monkeypatch):
         monkeypatch.setattr(ws, "_has_module", lambda name: False)
         assert ws._backend_available("ddgs") is False
@@ -82,11 +70,15 @@ class TestBackendAvailable:
 
 
 def test_backend_order_puts_free_backends_first():
-    """默认调度顺序免费后端在前、需 key 的在后（模块导入期常量）。"""
+    """默认调度顺序里全是免费后端（模块导入期常量）。
+
+    2026-12-28：tavily 后端已删除——从未配过 TAVILY_API_KEY，
+    留在链里只是一条永不命中的死位。
+    """
     order = ws._BACKEND_ORDER
     for name in ("browser", "baidu", "sogou"):
         assert name in order, f"{name} 不在默认调度表: {order}"
-    assert order.index("browser") < order.index("tavily")
+    assert "tavily" not in order, f"tavily 后端应已移除: {order}"
 
 
 # ── core 侧判据（旧 bug 的直接回归锁）─────────────────────────────
