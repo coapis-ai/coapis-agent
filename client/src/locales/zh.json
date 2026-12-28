@@ -2465,6 +2465,10 @@
     "noteFailed": "记录失败",
     "deepThinking": "思考",
     "deepThinkingCollapsed": "思考过程 · 展开",
+    "stepsFold": {
+      "title": "执行过程",
+      "count": "{{count}} 步"
+    },
     "simple": {
       "thinking": "思考",
       "step": "第 {{n}} 步",
@@ -3328,6 +3332,11 @@
     "config": "配置参数",
     "content": "内容",
     "category": "分类",
+    "categoryGeneral": "通用",
+    "categorySkill": "技能",
+    "categoryPreference": "偏好",
+    "categoryBehavior": "行为",
+    "categoryDomain": "领域知识",
     "source": "来源",
     "confidence": "置信度",
     "keywords": "关键字",

@@ -298,3 +298,43 @@ describe("toolLabels —— 工具名中文动词（单一映射表）", () => {
     }
   });
 });
+
+describe("工具卡名称中文化（2026-12-28 用户投诉：Skill 卡片显示英文）", () => {
+  const REGRESSED = [
+    "Skill",
+    "TaskCreate",
+    "TaskGet",
+    "TaskList",
+    "TaskUpdate",
+    "reset_tools",
+    "call_mcp",
+  ];
+
+  it.each(REGRESSED)("工具 %s 在中文环境不吐裸英文名", (name) => {
+    const label = toolStepLabel(name, "zh");
+    expect(label).not.toBe(name);
+    expect(label).toMatch(/[\u4e00-\u9fa5]/);
+  });
+
+  it("Skill 卡片头部渲染中文动词「加载技能」", () => {
+    const { container } = renderCard(
+      toolData({
+        name: "Skill",
+        args: '{"skill":"axu-code-checked"}',
+        status: "completed",
+      }),
+    );
+    expect(container.textContent).toContain("加载技能");
+  });
+
+  it("TaskCreate 卡片头部渲染中文动词「创建任务清单」", () => {
+    const { container } = renderCard(
+      toolData({
+        name: "TaskCreate",
+        args: '{"todos":[{"content":"x"}]}',
+        status: "completed",
+      }),
+    );
+    expect(container.textContent).toContain("创建任务清单");
+  });
+});

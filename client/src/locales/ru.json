@@ -1,4 +1,11 @@
 {
+  "crossAgent": {
+    "categoryGeneral": "Общий",
+    "categorySkill": "Навык",
+    "categoryPreference": "Предпочтение",
+    "categoryBehavior": "Поведение",
+    "categoryDomain": "Область знаний"
+  },
   "resourceMenu": {
     "mySpace": "Моё пространство",
     "sessionFiles": "Файлы этого чата",
@@ -1883,6 +1890,10 @@
     "noteFailed": "Не удалось сохранить",
     "deepThinking": "Размышление",
     "deepThinkingCollapsed": "Ход размышления · развернуть",
+    "stepsFold": {
+      "title": "Ход выполнения",
+      "count": "{{count}} шагов"
+    },
     "simple": {
       "thinking": "Размышление",
       "step": "Шаг {{n}}",

@@ -1,0 +1,217 @@
+/**
+ * 执行步骤折叠卡 · ResponseStepsFold（2026-12-28）
+ * ---------------------------------------------------------------------------
+ * 需求（小蜜蜂 2026-12-28 拍板）：回答**完成后**，把气泡里"正文之外"的执行
+ * 步骤（工具调用、思考）收进**一个**可展开的卡片，正文常驻；流式进行中照常
+ * 展开，完成后自动收起。纯前端实现，后端 wire_stream 零改动。
+ *
+ * 注入点：SDK 正牌类型化钩子 `options.response.render({data, isLast, fallback})`
+ * （core/types/IChatAnywhere.d.ts:545）。我们的 options.response 此前只用了
+ * append（计划卡/资源条），render 一直空着——这里补上。
+ *
+ * 分组规则（mergeToolMessages 合并后）：
+ *   步骤（进卡）  plugin_call / tool_call / mcp_call（+output）/ reasoning
+ *   正文（常驻）  message（文本/媒体）
+ *   钉在卡外      error / mcp_approval_request（审批要能点、错误是结果不是过程）
+ *   跳过          heartbeat / mcp_approval_response / 未知（与 Card.js default 一致）
+ *
+ * 折叠卡：
+ *   - 摘要头「🔧 执行过程 · N 步」+ chevron，点击展开/收起；
+ *   - 完成后默认收起；**懒挂载**——收起时不渲染步骤内容，展开才 mount
+ *     （顺带缓解 Tool.js 注释里"30 历史卡 = 60 编辑器锁 UI"的性能问题）；
+ *   - 卡内逐项复用 SDK 同款 Tool / Reasoning 组件（中文动词标签、审批卡、
+ *     DeepThinking 全部保留）。
+ *
+ * 何时折：`maybeDone(data)`（completed/canceled/failed）且 steps>0。
+ *   流式中（in_progress/created）→ fallback() 原样渲染。
+ *
+ * 深导入说明：Message/Tool/Reasoning/Error/Actions/Builder 都是 SDK 内部组件
+ * （全部 export default），与 Chat/index.tsx:35 深导入 ChatAnywhereMessagesContext
+ * 同款先例；契约测试锁"深导入组件存在且为函数"，SDK 升级即红。
+ */
+import React, { useState } from "react";
+import { Avatar, Flex } from "antd";
+import { ToolOutlined } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
+import Message from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Response/Message";
+import Tool from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Response/Tool";
+import Reasoning from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Response/Reasoning";
+import ErrorCard from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Response/Error";
+import Actions from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Response/Actions";
+import AgentScopeRuntimeResponseBuilder from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Response/Builder";
+import {
+  AgentScopeRuntimeMessageType,
+} from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/types.js";
+import { useChatAnywhereOptions } from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/Context/ChatAnywhereOptionsContext";
+import styles from "./ResponseStepsFold.module.css";
+
+/** mergeToolMessages 之后的单条消息（结构由 SDK 决定，这里只读 type/id）。 */
+type MergedMessage = { id?: string; type?: string; [k: string]: unknown };
+
+export interface ResponseMessageGroup {
+  /** 进折叠卡的步骤（工具调用 + 思考）。 */
+  steps: MergedMessage[];
+  /** 常驻正文（文本/媒体）。 */
+  texts: MergedMessage[];
+  /** 钉在卡外的 error / 审批。 */
+  pinned: MergedMessage[];
+}
+
+/** 进折叠卡的步骤类型（含 Card.js 当前不渲染但属过程的兜底类型）。 */
+const STEP_TYPES: ReadonlySet<string> = new Set([
+  AgentScopeRuntimeMessageType.PLUGIN_CALL,
+  AgentScopeRuntimeMessageType.PLUGIN_CALL_OUTPUT,
+  AgentScopeRuntimeMessageType.TOOL_CALL,
+  AgentScopeRuntimeMessageType.TOOL_CALL_OUTPUT,
+  AgentScopeRuntimeMessageType.MCP_CALL,
+  AgentScopeRuntimeMessageType.MCP_CALL_OUTPUT,
+  AgentScopeRuntimeMessageType.REASONING,
+  AgentScopeRuntimeMessageType.FUNCTION_CALL,
+  AgentScopeRuntimeMessageType.FUNCTION_CALL_OUTPUT,
+  AgentScopeRuntimeMessageType.COMPONENT_CALL,
+  AgentScopeRuntimeMessageType.COMPONENT_CALL_OUTPUT,
+  AgentScopeRuntimeMessageType.MCP_LIST_TOOLS,
+]);
+
+/** 钉在卡外的类型：错误是结果、审批要能点。 */
+const PINNED_TYPES: ReadonlySet<string> = new Set([
+  AgentScopeRuntimeMessageType.ERROR,
+  AgentScopeRuntimeMessageType.MCP_APPROVAL_REQUEST,
+]);
+
+/**
+ * 把合并后的消息分成 步骤 / 正文 / 钉住 三组。
+ * 纯函数，无 React 依赖，可单测。
+ */
+export function groupResponseMessages(
+  messages: MergedMessage[],
+): ResponseMessageGroup {
+  const steps: MergedMessage[] = [];
+  const texts: MergedMessage[] = [];
+  const pinned: MergedMessage[] = [];
+  for (const m of messages) {
+    const t = m?.type;
+    if (STEP_TYPES.has(t as string)) steps.push(m);
+    else if (PINNED_TYPES.has(t as string)) pinned.push(m);
+    else if (t === AgentScopeRuntimeMessageType.MESSAGE) texts.push(m);
+    // heartbeat / mcp_approval_response / 未知 → 跳过（与 Card.js default 分支一致）
+  }
+  return { steps, texts, pinned };
+}
+
+/**
+ * 是否折叠：回答已完成（maybeDone）且至少有一个步骤。
+ * 流式中或纯文本回答 → false（走 fallback 原样渲染）。
+ */
+export function shouldFoldResponse(
+  data: { output?: unknown; status?: string },
+  groups: ResponseMessageGroup,
+): boolean {
+  if (!AgentScopeRuntimeResponseBuilder.maybeDone(data as never)) return false;
+  if (groups.steps.length === 0) return false;
+  return true;
+}
+
+/** 折叠卡：摘要头 + 懒挂载的步骤列表。 */
+const StepsFoldCard: React.FC<{ steps: MergedMessage[] }> = ({ steps }) => {
+  const [open, setOpen] = useState(false);
+  const { t } = useTranslation();
+  return (
+    <div className={styles.foldCard} data-testid="steps-fold-card">
+      <button
+        type="button"
+        className={styles.foldHeader}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        data-testid="steps-fold-header"
+      >
+        <span className={styles.foldTitle}>
+          <ToolOutlined />
+          {t("chat.stepsFold.title", "执行过程")}
+        </span>
+        <span className={styles.foldCount}>
+          {t("chat.stepsFold.count", "{{count}} 步", { count: steps.length })}
+        </span>
+        <span
+          className={`${styles.foldChevron} ${open ? styles.foldChevronOpen : ""}`}
+          aria-hidden
+        >
+          ▾
+        </span>
+      </button>
+      {open && (
+        <div className={styles.foldBody} data-testid="steps-fold-body">
+          {steps.map((m) =>
+            m?.type === AgentScopeRuntimeMessageType.REASONING ? (
+              <Reasoning data={m} key={m.id} />
+            ) : (
+              <Tool data={m} key={m.id} />
+            ),
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** 折叠态的整张响应卡：avatar + 折叠卡 + 正文 + 钉住 + Actions。 */
+const CoApisFoldedResponse: React.FC<{
+  data: { output?: unknown; error?: unknown; [k: string]: unknown };
+  isLast?: boolean;
+  groups: ResponseMessageGroup;
+}> = ({ data, isLast, groups }) => {
+  const avatar = useChatAnywhereOptions(
+    (v) => (v as { welcome?: { avatar?: string } }).welcome?.avatar,
+  );
+  const nick = useChatAnywhereOptions(
+    (v) => (v as { welcome?: { nick?: string } }).welcome?.nick,
+  );
+  return (
+    <>
+      {avatar ? (
+        <Flex align="center" gap={8} style={{ marginBottom: 8 }}>
+          <Avatar src={avatar} />
+          {nick ? <span>{nick}</span> : null}
+        </Flex>
+      ) : null}
+      <StepsFoldCard steps={groups.steps} />
+      {groups.texts.map((m) => (
+        <Message data={m} key={m.id} />
+      ))}
+      {groups.pinned.map((m) =>
+        m?.type === AgentScopeRuntimeMessageType.ERROR ? (
+          <ErrorCard data={m} key={m.id} />
+        ) : (
+          <Tool data={m} isApproval key={m.id} />
+        ),
+      )}
+      {data?.error ? <ErrorCard data={data.error as never} /> : null}
+      <Actions data={data as never} isLast={isLast} />
+    </>
+  );
+};
+
+/**
+ * `options.response.render` 入口。
+ * 未完成或无步骤 → fallback() 原样；已完成且有步骤 → 折叠布局。
+ */
+export function renderCoApisResponse({
+  data,
+  isLast,
+  fallback,
+}: {
+  data: { output?: unknown; error?: unknown; status?: string; [k: string]: unknown };
+  isLast?: boolean;
+  fallback: () => React.ReactNode;
+}): React.ReactNode {
+  const messages = AgentScopeRuntimeResponseBuilder.mergeToolMessages(
+    (data?.output ?? []) as never,
+  ) as MergedMessage[];
+  const groups = groupResponseMessages(messages);
+  if (!shouldFoldResponse(data, groups)) return fallback();
+  return (
+    <CoApisFoldedResponse data={data} isLast={isLast} groups={groups} />
+  );
+}
+
+export default StepsFoldCard;

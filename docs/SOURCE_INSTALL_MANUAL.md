@@ -343,7 +343,7 @@ extras 一览（`pip install -e ".[名称]"`）：
 | `wecom` | 企业微信 SDK（公共 PyPI，实测 1.0.2） | 企微渠道不可用 |
 | `browser` | playwright + browser-use | 浏览器工具不可用（装后需 `playwright install chromium`） |
 | `documents` | pymupdf4llm / python-pptx / openpyxl / python-docx | PDF/PPTX/XLSX/DOCX 读取不可用（懒加载，不影响启动） |
-| `search` | duckduckgo_search / tavily-python | 对应搜索后端不可用 |
+| `search` | duckduckgo_search | 对应搜索后端不可用 |
 | `matrix` | markdown-it-py / linkify-it-py | Matrix 富文本降级为纯文本 |
 | `local` / `whisper` / `sip` / `sip-livekit` | 本地模型 / 语音 / VoIP | 对应功能不可用 |
 | `dev` | pytest / pytest-asyncio / pytest-cov / hypothesis / pre-commit | 测试与预提交 |

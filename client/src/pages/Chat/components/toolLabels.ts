@@ -61,7 +61,19 @@ export const TOOL_VERB_LABELS_ZH: Record<string, string> = {
   session_search: '检索会话',
   record_daily_memory: '记录日志',
   recall_history: '回溯对话',
-  reset_equipped_tools: '重置工具',
+  reset_equipped_tools: '调整工具分组',
+  // 2026-12-28 补齐（尺子 = 真实会话 tool_use 名 + 后端注册工具表实测）：
+  // 原生 Task 四件套、原生元工具与计划族此前没有中文动词，卡片标题落回裸英文名
+  // （用户实测投诉「Skill 卡片显示英文」）。
+  TaskCreate: '创建任务清单',
+  TaskGet: '查看任务详情',
+  TaskList: '查看任务清单',
+  TaskUpdate: '更新任务状态',
+  reset_tools: '重置工具',
+  get_token_usage: '统计用量',
+  set_user_timezone: '设置时区',
+  view_historical_plans: '查看历史计划',
+  recover_historical_plan: '恢复历史计划',
 };
 
 /**
@@ -119,6 +131,20 @@ export const TOOL_RUNNING_LABELS_ZH: Record<string, string> = {
   record_daily_memory: '记录中',
   skill_manager: '整理技能中',
   cron_scheduler: '设置定时中',
+  // 2026-12-28 补齐：本轮新注册进卡片白名单的工具，给上贴切的进行态。
+  Skill: '正在加载技能',
+  use_metadataskill: '正在加载技能',
+  call_mcp: '正在调用',
+  TaskCreate: '正在创建任务清单',
+  TaskGet: '正在查看任务',
+  TaskList: '正在查看任务清单',
+  TaskUpdate: '正在更新任务',
+  reset_tools: '正在重置工具',
+  reset_equipped_tools: '正在重置工具',
+  get_token_usage: '正在统计',
+  set_user_timezone: '正在设置',
+  view_historical_plans: '正在翻历史计划',
+  recover_historical_plan: '正在恢复计划',
 };
 
 export function toolRunningLabel(name: string, lang: string): string {

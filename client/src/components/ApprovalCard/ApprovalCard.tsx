@@ -11,6 +11,8 @@ import {
 } from "antd";
 import { Check, Clock, Copy, Shield, X } from "lucide-react";
 import styles from "./ApprovalCard.module.less";
+// 与聊天工具卡共用同一份中文动词 SSOT，避免两处说法不一致。
+import { toolStepLabel } from "../../pages/Chat/components/toolLabels";
 
 const { Text } = Typography;
 
@@ -101,7 +103,10 @@ export function ApprovalCard(props: ApprovalCardProps) {
     terminal,
     onClose,
   } = props;
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // 工具名按界面语言显示（2026-12-28）：与聊天工具卡同一把尺子，
+  // 中文环境说中文动词，其它语言保持原始工具名。
+  const approvalToolLabel = toolStepLabel(toolName, i18n.language) || toolName;
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [loading, setLoading] = useState<"approve" | "deny" | null>(null);
   // B2: identity rejections (403) must reach the user. Silently swallowing
@@ -236,7 +241,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
           <div className={styles.infoRow}>
             <Text className={styles.label}>{t("approval.tool", "Tool")}:</Text>
             <Text className={styles.value} code>
-              {toolName}
+              {approvalToolLabel}
             </Text>
           </div>
           <Alert
@@ -291,7 +296,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
         <div className={styles.infoRow}>
           <Text className={styles.label}>{t("approval.tool", "Tool")}:</Text>
           <Text className={styles.value} code>
-            {toolName}
+            {approvalToolLabel}
           </Text>
         </div>
 

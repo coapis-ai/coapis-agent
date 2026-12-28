@@ -48,9 +48,11 @@ import ChatDisplaySettings from "./components/ChatDisplaySettings";
 // 2026-11-09 拍板：聊天输入框不挂「指定技能」入口（组件保留在 components/ChatSkillPicker.tsx）
 import { useChatDisplayFromUser } from "../../hooks/useChatDisplayFromUser";
 import EnhancedToolCallCard from "./components/EnhancedToolCallCard";
+import { toolStepLabel } from "./components/toolLabels";
 import C2AToolCard, { setUrlNavigate } from "@coapis-c2a/renderer/C2AToolCard";
 import { openExternalUrl } from "@/utils/externalNav";
 import CoApisDeepThinking from "./components/CoApisDeepThinking";
+import { renderCoApisResponse } from "./components/ResponseStepsFold";
 import { useVendorLabels } from "./components/vendorLabels";
 // 2026-11-13 拍板：知识库引用独立卡下线注册（组件文件 components/CoApisKbCitations
 // 保留未删）。引用统一并入「本轮资源」，与产出资源共用同一预览窗。
@@ -195,6 +197,11 @@ const _ENHANCED_TOOL_NAMES = [
   'cron_scheduler', 'todo_tool', 'tool_stats', 'skill_manager', 'materialize_skill',
   'resource_search', 'session_search', 'record_daily_memory', 'recall_history',
   'update_subtask_state', 'finish_subtask', 'reset_equipped_tools', 'use_metadataskill',
+  // 2026-12-28 补齐：真实会话里跑到过、却没注册的（Skill、原生 Task 四件套、
+  // reset_tools、call_mcp）会落到 SDK 默认工具卡（lib/.../Response/Tool.js:52
+  // title = server_label + name），标题就是裸英文工具名——用户实测投诉「Skill」。
+  'Skill', 'call_mcp',
+  'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'reset_tools',
 ];
 const _enhancedToolRenderConfig: Record<string, React.FC<any>> = {};
 for (const name of _ENHANCED_TOOL_NAMES) {
@@ -702,7 +709,7 @@ function ChatMessagesBridge({
 }
 
 export default function ChatPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const { isDark } = useTheme();
@@ -1213,7 +1220,7 @@ export default function ChatPage() {
         message: t(
           "approval.requested",
           `工具 ${newest.toolName} 需要审批（${newMap.size} 条）`,
-          { tool: newest.toolName, count: newMap.size },
+          { tool: toolStepLabel(newest.toolName, i18n.language), count: newMap.size },
         ),
         description: t(
           "approval.arrivedHint",
@@ -2646,6 +2653,9 @@ export default function ChatPage() {
         // 2026-11-12 拍板：统一为单一显示模式 —— 始终用 SDK 原生 ResponseCard
         // （中文动词标签/思考自动收起/计划徽标等增强在卡片内部生效）。
         // 简洁模式（CoApisSimpleResponse）已删除，不再提供双模式切换。
+        // 2026-12-28 拍板：回答完成后把"正文之外"的执行步骤（工具调用/思考）
+        // 收进一个可展开的折叠卡，正文常驻；流式中照常展开。纯前端，后端零改动。
+        render: renderCoApisResponse,
       },
       cards: {
         DeepThinking: CoApisDeepThinking,

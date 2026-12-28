@@ -107,56 +107,109 @@ async def _collect(stream):
 
 @pytest.mark.asyncio
 async def test_text_msg_becomes_single_message_frame():
+    """2026-12-28 状态机移植：帧序 = in_progress + delta + completed。
+
+    旧断言"恰好 1 帧"锁定的是简化版全量快照语义；上游语义下同一段文本
+    产出消息帧序列，但**必须共享同一 message id 且以 completed 收尾**
+    （防"多气泡"与"永挂 in_progress"两个真流量症状）。
+    """
     async def src():
         yield _text_msg("你好世界")
 
     events = await _collect(adapt_stream_to_wire_events(src()))
-    assert len(events) == 1
-    assert events[0].object == "message"
-    assert events[0].status == RunStatus.InProgress
-    assert len(events[0].content) == 1
-    assert events[0].content[0].text == "你好世界"
+    assert events, "文本 Msg 不得 0 帧"
+    ids = {getattr(e, "id", None) or getattr(e, "msg_id", None) for e in events}
+    assert len(ids) == 1, f"同一 Msg 的帧应共享 message id，实际 {ids}"
+    msg_frames = [e for e in events if e.object == "message"]
+    assert any(e.status == RunStatus.InProgress for e in msg_frames)
+    assert any(e.status == RunStatus.Completed for e in msg_frames), \
+        "裸 Msg（无 last 信号）也必须防御性收尾"
+    content_frames = [e for e in events if e.object == "content"]
+    assert content_frames and content_frames[0].text == "你好世界"
 
 
 @pytest.mark.asyncio
 async def test_mixed_msg_splits_into_content_and_tool_frames():
-    """实测契约：内容帧与工具帧分桶，工具帧归 role=tool。"""
+    """2026-12-28 状态机移植：上游四分流契约。
+
+    旧简化版把 thinking 当正文、调用+结果捆成一帧 role=tool；上游语义是
+    四个独立通道——reasoning 消息（thinking）、plugin_call（tool_use，
+    DataContent 承载 FunctionCall）、plugin_call_output（tool_result，
+    role=tool）、正文消息（媒体各占槽）。逐通道断言。
+    """
 
     async def src():
         yield _mixed_msg()
 
     events = await _collect(adapt_stream_to_wire_events(src()))
-    assert len(events) == 2, "内容帧与工具帧必须分开"
-    assert events[0].role == "assistant"
-    assert events[1].role == "tool"
 
-    c0 = events[0].content
-    assert [type(x).__name__ for x in c0] == ["TextContent", "ImageContent"]
-    assert c0[0].text == "想一想"
-    assert c0[1].image_url == "http://x/y.png"
+    by_type = {}
+    for e in events:
+        if e.object == "message":
+            by_type.setdefault(e.type, []).append(e)
 
-    c1 = events[1].content
-    assert [type(x).__name__ for x in c1] == ["DataContent", "DataContent"]
-    call, res = c1[0].data, c1[1].data
-    assert call["kind"] == "tool_call"
+    # ① thinking → 独立 reasoning 消息，绝不当正文
+    reasoning = by_type.get("reasoning", [])
+    assert reasoning, "thinking 未产出 reasoning 消息"
+    r_text = "".join(
+        c.text or "" for m in reasoning for c in (m.content or [])
+    )
+    assert "想一想" in r_text
+
+    # ② tool_use → plugin_call（DataContent 独立 content 帧承载 FunctionCall；
+    #    last=False 时帧不入消息体，只以 content 帧外挂——状态机原样语义）
+    calls = by_type.get("plugin_call", [])
+    assert calls, "tool_use 未产出 plugin_call 消息"
+    call_datas = [
+        e.data for e in events
+        if e.object == "content" and getattr(e, "type", None) == "data"
+        and getattr(e, "data", None) and "name" in (e.data or {})
+        and e.data.get("output") is None
+    ]
+    assert call_datas, "plugin_call 缺 DataContent 帧"
+    call = call_datas[-1]
     assert call["name"] == "web_search"
     assert call["call_id"] == "call_1"
     assert json.loads(call["arguments"]) == {"q": "x"}
-    assert res["kind"] == "tool_result"
-    assert res["call_id"] == "call_1"
-    assert res["output"] == "结果"
+
+    # ③ tool_result → plugin_call_output，role=tool，call_id 与调用对齐
+    outputs = by_type.get("plugin_call_output", [])
+    assert outputs, "tool_result 未产出 plugin_call_output 消息"
+    assert all(m.role == "tool" for m in outputs)
+    out_datas = [
+        e.data for e in events
+        if e.object == "content" and getattr(e, "type", None) == "data"
+        and getattr(e, "data", None) and e.data.get("output") is not None
+    ]
+    assert out_datas and out_datas[-1]["call_id"] == "call_1"
+
+    # ④ 媒体进正文消息独立槽（ImageContent.image_url 顶层字段）
+    bodies = by_type.get("message", [])
+    assert bodies, "媒体/正文未产出 message 帧"
+    imgs = [
+        c for m in bodies for c in (m.content or [])
+        if type(c).__name__ == "ImageContent"
+    ]
+    assert imgs and imgs[0].image_url == "http://x/y.png"
 
 
 @pytest.mark.asyncio
 async def test_str_content_not_iterated_char_by_char():
-    """回归锁：normalize_content 对 str 原样返回，曾导致"纯字符串回答 0 帧"。"""
+    """回归锁：normalize_content 对 str 原样返回，曾导致"纯字符串回答 0 帧"。
+
+    状态机移植后 str content 走上游 last_content 收尾轨：in_progress +
+    delta + completed；核心断言不变——全文一份、不逐字符迭代。
+    """
 
     async def src():
         yield Msg(name="assistant", role="assistant", content="纯字符串")
 
     events = await _collect(adapt_stream_to_wire_events(src()))
-    assert len(events) == 1
-    assert events[0].content[0].text == "纯字符串"
+    content_frames = [e for e in events if e.object == "content"]
+    assert content_frames, "纯字符串回答不得 0 帧"
+    assert content_frames[0].text == "纯字符串"
+    ids = {getattr(e, "id", None) or getattr(e, "msg_id", None) for e in events}
+    assert len(ids) == 1
 
 
 @pytest.mark.asyncio

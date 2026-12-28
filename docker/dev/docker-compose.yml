@@ -53,7 +53,7 @@ services:
       # web_search 后端顺序（2026-12-09 实测重排）：baidu 常态验证码页
       # （len=2649，返回空摘结果）、ddgs/sogou 在本网络超时，而 browser
       # （Bing 直连解析）0.5~11s 且摘要稳定。browser 提到首位。
-      - COAPIS_WEB_SEARCH_BACKEND_ORDER=searxng,browser,baidu,ddgs,sogou,tavily
+      - COAPIS_WEB_SEARCH_BACKEND_ORDER=searxng,browser,baidu,ddgs,sogou
       - COAPIS_WEB_SEARCH_DEFAULT_BACKEND=browser
       # 自托管 SearXNG（2026-12-24）：容器 coapis-searxng，挂 coapis-dev 内网。
       # 生产部署前需先在生产侧拉起同栈 searxng 并按环境改此值。

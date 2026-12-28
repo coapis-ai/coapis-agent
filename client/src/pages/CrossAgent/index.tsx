@@ -328,11 +328,11 @@ const CrossAgentPage: React.FC = () => {
               onChange={setReportCategory}
               style={{ width: '100%' }}
               options={[
-                { label: 'General', value: 'general' },
-                { label: 'Skill', value: 'skill' },
-                { label: 'Preference', value: 'preference' },
-                { label: 'Behavior', value: 'behavior' },
-                { label: 'Domain Knowledge', value: 'domain' },
+                { label: t('crossAgent.categoryGeneral', 'General'), value: 'general' },
+                { label: t('crossAgent.categorySkill', 'Skill'), value: 'skill' },
+                { label: t('crossAgent.categoryPreference', 'Preference'), value: 'preference' },
+                { label: t('crossAgent.categoryBehavior', 'Behavior'), value: 'behavior' },
+                { label: t('crossAgent.categoryDomain', 'Domain Knowledge'), value: 'domain' },
               ]}
             />
           </div>

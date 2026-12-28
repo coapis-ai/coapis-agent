@@ -1,41 +1,68 @@
 # -*- coding: utf-8 -*-
-"""agentscope 原生事件流 → wire ``Event`` 流（B3 阶段二，自有实现）。
+"""agentscope 原生事件流 → wire ``Event`` 流（B3 阶段二 + 2026-12-28 状态机移植）。
 
-为什么不是"搬上游"
-------------------
-上游 ``adapters/agentscope/stream.py`` 有 683 行，实测其主体是**渲染层**：
-增量文本 diff（``_last_full_text``）、工具调用快照关联、reasoning 收尾判定、
-多模态 usage 估算……这些在 CoApis 已由两处自有实现承担：
+演进史
+------
+B3 阶段二首版本模块是"自有简化实现"：每个喂入项按 ``id(item)`` 独立成帧、
+全量快照、全部 ``in_progress``、thinking 当正文。真流量帧审计（2026-12-28）
+坐实这丢失了上游 ``adapters/agentscope/stream.py`` 的三条核心语义：
 
-* ``coapis/agents/native_stream_pump.py``（348 行，W2.3 产物）——原生事件 →
-  会话事件，负责"渲染"；
-* ``coapis/app/runner/runner.py::query_handler``——直接产出 wire ``Event``
-  （``object="message"`` 增量帧 + ``object="response"`` 终帧），CoApis 的
-  SSE 通道消费的正是这一形态。
+1. **msg.id 分组**——上游按 ``msg.id`` 切段，同段快照累积进同一个 wire
+   ``Message``（一个 id = 前端一个气泡）；旧实现按 Python 对象 id 分帧，
+   每条回复的每帧快照各得一个 id → "1 条回复 17 个气泡"；
+2. **增量 diff**——上游用 ``removeprefix`` 对累积快照求增量、yield
+   ``delta=True`` 内容帧；旧实现每帧全量快照 → 前端收到 N 份重复全文；
+3. **reasoning 分流**——上游把 ``thinking`` 块导入 ``type="reasoning"`` 的
+   独立 ``Message``；旧实现当普通正文 → 英文思考过程直接糊在回答里。
 
-因此这里**不复制上游的 683 行**，只承担上游 ``adapt_agentscope_message_stream``
-在 CoApis 链路上**唯一实测在用**的职责：把 ``query_handler`` 产出的
-agentscope ``Msg``/原生块，转成 wire ``Event`` 序列，并保证帧序契约不变。
+本版本把上游状态机**原样移植**到轨 2（轨 1 wire Event 直通、dict 兜底轨
+保持不变），输入形态与上游一致：真实 ``query_handler`` 产出
+``(to_runtime_blocks(msg), last)``（runner.py:3515），pump
+（``agents/native_stream_pump.py``）保证**累积快照 + 同段同 msg.id +
+段尾 last=True** —— 正是上游 diff 逻辑的预期输入。
 
-契约（与上游逐条对齐的部分）
----------------------------
-1. 输入项可能是 ``Msg`` 对象，也可能是 dict（``type_converters`` 兜底轨）；
-2. ``Msg`` 的每个内容块产出一个 wire ``Message`` 帧，``object="message"``；
-3. 文本块/thinking 块 → ``TextContent``；媒体块 → ``Image/Audio/VideoContent``；
-   ``tool_use``/``tool_result`` 块 → ``DataContent``（承载 call_id/name/参数或
-   结果，由调用侧归到 ``role="tool"`` 独立帧——wire 判别联合不收
-   ``FunctionCall``/``ToolCall``，实测见 ``_content_from_block``）；
-4. 终帧由调用方（``contract.coapis_stream_query``）负责打 ``completed``/``failed``，
-   本模块只管内容帧——与上游一致（上游也在 Runner 层收口终帧）。
+对上游的有意适配（每条都有实锤依据，勿"顺手改回"）
+----------------------------------------------------
+* **text/reasoning 各自独立槽位索引**（``text_index``/``reasoning_index``）：
+  上游两条分支共用一个 ``index`` 变量——段中途再出现 thinking 快照时，
+  reasoning 分支收尾把 ``index`` 复位 None，正文延续帧就会另开新槽
+  （实测探针：槽0"你好"+槽1"，世界"+空槽），文本被劈碎。CoApis 的泵
+  （``_upsert_single``）整段保留 thinking 块，每帧必踩。移植时拆成两个
+  索引，每段正文/推理各积累一个槽。
+* **yield 点快照**（``model_copy(deep=True)``）：上游对同一 ``Message``
+  对象多次 yield（in_progress → completed），惰性 SSE 下消费方持有的旧帧
+  引用会被后续就地改写——contract.py:270 已为此修过 AgentResponse 的同款
+  bug（实测 seq=[3,3,2,3]）。状态机帧同理，每次 yield 出独立快照。
+* **metadata 用 getattr**：上游直接 ``msg.metadata``，compat/v1 Msg 未必
+  携带该属性，缺失不得崩流。
+* **不二次 deepcopy**：上游每帧 ``copy.deepcopy(msg)``；CoApis 的泵侧已
+  ``deepcopy`` 后入队（native_stream_pump._emit），单消费者链路，跳过以
+  省长流 O(n²) 拷贝。适配器对 ``msg.content`` 只作重绑定，不改块内容。
+* **媒体块走 ``_media_content``**：compat 已把 ``source`` 摊平为顶层
+  ``url``/``media_type``/``data``（见 ``_media_content`` 文档），上游只读
+  ``source`` dict 的分支对 compat 块取不到值；且媒体一律新开内容槽
+  （不复用文本索引），规避上游"文本后随媒体"时 delta 路径
+  ``pre_content.text += new_content.text`` 的属性错误/字段污染。
+* **tool_use input 为 str 时原样透传**：上游假定 input 是 dict 直接
+  ``json.dumps``；compat 归一化通常已把 JSON 字符串解码成 dict
+  （``compat/msg.py::_decode_input`` / ``runtime_blocks`` 同款），但非法
+  JSON 会保留字符串，此时再 dumps 会双重编码。
+* **段切换/流末补收尾**：上游在 ``msg.id`` 跳变时直接丢弃未收尾消息、
+  流末也不收尾（依赖生产方必发 last=True）。CoApis 加两道防御性收尾：
+  段切换前与流末对残留消息/推理消息补 ``completed``，前端不会永挂
+  in-progress 气泡。真实泵路径段尾必有 last=True，此分支常态空转。
+* **thinking 段尾不复位 ``should_start_reasoning_message``**：上游原文即
+  如此（text 分支有复位、thinking 分支没有），忠实移植不修——真实泵
+  每段至多一个思考段（``_upsert_single`` 原地替换），触发不了；要修
+  另开批次。
 
-**明确不搬的上游分支**（实测为死路，避免搬死重）：
-``_last_full_text`` 增量 diff、``_update_obj_attrs`` 的 ``input``/``arguments``
-双字段兼容（CoApis 工具轨用自有 ``normalize_tool_use``）、多模态 usage 估算
-（CoApis 由 ``native_stream_pump`` 的 token 事件供数）、``enable_brief``
-（CoApis 无此配置）。
+**明确不搬的上游分支**：``type_converters``（``out_type_converters`` 实测
+恒为空 dict，runner/base.py:44，无人注入）；``enable_brief``/
+``inject_usage_callback``（CoApis 无此配置，形参保留兼容签名）。
 """
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from typing import Any, AsyncGenerator, Callable, Dict, List, Optional
@@ -44,8 +71,10 @@ from coapis.compat.runtime_schemas import (
     AgentResponse,
     AudioContent,
     DataContent,
-    Error,
     Event,
+    FileContent,
+    FunctionCall,
+    FunctionCallOutput,
     ImageContent,
     MessageType,
     Message,
@@ -62,6 +91,24 @@ logger = logging.getLogger(__name__)
 #: （CoApis 不传，保留形参以免调用方改写时踩空）。
 _INJECT_USAGE_CALLBACK = Optional[Callable[..., Any]]
 
+#: 已知块词表（compat 归一化形态）。不在表内的 dict 块走 text 字段兜底，
+#: 兜底不到则告警跳过——不把 dict repr 塞进对话（上游是 ``f"{element}"``
+#: 整块字符串化，会把 Python dict 原文喷给用户）。
+_KNOWN_BLOCK_TYPES = frozenset(
+    {
+        "text",
+        "thinking",
+        "reasoning",
+        "tool_use",
+        "tool_result",
+        "image",
+        "audio",
+        "video",
+        "file",
+        "data",
+    }
+)
+
 
 def _enum_value(v: Any) -> str:
     """枚举 / 可调用 / 字符串 → 字符串（上游同名 helper 的语义）。"""
@@ -76,9 +123,12 @@ def _new_id() -> str:
     return uuid.uuid4().hex
 
 
-def _msg_role(msg: Any) -> str:
-    role = getattr(msg, "role", None) or getattr(msg, "name", None) or "assistant"
-    return _enum_value(role) or "assistant"
+def _update_obj_attrs(obj: Any, **attrs: Any) -> Any:
+    """只 setattr 对象已有的属性（上游 ``adapters/utils.py`` 原样移植）。"""
+    for key, value in attrs.items():
+        if hasattr(obj, key):
+            setattr(obj, key, value)
+    return obj
 
 
 def _block_kind(block: Any) -> str:
@@ -88,7 +138,6 @@ def _block_kind(block: Any) -> str:
     其 ``type`` 已被归一化成 v1 语义 —— ``thinking`` / ``tool_use`` /
     ``tool_result`` / ``image`` / ``audio`` / ``video`` / ``text``，
     而**不是** agentscope 2.x 原生的 ``tool_call`` / ``data``。
-    因此本仓统一按 compat 归一化形态分发（这也是 blocks.py 文档表的口径）。
     """
     t = None
     if isinstance(block, dict):
@@ -133,70 +182,7 @@ def _field(block: Any, *names: str) -> Any:
     return None
 
 
-def _jsonish(raw: Any) -> str:
-    """任意形态 → 稳定字符串（dict/list 走 JSON，str 原样）。"""
-    if raw is None:
-        return ""
-    if isinstance(raw, str):
-        return raw
-    import json
-
-    try:
-        return json.dumps(raw, ensure_ascii=False, default=str)
-    except Exception:  # noqa: BLE001 - 不可序列化时退化为 repr
-        return str(raw)
-
-
-def _content_from_block(block: Any) -> List[Any]:
-    """内容块 → wire 内容块（按 compat 归一化形态分发，实测口径）。
-
-    分发依据是 ``_block_kind`` 的实测取值：``text`` / ``thinking`` /
-    ``tool_use`` / ``tool_result`` / ``image`` / ``audio`` / ``video``。
-
-    **wire 判别联合硬约束**（实测）：``Message.content`` 只收
-    Text/Image/Data/Audio/File/Refusal/Video 七类，``FunctionCall``/``ToolCall``
-    都不是合法成员。故工具调用与结果统一以 ``DataContent.data``（Dict）承载，
-    由调用侧归到 ``role="tool"`` 的独立帧，call_id 关联不断链。
-    """
-    from coapis.compat.agentscope_v2 import V2
-
-    # 裸字符串块（Msg(content="...") 经 _blocks_of 短路后原样透传）：
-    # str 没有 .text 属性，必须先短路，否则会掉进"未识别块"分支被丢弃。
-    if isinstance(block, str):
-        return [TextContent(type="text", text=block)] if block else []
-
-    kind = _block_kind(block)
-
-    if kind == "text" or (kind == "" and _field(block, "text") is not None):
-        return [TextContent(type="text", text=_jsonish(_field(block, "text")))]
-
-    if kind in ("thinking", "reasoning"):
-        return [TextContent(type="text", text=_jsonish(_field(block, "thinking", "text")))]
-
-    if kind in ("tool_use", "tool_call", "tool_result"):
-        is_result = kind == "tool_result"
-        payload: Dict[str, Any] = {
-            "kind": "tool_result" if is_result else "tool_call",
-            "call_id": _enum_value(_field(block, "id")) or _new_id(),
-            "name": _enum_value(_field(block, "name")),
-        }
-        if is_result:
-            payload["output"] = _jsonish(_field(block, "output", "content"))
-        else:
-            payload["arguments"] = _jsonish(_field(block, "input", "arguments"))
-        return [DataContent(type="data", data=payload)]
-
-    if kind in ("image", "audio", "video", "data"):
-        return [_media_content(block, kind, V2)]
-
-    # 未识别块：尽力取 text 字段，避免整条消息丢失
-    text = _field(block, "text")
-    if isinstance(text, str) and text:
-        return [TextContent(type="text", text=text)]
-    return []
-
-
-def _media_content(block: Any, kind: str, v2: bool) -> Any:
+def _media_content(block: Any, kind: str) -> Any:
     """媒体块 → wire 媒体内容。
 
     实测 ``CompatBlock`` 已把 ``source`` 摊平成顶层 ``url`` / ``media_type`` /
@@ -258,6 +244,19 @@ def _dict_item_to_event(item: Dict[str, Any]) -> Optional[Event]:
     return None
 
 
+def _mcp_call_cls() -> Any:
+    """McpCall 延迟取类（避免顶层 import 面扩大；MCP 工具块才用到）。"""
+    from coapis.compat.runtime_schemas import McpCall
+
+    return McpCall
+
+
+def _mcp_call_output_cls() -> Any:
+    from coapis.compat.runtime_schemas import McpCallOutput
+
+    return McpCallOutput
+
+
 async def adapt_stream_to_wire_events(
     source_stream: AsyncGenerator[Any, None],
     type_converters: Optional[Dict[str, Callable[..., Event]]] = None,
@@ -266,9 +265,9 @@ async def adapt_stream_to_wire_events(
 ) -> AsyncGenerator[Event, None]:
     """把 ``query_handler`` 的原生流转成 wire ``Event`` 流。
 
-    只承担上游同名函数在 CoApis 链路上的实测职责（见模块 docstring）。
-    ``enable_brief`` / ``inject_usage_callback`` 形参保留以兼容调用签名，
-    CoApis 不使用。
+    轨 2 为上游 ``adapt_agentscope_message_stream`` 状态机的移植版
+    （msg.id 分组 + removeprefix 增量 + reasoning 分流 + 工具调用/结果
+    独立帧），适配清单见模块 docstring。
     """
     if type_converters:
         logger.debug(
@@ -276,11 +275,35 @@ async def adapt_stream_to_wire_events(
             "类型转换由自有块分发承担",
         )
 
-    msg_ids: Dict[int, str] = {}
+    # ── 上游状态机初始化（stream.py:33-55 原样；index 拆双份见 docstring） ──
+    msg_id: Optional[str] = None
+    last_content = ""
+    metadata = None
+    usage = None
+    tool_start = False
+    message = Message(type=MessageType.MESSAGE, role="assistant")
+    reasoning_message = Message(type=MessageType.REASONING, role="assistant")
+    local_truncate_memory = ""
+    local_truncate_reasoning_memory = ""
+    should_start_message = True
+    should_start_reasoning_message = True
+    tool_use_messages_dict: Dict[Any, Message] = {}
+    tool_result_messages_dict: Dict[Any, Message] = {}
+    text_index: Optional[int] = None
+    reasoning_index: Optional[int] = None
 
     async for item in source_stream:
-        # ── 轨 1：已是 wire 事件（CoApis 的 runner 多数直接产出 Event）──
-        if isinstance(item, (Event,)):
+        # 真实 query_handler 产出 ``(msg, last)`` 元组（runner.py:3515）。
+        # B3 首版漏解包 → 0 帧空壳（2026-12-28 实锤）；二版解包后丢 ``last``
+        # → 状态机收不到段尾信号、消息永不 completed。两处都在这补齐。
+        last = False
+        if isinstance(item, tuple):
+            if len(item) > 1:
+                last = bool(item[1])
+            item = item[0]
+
+        # ── 轨 1：已是 wire 事件，直通 ──
+        if isinstance(item, Event):
             yield item
             continue
 
@@ -290,57 +313,399 @@ async def adapt_stream_to_wire_events(
                 yield ev
             continue
 
-        # ── 轨 2：agentscope Msg → wire Message 帧 ──
+        # ── 轨 2：Msg 形态 → 上游状态机 ──
         if not hasattr(item, "content") and not hasattr(item, "role"):
             continue
 
-        key = id(item)
-        if key not in msg_ids:
-            msg_ids[key] = _new_id()
+        # msg.id 分组（上游 stream.py:64-84）：新段 → 全状态复位。
+        mid = _enum_value(getattr(item, "id", None)) or f"obj:{id(item)}"
+        if mid != msg_id:
+            # CoApis 补强（上游无）：换段前把上一段残留消息收尾，避免前端
+            # 永挂 in-progress 气泡。真实泵/内核段尾必发 last=True，常态空转。
+            if not should_start_message and message.content:
+                yield message.completed().model_copy(deep=True)
+            if not should_start_reasoning_message and reasoning_message.content:
+                yield reasoning_message.completed().model_copy(deep=True)
+
+            local_truncate_memory = ""
+            local_truncate_reasoning_memory = ""
+            last_content = ""
+
+            message = Message(type=MessageType.MESSAGE, role="assistant")
+            reasoning_message = Message(
+                type=MessageType.REASONING,
+                role="assistant",
+            )
+            should_start_message = True
+            should_start_reasoning_message = True
+            text_index = None
+            reasoning_index = None
+            # 工具调用块只会出现在段尾快照（上游注释原样）
+            tool_start = False
+            msg_id = mid
+
+        # content 取值：str 走上游 last_content 轨（流末统一收尾），
+        # 列表走块分发。
+        raw_content = getattr(item, "content", None)
+        if raw_content is None:
+            continue
+        if isinstance(raw_content, str):
+            if raw_content:
+                last_content = raw_content
+            continue
 
         blocks = _blocks_of(item)
-        # 实测 wire 契约：Message.content 只收 7 类内容块，工具调用/结果以
-        # DataContent 承载并归到 role=tool 的独立帧（见 _content_from_block）。
-        # 因此这里按「内容帧 / 工具帧」分桶，各自成帧，不混在一个 Message 里。
-        text_contents: List[Any] = []
-        tool_payloads: List[Any] = []
-        for block in blocks:
-            try:
-                for c in _content_from_block(block):
-                    if isinstance(c, DataContent) and isinstance(c.data, dict) and c.data.get("kind") in (
-                        "tool_call",
-                        "tool_result",
-                    ):
-                        tool_payloads.append(c)
-                    else:
-                        text_contents.append(c)
-            except Exception as exc:  # noqa: BLE001 - 单块失败不炸整条消息
-                # 显式告警 + 块类型：静默跳过曾让两个字段形态 bug 藏了很久，
-                # 这里必须留下可检索的证据，而不是只留一句 warning。
-                logger.warning(
-                    "wire 内容块转换失败（已跳过该块）: block_type=%r err=%s",
-                    _block_kind(block),
-                    exc,
+
+        # tool_use 块拆分（上游 stream.py:86-104 原样）：段内首个含工具块的
+        # 快照整块处理并置 tool_start；其后再含工具块的快照只处理工具块
+        # （用于给已开启的调用卡补参数/收尾）。
+        if blocks:
+            new_blocks: List[Any] = []
+            new_tool_blocks: List[Any] = []
+            for block in blocks:
+                if _block_kind(block) == "tool_use":
+                    new_tool_blocks.append(block)
+                else:
+                    new_blocks.append(block)
+            if new_tool_blocks:
+                if tool_start:  # only for close the last msg
+                    blocks = new_tool_blocks
+                else:
+                    tool_start = True
+            else:
+                blocks = new_blocks
+
+        if not blocks:
+            continue
+
+        usage = getattr(item, "usage", None)
+        metadata = getattr(item, "metadata", None)
+
+        for element in blocks:
+            # 非 dict/str 元素兜底：正常链路（to_runtime_blocks /
+            # normalize_content）已全数 dict 化；漏网的 pydantic 块尝试
+            # model_dump，再不行告警跳过——上游此处会 AttributeError 崩流。
+            if not isinstance(element, (str, dict)):
+                dumper = getattr(element, "model_dump", None)
+                element = None
+                if callable(dumper):
+                    try:
+                        dumped = dumper()
+                        if isinstance(dumped, dict):
+                            element = dumped
+                    except Exception:  # noqa: BLE001
+                        element = None
+                if element is None:
+                    logger.warning("wire 跳过无法识别的内容项: %r", type(element).__name__)
+                    continue
+
+            # 字符串元素（上游 stream.py:117-137 原样）：直接增量 yield，
+            # 不参与 removeprefix diff。
+            if isinstance(element, str):
+                if element:
+                    if should_start_message:
+                        text_index = None
+                        message = _update_obj_attrs(
+                            message, metadata=metadata, usage=usage,
+                        )
+                        yield message.in_progress().model_copy(deep=True)
+                        should_start_message = False
+                    text_delta_content = message.add_delta_content(
+                        new_content=TextContent(delta=True, index=text_index, text=element),
+                    )
+                    text_index = text_delta_content.index
+                    yield text_delta_content
+                continue
+
+            etype = _enum_value(element.get("type")) or _block_kind(element)
+
+            # 未知块：兜底取 text 字段（旧 B3 行为），取不到告警跳过。
+            if etype not in _KNOWN_BLOCK_TYPES:
+                fallback_text = element.get("text")
+                if isinstance(fallback_text, str) and fallback_text:
+                    if should_start_message:
+                        text_index = None
+                        message = _update_obj_attrs(
+                            message, metadata=metadata, usage=usage,
+                        )
+                        yield message.in_progress().model_copy(deep=True)
+                        should_start_message = False
+                    text_delta_content = message.add_delta_content(
+                        new_content=TextContent(
+                            delta=True, index=text_index, text=fallback_text,
+                        ),
+                    )
+                    text_index = text_delta_content.index
+                    yield text_delta_content
+                else:
+                    logger.warning("wire 跳过未知内容块: type=%r", etype)
+                continue
+
+            # ── text 块（上游 stream.py:181-227 移植；index→text_index） ──
+            if etype == "text":
+                text = element.get("text", "")
+                if text:
+                    if should_start_message:
+                        text_index = None
+                        message = _update_obj_attrs(
+                            message, metadata=metadata, usage=usage,
+                        )
+                        yield message.in_progress().model_copy(deep=True)
+                        should_start_message = False
+
+                    text_delta_content = TextContent(
+                        delta=True,
+                        index=text_index,
+                        text=text.removeprefix(local_truncate_memory),
+                    )
+                    local_truncate_memory = element.get("text", "")
+                    text_delta_content = message.add_delta_content(
+                        new_content=text_delta_content,
+                    )
+                    text_index = text_delta_content.index
+
+                    if text_delta_content.text:
+                        yield text_delta_content
+
+                    if last or tool_start:
+                        completed_content = message.content[text_index]
+                        if completed_content.text:
+                            completed_content.completed()
+                            yield completed_content.model_copy(deep=True)
+                        message = _update_obj_attrs(
+                            message, metadata=metadata, usage=usage,
+                        )
+                        yield message.completed().model_copy(deep=True)
+                        message = Message(
+                            type=MessageType.MESSAGE, role="assistant",
+                        )
+                        text_index = None
+                        should_start_message = True
+
+            # ── thinking 块 → 独立 reasoning 消息（上游 stream.py:229-283
+            #    移植；index→reasoning_index）。注意上游段尾收尾后**不复位**
+            #    should_start_reasoning_message，忠实移植不修，见 docstring。 ──
+            elif etype in ("thinking", "reasoning"):
+                reasoning = element.get("thinking", "") or element.get("text", "") or ""
+                if reasoning:
+                    if should_start_reasoning_message:
+                        reasoning_index = None
+                        reasoning_message = _update_obj_attrs(
+                            reasoning_message, metadata=metadata, usage=usage,
+                        )
+                        yield reasoning_message.in_progress().model_copy(deep=True)
+                        should_start_reasoning_message = False
+                    text_delta_content = TextContent(
+                        delta=True,
+                        index=reasoning_index,
+                        text=reasoning.removeprefix(local_truncate_reasoning_memory),
+                    )
+                    local_truncate_reasoning_memory = element.get("thinking", "")
+                    text_delta_content = reasoning_message.add_delta_content(
+                        new_content=text_delta_content,
+                    )
+                    reasoning_index = text_delta_content.index
+
+                    if text_delta_content.text:
+                        yield text_delta_content
+
+                    if last or tool_start:
+                        completed_content = reasoning_message.content[reasoning_index]
+                        if completed_content.text:
+                            completed_content.completed()
+                            yield completed_content.model_copy(deep=True)
+                        reasoning_message = _update_obj_attrs(
+                            reasoning_message, metadata=metadata, usage=usage,
+                        )
+                        yield reasoning_message.completed().model_copy(deep=True)
+                        reasoning_message = Message(
+                            type=MessageType.REASONING, role="assistant",
+                        )
+                        reasoning_index = None
+
+            # ── tool_use 块 → 独立 plugin_call 消息（上游 stream.py:285-364） ──
+            elif etype == "tool_use":
+                call_id = element.get("id")
+                if element.get("tool_type", "plugin") == "mcp":
+                    msg_type = MessageType.MCP_TOOL_CALL
+                    fc_cls = _mcp_call_cls()
+                    fc_kwargs = {"server_label": element.get("server_label")}
+                else:
+                    msg_type = MessageType.PLUGIN_CALL
+                    fc_cls = FunctionCall
+                    fc_kwargs = {}
+
+                plugin_call_message = tool_use_messages_dict.get(call_id)
+                if plugin_call_message is None:
+                    plugin_call_message = Message(type=msg_type, role="assistant")
+                    data_delta_content = DataContent(
+                        index=None if last else 0,
+                        data=fc_cls(
+                            call_id=call_id,
+                            name=element.get("name"),
+                            arguments="",
+                            **fc_kwargs,
+                        ).model_dump(),
+                        delta=False,
+                    )
+                    plugin_call_message = _update_obj_attrs(
+                        plugin_call_message, metadata=metadata, usage=usage,
+                    )
+                    yield plugin_call_message.in_progress().model_copy(deep=True)
+                    data_delta_content.msg_id = plugin_call_message.id
+                    yield data_delta_content.in_progress()
+                    tool_use_messages_dict[call_id] = plugin_call_message
+
+                # CoApis 适配：input 已是 str（非法 JSON 透传形态）时不再
+                # 二次编码；dict/list 走 json.dumps（上游语义）。
+                raw_input = element.get("input")
+                if isinstance(raw_input, str):
+                    json_str = raw_input
+                else:
+                    json_str = json.dumps(raw_input, ensure_ascii=False)
+
+                data_delta_content = DataContent(
+                    index=None if last else 0,
+                    data=fc_cls(
+                        call_id=call_id,
+                        name=element.get("name"),
+                        arguments=json_str,
+                        **fc_kwargs,
+                    ).model_dump(),
+                    delta=False,
                 )
+                plugin_call_message = _update_obj_attrs(
+                    plugin_call_message, metadata=metadata, usage=usage,
+                )
+                if last:
+                    plugin_call_message.add_content(new_content=data_delta_content)
+                    yield data_delta_content.completed()
+                    yield plugin_call_message.completed().model_copy(deep=True)
+                else:
+                    data_delta_content.msg_id = plugin_call_message.id
+                    yield data_delta_content.in_progress()
 
-        base_role = _msg_role(item)
+            # ── tool_result 块 → 独立 plugin_call_output 消息（上游 366-457） ──
+            elif etype == "tool_result":
+                call_id = element.get("id")
+                msg_type = MessageType.PLUGIN_CALL_OUTPUT
+                fc_cls = FunctionCallOutput
+                plugin_call_message = tool_use_messages_dict.get(call_id)
+                if plugin_call_message is not None:
+                    # 结果帧类型跟随调用帧（MCP 调用 → MCP 输出）
+                    if plugin_call_message.type == MessageType.MCP_TOOL_CALL:
+                        msg_type = MessageType.MCP_TOOL_CALL_OUTPUT
+                        fc_cls = _mcp_call_output_cls()
 
-        if text_contents:
-            yield Message(
-                id=msg_ids[key],
-                object="message",
-                status=RunStatus.InProgress,
-                role=base_role,
-                content=text_contents,
-            )
+                plugin_output_message = tool_result_messages_dict.get(call_id)
+                if plugin_output_message is None:
+                    plugin_output_message = Message(type=msg_type, role="tool")
+                    data_delta_content = DataContent(
+                        index=0,
+                        data=fc_cls(
+                            call_id=call_id,
+                            name=element.get("name"),
+                            output="",
+                        ).model_dump(),
+                        delta=False,
+                    )
+                    plugin_output_message = _update_obj_attrs(
+                        plugin_output_message, metadata=metadata, usage=usage,
+                    )
+                    yield plugin_output_message.in_progress().model_copy(deep=True)
+                    data_delta_content.msg_id = plugin_output_message.id
+                    yield data_delta_content.in_progress()
+                    tool_result_messages_dict[call_id] = plugin_output_message
 
-        if tool_payloads:
-            yield Message(
-                id=msg_ids[key],
-                object="message",
-                status=RunStatus.InProgress,
-                # Message.role 是 Literal['assistant','system','user','tool']，
-                # 工具帧归到 tool 角色，与内容帧区分（实测字段类型）。
-                role="tool",
-                content=tool_payloads,
-            )
+                try:
+                    json_str = json.dumps(element.get("output"), ensure_ascii=False)
+                except Exception:  # noqa: BLE001 - 非 JSON 输出退化为 str()
+                    json_str = str(element.get("output"))
+
+                data_delta_content = DataContent(
+                    index=None if last else 0,
+                    data=fc_cls(
+                        call_id=call_id,
+                        name=element.get("name"),
+                        output=json_str,
+                    ).model_dump(),
+                    delta=False,
+                )
+                plugin_output_message = _update_obj_attrs(
+                    plugin_output_message, metadata=metadata, usage=usage,
+                )
+                if last:
+                    plugin_output_message.add_content(new_content=data_delta_content)
+                    yield data_delta_content.completed()
+                    yield plugin_output_message.completed().model_copy(deep=True)
+                    # 上游语义：工具结果收尾后开启新的正文消息槽
+                    message = Message(type=MessageType.MESSAGE, role="assistant")
+                    should_start_message = True
+                    text_index = None
+                else:
+                    data_delta_content.msg_id = plugin_output_message.id
+                    yield data_delta_content.in_progress()
+
+            # ── 媒体块（CoApis 适配：_media_content + 恒新开内容槽） ──
+            elif etype in ("image", "audio", "video", "data"):
+                if should_start_message:
+                    text_index = None
+                    message = _update_obj_attrs(
+                        message, metadata=metadata, usage=usage,
+                    )
+                    yield message.in_progress().model_copy(deep=True)
+                    should_start_message = False
+                delta_content = _media_content(element, etype)
+                delta_content = message.add_delta_content(new_content=delta_content)
+                # 有意不更新 text_index：媒体各占新槽；复用文本索引会踩上游
+                # "文本后随媒体"的 delta 路径污染（见模块 docstring）。
+                yield delta_content
+
+            # ── file 块（上游 594-628 移植，恒新开槽） ──
+            elif etype == "file":
+                if should_start_message:
+                    text_index = None
+                    message = _update_obj_attrs(
+                        message, metadata=metadata, usage=usage,
+                    )
+                    yield message.in_progress().model_copy(deep=True)
+                    should_start_message = False
+                kwargs: Dict[str, Any] = {"filename": element.get("filename")}
+                source = element.get("source")
+                if isinstance(source, dict):
+                    if source.get("type") == "url":
+                        kwargs["file_url"] = source.get("url")
+                    elif source.get("type") == "base64":
+                        media_type = source.get("media_type", "application/octet-stream")
+                        base64_data = source.get("data", "")
+                        kwargs["file_url"] = f"data:{media_type};base64,{base64_data}"
+                delta_content = FileContent(delta=True, index=None, **kwargs)
+                delta_content = message.add_delta_content(new_content=delta_content)
+                yield delta_content
+
+    # ── CoApis 防御性收尾（上游无）：流末残留消息补 completed ──────────
+    # 裸 Msg 喂法（契约测试形态）与异常生产者退出时没人打段尾信号；
+    # 不收尾 → 前端永挂 in-progress 气泡。收尾后复位状态，让下方上游
+    # last_content 收尾从干净状态起帧。
+    if not should_start_message and message.content:
+        yield message.completed().model_copy(deep=True)
+    if not should_start_reasoning_message and reasoning_message.content:
+        yield reasoning_message.completed().model_copy(deep=True)
+    should_start_message = True
+    should_start_reasoning_message = True
+    message = Message(type=MessageType.MESSAGE, role="assistant")
+    reasoning_message = Message(type=MessageType.REASONING, role="assistant")
+
+    # ── 上游字符串 content 收尾（stream.py:649-683 原样） ──────────────
+    # 注意上游语义：last_content 在 msg.id 跳变时被清空，故只有**最后一个**
+    # 字符串 content 消息能走到这里收尾（中途的会被丢弃）。忠实保留。
+    if last_content:
+        if should_start_message:
+            text_index = None
+            message = _update_obj_attrs(message, metadata=metadata, usage=usage)
+            yield message.in_progress().model_copy(deep=True)
+        text_delta_content = TextContent(delta=True, index=text_index, text=last_content)
+        text_delta_content = message.add_delta_content(new_content=text_delta_content)
+        yield text_delta_content
+        message = _update_obj_attrs(message, metadata=metadata, usage=usage)
+        yield message.completed().model_copy(deep=True)

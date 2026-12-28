@@ -2582,6 +2582,10 @@
     "noteFailed": "This reply has no text to record",
     "deepThinking": "Thinking",
     "deepThinkingCollapsed": "Thinking · expand",
+    "stepsFold": {
+      "title": "Execution steps",
+      "count": "{{count}} steps"
+    },
     "simple": {
       "thinking": "Thinking",
       "step": "Step {{n}}",
@@ -3301,6 +3305,11 @@
     "config": "Configuration",
     "content": "Content",
     "category": "Category",
+    "categoryGeneral": "General",
+    "categorySkill": "Skill",
+    "categoryPreference": "Preference",
+    "categoryBehavior": "Behavior",
+    "categoryDomain": "Domain Knowledge",
     "group": "Group",
     "source": "Source",
     "confidence": "Confidence",

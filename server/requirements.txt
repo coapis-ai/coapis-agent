@@ -175,7 +175,6 @@ reportlab>=4.0.0
 
 # ── [search] 搜索后端（web_search 懒加载，缺失时该后端不可用）──
 # duckduckgo_search>=8.0.0
-# tavily-python>=0.5.0
 
 # ── [matrix] Matrix 富文本（缺失时降级为纯文本转义）──
 # markdown-it-py>=3.0.0

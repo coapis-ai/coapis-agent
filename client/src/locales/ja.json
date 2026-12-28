@@ -1,4 +1,11 @@
 {
+  "crossAgent": {
+    "categoryGeneral": "汎用",
+    "categorySkill": "スキル",
+    "categoryPreference": "設定",
+    "categoryBehavior": "動作",
+    "categoryDomain": "ドメイン知識"
+  },
   "resourceMenu": {
     "mySpace": "マイスペース",
     "sessionFiles": "このチャットのファイル",
@@ -1868,6 +1875,10 @@
     "noteFailed": "記録に失敗しました",
     "deepThinking": "思考",
     "deepThinkingCollapsed": "思考の途中 · 展開",
+    "stepsFold": {
+      "title": "実行ステップ",
+      "count": "{{count}} ステップ"
+    },
     "simple": {
       "thinking": "思考",
       "step": "ステップ {{n}}",
