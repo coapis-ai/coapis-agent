@@ -250,6 +250,11 @@ INTENT_CATEGORIES: dict[str, tuple[str, ...]] = {
     "code": ("coding", "tool_usage", "skill", "domain", "general"),
     "ops": ("workflow", "tool_usage", "skill", "general"),
     "config": ("preference", "workflow", "domain", "template", "general"),
+    # 2026-12-29 审计 #11 拍板扩组：style/design 类经验此前不在任何
+    # matched 集合里，意图命中时永远进不了注入（池里真实存在这两类
+    # category）。扩组后按提问意图可达。
+    "style": ("style", "template", "preference", "general"),
+    "design": ("design", "template", "domain", "general"),
 }
 
 INTENT_HINTS: dict[str, tuple[str, ...]] = {
@@ -259,6 +264,10 @@ INTENT_HINTS: dict[str, tuple[str, ...]] = {
             "运维", "deploy", "docker", "nginx", "restart"),
     "config": ("配置", "设置", "参数", "端口", "变量", "开关", "环境变量",
                "config", "setting", "port"),
+    "style": ("文风", "语气", "措辞", "润色", "文案", "表达", "口吻",
+              "风格", "style", "tone", "wording"),
+    "design": ("设计", "方案", "架构", "选型", "规划", "里程碑",
+               "design", "architecture", "solution"),
 }
 
 

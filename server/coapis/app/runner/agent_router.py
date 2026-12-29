@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import uuid
 from typing import Any, AsyncGenerator, Dict, Optional
 
@@ -61,6 +62,74 @@ def _sse_pack(data: Any) -> str:
     import json
 
     return f"data: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+
+
+def _heartbeat_seconds() -> float:
+    """SSE 保活间隔（2026-12-29 审计 #14 / B 案）。
+
+    默认 15s，远小于 nginx proxy_read_timeout(300s)；env
+    ``COAPIS_SSE_HEARTBEAT_SECONDS`` 可调，非法或 <=0 回退默认。
+    """
+    try:
+        val = float(os.environ.get("COAPIS_SSE_HEARTBEAT_SECONDS", "15"))
+    except (TypeError, ValueError):
+        return 15.0
+    return val if val > 0 else 15.0
+
+
+def _heartbeat_payload() -> Dict[str, Any]:
+    """保活帧形状：复用前端已认可的 heartbeat 契约。
+
+    ``client/src/pages/Chat/index.tsx`` 的 responseParser 对跨会话过滤帧
+    就返回这个形状（注释明写 SDK 认 ``type: "heartbeat"``），故后端发同形
+    帧前端零改动即消化，不进消息流。
+    """
+    return {"object": "message", "type": "heartbeat", "status": "completed"}
+
+
+async def _sse_with_heartbeat(
+    stream: AsyncGenerator[Dict[str, Any], None],
+    heartbeat_seconds: float,
+) -> AsyncGenerator[Dict[str, Any], None]:
+    """流静默超 ``heartbeat_seconds`` 时插保活帧（审计 #14）。
+
+    动机：工具长静默（>nginx 300s）时后端无产出、连接被掐，用户侧气泡
+    卡死。泵任务把上游载荷推进队列，消费侧带超时取；超时即发心跳帧重置
+    读超时，真实载荷原样透传。上游异常经队列透传给消费方统一处理终帧。
+    """
+    queue: asyncio.Queue = asyncio.Queue()
+    sentinel = object()
+
+    async def _pump() -> None:
+        try:
+            async for payload in stream:
+                await queue.put(payload)
+        except Exception as exc:  # noqa: BLE001 - 透传给消费方
+            await queue.put(exc)
+        finally:
+            await queue.put(sentinel)
+
+    task = asyncio.create_task(_pump())
+    try:
+        while True:
+            try:
+                item = await asyncio.wait_for(
+                    queue.get(), timeout=heartbeat_seconds,
+                )
+            except asyncio.TimeoutError:
+                yield _heartbeat_payload()
+                continue
+            if item is sentinel:
+                break
+            if isinstance(item, Exception):
+                raise item
+            yield item
+    finally:
+        task.cancel()
+        try:
+            await task
+        except (asyncio.CancelledError, Exception):  # noqa: BLE001
+            pass
 
 
 def _agent_response_to_dict(resp: Any) -> Dict[str, Any]:
@@ -123,7 +192,11 @@ def build_agent_router(runner_factory: Any) -> APIRouter:
 
         async def event_generator():
             try:
-                async for payload in _run_stream(active_runner, agent_request):
+                stream = _sse_with_heartbeat(
+                    _run_stream(active_runner, agent_request),
+                    _heartbeat_seconds(),
+                )
+                async for payload in stream:
                     yield _sse_pack(payload)
             except Exception as exc:  # noqa: BLE001 - 流中断也要给终帧
                 logger.exception("Agent process stream failed")

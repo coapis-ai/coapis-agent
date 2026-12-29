@@ -264,6 +264,22 @@ def test_narrowing_to_empty_falls_back_to_unfiltered():
     assert [r["title"] for r in kept] == ["设计规范", "风格约定"]
 
 
+def test_style_question_reaches_style_experiences():
+    """2026-12-29 #11 扩组：style 类经验在润色/文风提问下可达。"""
+    rows = [_iexp("文案口吻约定", "style"), _iexp("空指针排查", "coding")]
+    kept, matched = recall.filter_by_intent(rows, "帮我润色这段文案的语气")
+    assert matched
+    assert [r["title"] for r in kept] == ["文案口吻约定"]
+
+
+def test_design_question_reaches_design_experiences():
+    """2026-12-29 #11 扩组：design 类经验在方案/架构提问下可达。"""
+    rows = [_iexp("架构选型教训", "design"), _iexp("空指针排查", "coding")]
+    kept, matched = recall.filter_by_intent(rows, "这个功能的架构方案怎么定")
+    assert matched
+    assert [r["title"] for r in kept] == ["架构选型教训"]
+
+
 def test_limit_applied_after_filter():
     rows = [_iexp(f"编码规范{i}", "coding") for i in range(12)]
     kept, matched = recall.filter_by_intent(rows, "这段代码写法对吗", limit=10)
