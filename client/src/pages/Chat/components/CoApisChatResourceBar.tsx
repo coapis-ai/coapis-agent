@@ -19,7 +19,7 @@ import type { ChatResourceItem } from "../../../api/modules/chat";
 import { displayName, stemName } from "./ChatSessionResources/helpers";
 import {
   toLedgerRelPath,
-  getPreviewKind,
+  canInlinePreview,
   convertTargetsFor,
   downloadFile,
   previewFile,
@@ -166,7 +166,11 @@ const CoApisChatResourceBar: React.FC<Props> = ({
     const path = toLedgerRelPath(item.path);
     // 名字口径统一走 helpers（含扩展名）：预览标题与下载文件名都该带上扩展名
     const name = displayName(item) || path;
-    if (getPreviewKind(path) === "unsupported") {
+    // 尺子统一（2026-12-29 审计阶段二 #10f / P3-14）：旧版用
+    // getPreviewKind==="unsupported" 当下载闸，office 系（含 legacy
+    // .doc/.xls/.ppt）会进抽屉吃「不支持预览」；左栏却按 canInlinePreview
+    // 直接下载——同一文件两把尺子。 统一以 canInlinePreview 为准。
+    if (!canInlinePreview(path)) {
       downloadFile(item.path, name, item.kind);
       return;
     }

@@ -345,6 +345,120 @@ const toOutputMessage = (msg: Message): OutputMessage[] => {
   }];
 };
 
+// ---------------------------------------------------------------------------
+// 全量历史回放：分页拉取 + 附件富化副本去重
+// ---------------------------------------------------------------------------
+
+/** 后端 get_chat 单次最多返回 `limit` 条（默认 50、上限 1000）。超长会话的
+    开头会在回放里静默丢失（2026-12-29 实测：会话 45ad08bf 共 318 条，idx 0
+    的第一条用户消息从不渲染，用户报「第一条消息没有显示」）。这里分页拉全。 */
+const HISTORY_PAGE_LIMIT = 1000;
+const HISTORY_MAX_PAGES = 6;
+
+/** 消息内容的纯文本视图（字符串或 block 列表），供去重比较。 */
+const messagePlainText = (msg: Message): string => {
+  const c = msg.content;
+  if (typeof c === "string") return c;
+  if (Array.isArray(c)) {
+    return c
+      .map((b) =>
+        b && typeof b === "object" && typeof (b as { text?: unknown }).text ===
+          "string"
+          ? ((b as { text: string }).text)
+          : "",
+      )
+      .join("");
+  }
+  return "";
+};
+
+/**
+ * 后端把每个用户轮次存两条：纯文本展示消息 + 给 LLM 的富化版（附件指针
+ * `[附件文件：…]\n内部本地路径（仅供工具调用传参，严禁在回复中复述）：…`，
+ * 见 server channels/base.py `_media_part_to_text_pointer`）。回放只应展示
+ * 纯文本版：富化版会渲染成重复气泡且把内部路径泄漏到界面上。
+ *
+ * 规则（保守）：仅当某条 user 消息紧跟在另一条保留的 user 消息之后、文本
+ * 严格扩展前者、且带附件标记时才丢弃。孤立富化消息（无纯文本 counterpart）
+ * 原样保留，绝不吞用户消息。
+ */
+export const dedupeEnrichedUserMessages = (messages: Message[]): Message[] => {
+  const out: Message[] = [];
+  for (const m of messages) {
+    if (m.role === "user" && out.length) {
+      const prev = out[out.length - 1];
+      if (prev.role === "user") {
+        const prevText = messagePlainText(prev);
+        const text = messagePlainText(m);
+        if (
+          prevText &&
+          text !== prevText &&
+          text.startsWith(prevText) &&
+          text.includes("[附件")
+        ) {
+          continue; // 前一条用户消息的富化副本
+        }
+      }
+    }
+    out.push(m);
+  }
+  return out;
+};
+
+/**
+ * 分页拉取会话全量消息。终止条件：空页 / 累计条数 >= total_count /
+ * 后端 next_cursor=null（已拉完）/ 页数上限。
+ * 游标契约（2026-12-29 P1-0 重建）：后端返回 next_cursor（稳定序号），
+ * 客户端直接透传；旧版后端无此字段时退回 id 游标（id 每请求重生成，不稳）。
+ */
+const fetchFullHistory = async (
+  chatId: string,
+): Promise<
+  ChatHistory & { total_count?: number; has_more?: boolean; spec?: unknown }
+> => {
+  let all: Message[] = [];
+  let before: string | undefined;
+  let totalCount: number | undefined;
+  let status: ChatHistory["status"];
+  let sessionMissing: boolean | undefined;
+  // spec 必须透传：调用方靠 chatHistory.spec.name 拿后端自动重命名的标题，
+  // 丢了它标题会退化成 UUID（2026-12-29 实测回归，已修）。
+  let spec: unknown;
+  for (let page = 0; page < HISTORY_MAX_PAGES; page++) {
+    const hist = await withRetry(() =>
+      api.getChat(chatId, { limit: HISTORY_PAGE_LIMIT, before }),
+    );
+    const msgs = hist.messages || [];
+    status = hist.status;
+    sessionMissing = hist.session_missing;
+    spec = (hist as { spec?: unknown }).spec ?? spec;
+    totalCount =
+      (hist as { total_count?: number }).total_count ?? totalCount;
+    all = [...msgs, ...all];
+    if (!msgs.length) break;
+    if (totalCount != null && all.length >= totalCount) break;
+    if ("next_cursor" in hist) {
+      const nextCursor = (hist as { next_cursor?: number | null })
+        .next_cursor;
+      if (nextCursor == null) break;
+      before = String(nextCursor);
+      continue;
+    }
+    // 旧版后端（无 next_cursor 字段）：id 游标尽力翻页
+    const firstId = (msgs[0] as { id?: string }).id;
+    if (!firstId || firstId === before) break;
+    before = firstId;
+  }
+  return {
+    messages: all,
+    status,
+    session_missing: sessionMissing,
+    total_count: totalCount,
+    has_more: totalCount != null ? all.length < totalCount : false,
+    spec,
+  };
+};
+
 /** Build a user card (AgentScopeRuntimeRequestCard) from a user message. */
 function buildUserCard(msg: Message): IAgentScopeRuntimeWebUIMessage {
   const contentParts = contentToRequestParts(msg.content);
@@ -504,8 +618,11 @@ const buildResponseCard = (
  *   into a single AgentScopeRuntimeResponseCard with all output messages.
  */
 const convertMessages = (
-  messages: Message[],
+  rawMessages: Message[],
 ): IAgentScopeRuntimeWebUIMessage[] => {
+  // 附件富化副本去重（见 dedupeEnrichedUserMessages）：回放不展示重复气泡、
+  // 不泄漏内部路径。
+  const messages = dedupeEnrichedUserMessages(rawMessages);
   const result: IAgentScopeRuntimeWebUIMessage[] = [];
   let i = 0;
 
@@ -1157,7 +1274,7 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
       // If realId is already resolved, use it directly to fetch history.
       if (fromList?.realId) {
         try {
-          const chatHistory = await withRetry(() => api.getChat(fromList.realId!));
+          const chatHistory = await fetchFullHistory(fromList.realId!);
           const generating = isGenerating(chatHistory);
           const messages = convertMessages(chatHistory.messages || []);
           // Prefer spec.name from backend (auto-renamed) over local cache
@@ -1211,7 +1328,7 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
         | undefined;
       if (refreshed?.realId) {
         try {
-          const chatHistory = await withRetry(() => api.getChat(refreshed.realId!));
+          const chatHistory = await fetchFullHistory(refreshed.realId!);
           const generating = isGenerating(chatHistory);
           const messages = convertMessages(chatHistory.messages || []);
           // Prefer spec.name from backend (auto-renamed) over local cache
@@ -1275,7 +1392,7 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
 
 
     try {
-      const chatHistory = await withRetry(() => api.getChat(effectiveId));
+      const chatHistory = await fetchFullHistory(effectiveId);
       const generating = isGenerating(chatHistory);
       const messages = convertMessages(chatHistory.messages || []);
       // Prefer spec.name from backend (auto-renamed) over local cache
@@ -1516,8 +1633,10 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
           console.log(`[sessionApi] Generation complete for ${realId}, updating session`);
           this._stopGeneratingPoll(realId);
 
-          // Update the session with final messages
-          const messages = convertMessages(chatHistory.messages || []);
+          // Update the session with final messages. 状态探测那笔只拿最近窗口，
+          // 收尾刷新必须拉全量，否则超长会话的开头会被这步静默截掉。
+          const fullHistory = await fetchFullHistory(realId);
+          const messages = convertMessages(fullHistory.messages || []);
           const existingSession = this._sessions.find(
             (s) => (s as ExtendedSession).realId === realId || s.id === realId,
           ) as ExtendedSession | undefined;
@@ -1527,8 +1646,8 @@ class SessionApi implements IAgentScopeRuntimeWebUISessionAPI {
             existingSession.generating = false;
             const backendName = (chatHistory as any).spec?.name;
             if (backendName) existingSession.name = backendName;
-            existingSession.hasMore = chatHistory.has_more ?? false;
-            existingSession.totalCount = chatHistory.total_count;
+            existingSession.hasMore = fullHistory.has_more ?? false;
+            existingSession.totalCount = fullHistory.total_count;
           }
 
           // Trigger UI refresh via callbacks

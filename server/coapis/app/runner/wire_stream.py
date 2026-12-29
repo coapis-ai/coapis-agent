@@ -500,7 +500,12 @@ async def adapt_stream_to_wire_events(
                         index=reasoning_index,
                         text=reasoning.removeprefix(local_truncate_reasoning_memory),
                     )
-                    local_truncate_reasoning_memory = element.get("thinking", "")
+                    # 同源存储（2026-12-29 审计阶段二 #10h / P3-16）：记忆
+                    # 必须存"刚读出来的那个累积快照"本身。 旧版只存
+                    # element["thinking"]，块以 text 字段承载时存成 ""，
+                    # removeprefix 变 no-op → 每快照全量重发 → 前端追加合并
+                    # 后推理文本逐快照翻倍。
+                    local_truncate_reasoning_memory = reasoning
                     text_delta_content = reasoning_message.add_delta_content(
                         new_content=text_delta_content,
                     )

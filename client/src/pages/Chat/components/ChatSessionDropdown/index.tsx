@@ -194,8 +194,8 @@ const SessionLine = React.memo(function SessionLine({
             </Tooltip>
           ) : undefined
         }
+        footerSlot={extra}
       />
-      {extra}
     </div>
   );
 });

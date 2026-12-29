@@ -133,8 +133,14 @@ export function ChatSessionResourcesInline({
   // 按组分开记：展开 / 收起另一组不会互相影响。
   const [visible, setVisible] = useState<Record<string, number>>({});
   // 2026-11-21 用户拍板：引用/产出是**下拉**，展开后必须能再收起。
-  // 默认两组都展开（左栏资源必须抬眼可见，这是 v23 定过的盘）；点组头收起。
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  // 2026-12-29 小蜜蜂拍板：默认只展开「产出」组——避免左栏面板太长。
+  // 2026-12-29 小蜜蜂再拍板：引用/产出**分别显示**，点 chip 只看这一组
+  // （对齐本轮资源条 CoApisChatResourceBar 的 v25 互斥语义）。旧「两组互不
+  // 影响」会让两串列表连排，用户报「点引用列表里还有产出」。
+  const [tab, setTab] = useState<"all" | "referenced" | "produced">("produced");
+  // 用户是否手动切过 tab（2026-12-29 审计阶段二 #10g）：没切过才允许默认
+  // tab 自适应到非空分组。
+  const [tabTouched, setTabTouched] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const lastKeyRef = useRef<number | null>(null);
 
@@ -177,20 +183,39 @@ export function ChatSessionResourcesInline({
     bodyRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [chatId, items.length]);
 
-  // 换会话时清掉折叠记忆：上个会话「收起引用」的选择不该带过来。
+  // 换会话时清掉折叠记忆：上个会话「只看产出」的选择不该带过来。
+  // 2026-12-29：重置回默认值（产出展开），不是空对象；同时清 items 与
+  // tabTouched，避免上一会话的资源/用户选择在加载完成前串场。
   useEffect(() => {
-    setCollapsed({});
+    setTab("produced");
+    setTabTouched(false);
+    setItems([]);
     setVisible({});
   }, [chatId]);
 
+  // 默认 tab 自适应（2026-12-29 审计阶段二 #10g / P3-15）：旧版硬编码
+  // 「产出」，会话只有引用类资源时首屏正文空白。 用户没手动切过 tab 时，
+  // 默认视图自动落到非空分组。
+  useEffect(() => {
+    if (tabTouched || items.length === 0) return;
+    const split = splitResourcesByRole(items);
+    if (split.produced.length === 0 && split.referenced.length > 0) {
+      setTab("referenced");
+    }
+  }, [items, tabTouched]);
+
   const toggleGroup = useCallback((key: string) => {
-    setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
+    // 互斥单选：展开一组就收起另一组；再点当前组回到全收起。
+    setTabTouched(true);
+    setTab((cur) =>
+      cur === key ? "all" : (key as "referenced" | "produced"),
+    );
   }, []);
 
   // 下拉列表本体（2026-11-21 用户第 2 次纠正后）：组头已上移到「会话资源」
   // 那一行，这里只出条目；收起状态由行上的 chip 决定，不再自己占一行。
   const renderList = (key: string, all: ChatResourceItem[]) => {
-    if (all.length === 0 || collapsed[key]) return null;
+    if (all.length === 0 || tab !== key) return null;
     // 「默认只显示最近的 10 条（按实际倒序）」：组内先按时间倒序，再按
     // visible 切片；点「更多」把这一组再放 10 条，以此类推，不一次铺满。
     const rows = [...all].sort(byTimeDesc);
@@ -321,14 +346,14 @@ export function ChatSessionResourcesInline({
               type="button"
               className={styles.chip}
               data-group={g.key}
-              aria-expanded={!collapsed[g.key]}
+              aria-expanded={tab === g.key}
               onClick={() => toggleGroup(g.key)}
             >
               <span className={styles.chipLabel}>{g.label}</span>
               <span className={styles.chipCount}>{g.rows.length}</span>
               <span
                 className={styles.chipCaret}
-                data-collapsed={!!collapsed[g.key]}
+                data-collapsed={tab !== g.key}
               >
                 ▾
               </span>

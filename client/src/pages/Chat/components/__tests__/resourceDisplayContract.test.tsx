@@ -349,32 +349,50 @@ describe("左栏「会话资源」一行控制条 + 引用/产出分别展开（
     expect(heads[1].textContent).toContain("2");
   });
 
-  it("默认展开，点开关收起、再点展开（'展开后无法收缩' 的反例锁）", async () => {
+  it("默认只展开产出；点「引用」只看引用（产出不混入），再点全收起（2026-12-29 分别显示拍板）", async () => {
     const { container } = await renderInline();
     const heads = headsOf(container);
+    // 2026-12-29 拍板：引用组默认收起、产出组默认展开。
+    expect(heads[0].getAttribute("aria-expanded")).toBe("false");
+    expect(heads[1].getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("report")).toBeInTheDocument();
+    // 展开「引用」：引用七行出现，产出组互斥收起（分别显示、不混在一起）
+    fireEvent.click(heads[0]);
     expect(heads[0].getAttribute("aria-expanded")).toBe("true");
-    // 收起「引用」：组内七行消失，「产出」组（report/export）不受影响
+    expect(heads[1].getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() => expect(screen.getByText("spec")).toBeInTheDocument());
+    expect(screen.queryByText("report")).toBeNull();
+    // 再点「引用」：全收起
     fireEvent.click(heads[0]);
     expect(heads[0].getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("spec")).toBeNull();
-    expect(screen.queryByText("doc1")).toBeNull();
+    expect(screen.queryByText("report")).toBeNull();
+    // 点「产出」：回到只看产出
+    fireEvent.click(heads[1]);
     expect(screen.getByText("report")).toBeInTheDocument();
-    // 再点一下恢复
-    fireEvent.click(heads[0]);
-    expect(heads[0].getAttribute("aria-expanded")).toBe("true");
-    await waitFor(() => expect(screen.getByText("spec")).toBeInTheDocument());
+    expect(screen.queryByText("spec")).toBeNull();
   });
 
-  it("每行带类别图标与来源标签，判定与聊天同源", async () => {
+  it("每行带类别图标与来源标签，判定与聊天同源（互斥分组下分两组查）", async () => {
     const { container } = await renderInline();
-    const tags = Array.from(container.querySelectorAll("[data-src]"));
-    const got = tags.map((el) => el.getAttribute("data-src"));
-    for (const want of ["produced", "kb", "web", "reference"]) {
-      expect(got, `左栏应有来源标签 ${want}`).toContain(want);
+    // 2026-12-29 互斥拍板：引用/产出一次只渲染一组，标签分两组查。
+    const heads = headsOf(container);
+    fireEvent.click(heads[0]); // 引用
+    await waitFor(() => expect(screen.getByText("spec")).toBeInTheDocument());
+    const refTags = Array.from(container.querySelectorAll("[data-src]")).map(
+      (el) => el.getAttribute("data-src"),
+    );
+    for (const want of ["kb", "web", "reference"]) {
+      expect(refTags, `引用组应有来源标签 ${want}`).toContain(want);
     }
-    expect(tags.length).toBeGreaterThanOrEqual(SAMPLES.length);
     expect(container.querySelector(".anticon-file-excel")).toBeInTheDocument();
     expect(container.querySelector(".anticon-book")).toBeInTheDocument();
+    fireEvent.click(heads[1]); // 产出
+    await waitFor(() => expect(screen.getByText("report")).toBeInTheDocument());
+    const prodTags = Array.from(container.querySelectorAll("[data-src]")).map(
+      (el) => el.getAttribute("data-src"),
+    );
+    expect(prodTags, "产出组应有来源标签 produced").toContain("produced");
   });
 });
 
@@ -412,6 +430,8 @@ describe("左栏资源：每组先给最近 10 条，点「更多」再 +10", ()
   it("默认只渲染 10 条，其余走「更多」（25 条 → 10 条 + 还有 15 条）", async () => {
     getChatResourcesShared.mockResolvedValue(payload(many(25, "reference")));
     const { container } = render(<ChatSessionResourcesInline chatId="c1" />);
+    // 2026-12-29 审计 #10g / P3-15：只有引用资源时引用组默认自动展开，
+    // 首屏不再空白，无需点击。
     await waitFor(() => expect(rowsOf(container)).toBe(10));
     const btn = moreBtn(container);
     expect(btn).not.toBeNull();
@@ -427,6 +447,7 @@ describe("左栏资源：每组先给最近 10 条，点「更多」再 +10", ()
   it("点「更多」逐页放：10 → 20 → 25，放完按钮消失", async () => {
     getChatResourcesShared.mockResolvedValue(payload(many(25, "reference")));
     const { container } = render(<ChatSessionResourcesInline chatId="c1" />);
+    // 2026-12-29 审计 #10g / P3-15：引用组默认自动展开（同上一用例）。
     await waitFor(() => expect(rowsOf(container)).toBe(10));
 
     fireEvent.click(moreBtn(container) as HTMLButtonElement);
@@ -438,18 +459,32 @@ describe("左栏资源：每组先给最近 10 条，点「更多」再 +10", ()
     expect(moreBtn(container)).toBeNull();
   });
 
-  it("引用与产出各记各的页数：产出组不受引用组「更多」影响", async () => {
+  it("引用与产出互斥显示且各记各的页数：切组不混排、页数记忆不丢", async () => {
     getChatResourcesShared.mockResolvedValue(
       payload([...many(15, "reference"), ...many(3, "producer")]),
     );
     const { container } = render(<ChatSessionResourcesInline chatId="c1" />);
-    // 只有引用组超限 → 只有一个「更多」。
-    await waitFor(() =>
-      expect(container.querySelectorAll("[data-coapis-more]")).toHaveLength(1),
-    );
-    expect(rowsOf(container)).toBe(13); // 引用 10 + 产出 3
+    // 2026-12-29：默认只展开产出组（3 行），引用组不混排。
+    await waitFor(() => {
+      const heads = container.querySelectorAll("[aria-expanded]");
+      expect(heads.length).toBeGreaterThan(0);
+    });
+    await waitFor(() => expect(rowsOf(container)).toBe(3));
 
+    const heads = Array.from(container.querySelectorAll("[aria-expanded]"));
+    // 切到引用组：只有引用 10 行（产出的 3 行不混进来），超限给一个「更多」。
+    fireEvent.click(heads[0]);
+    await waitFor(() => expect(rowsOf(container)).toBe(10));
+    expect(container.querySelectorAll("[data-coapis-more]")).toHaveLength(1);
+
+    // 放一页：引用 15 行（仍不含产出）
     fireEvent.click(moreBtn(container, "referenced") as HTMLButtonElement);
-    await waitFor(() => expect(rowsOf(container)).toBe(18)); // 引用 15 + 产出 3
+    await waitFor(() => expect(rowsOf(container)).toBe(15));
+
+    // 切产出组 3 行；切回引用组页数记忆仍在（15 行）
+    fireEvent.click(heads[1]);
+    await waitFor(() => expect(rowsOf(container)).toBe(3));
+    fireEvent.click(heads[0]);
+    await waitFor(() => expect(rowsOf(container)).toBe(15));
   });
 });

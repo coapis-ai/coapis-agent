@@ -33,6 +33,12 @@ interface ChatSessionItemProps {
    * 非当前会话传 undefined —— 没有资源面板的行不该有可点的控件。
    */
   expandSlot?: React.ReactNode;
+  /**
+   * 2026-12-29：卡片底部插槽——当前会话行的「会话资源」面板。
+   * 此前挂在 SessionLine 的 lineWrap 里（卡片外面下方），与卡片割裂；
+   * 挪进卡片内、actionRow（置顶/编辑/删除）下方，视觉一体。
+   */
+  footerSlot?: React.ReactNode;
   active: boolean;
   editing: boolean;
   editValue?: string;
@@ -213,6 +219,13 @@ const ChatSessionItem: React.FC<ChatSessionItemProps> = (props) => {
             </Tooltip>
           </div>
         </div>
+
+        {/* 2026-12-29：会话资源面板——卡片内、操作行下方。
+            onClick={stop} 防 chip 点击冒泡到根 div 触发 handleSessionClick
+            （否则点「引用/产出」chip 会收起展开位 → extra=null → 面板消失）。 */}
+        {props.footerSlot && (
+          <div onClick={stop}>{props.footerSlot}</div>
+        )}
       </div>
 
       {props.editing && (
