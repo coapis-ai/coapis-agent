@@ -1,0 +1,201 @@
+# ═══════════════════════════════════════════════════════════════════
+# CoApis-agent 生产环境依赖
+# Python 版本要求: >=3.11,<3.14（3.11 是硬下限：agentscope 2.0.12 元数据 requires_python>=3.11，
+#   用 3.10 做联合解析直接无解；3.13 已实测可解析，3.14 未验证）
+# 生成时间: 2026-10-09，校准时间: 2026-12-04
+# 内容 = pyproject 的 [project] dependencies（核心）+ documents/search 两项 extras 的展开，
+#   即"核心 + 文档/搜索"的一份单文件清单；渠道/浏览器/语音等仍在各 extras 里按需装。
+# 注意: 镜像构建走的是 pyproject（builder 阶段 pip install -c constraints.txt .），
+#   本文件给人读、给 CI 与 tests/test_as2_import_gate.py 做依赖契约校验用。
+# 校验方式: 见 tech_docs/dependency-baseline-2026-12.md
+# ═══════════════════════════════════════════════════════════════════
+
+# 推荐安装方式（二选一，等价）:
+#   pip install -e .                                    # 从 pyproject.toml
+#   pip install -r requirements.txt                     # 从本文件
+#
+# 安全约束（CVE 锁定版本，见 server/constraints.txt）:
+#   pip install -c server/constraints.txt -r requirements.txt
+#
+# 按需追加（extras，与 pyproject.toml [project.optional-dependencies] 对应）:
+#   pip install -e ".[channels]"   # 渠道 SDK（Discord/钉钉/飞书/Telegram/Twilio/Matrix）
+#   pip install -e ".[wecom]"      # 企业微信 SDK
+#   pip install -e ".[browser]"    # 浏览器自动化（playwright + browser-use），装后需 playwright install chromium
+#   pip install -e ".[documents]"  # PDF/PPTX/XLSX/DOCX 解析
+#   pip install -e ".[search]"     # DuckDuckGo / Tavily 搜索后端
+#   pip install -e ".[matrix]"     # Matrix 富文本渲染
+#   pip install -e ".[dev]"        # 测试与预提交工具
+# 对应的注释可选块见文件末尾。
+
+# ── 核心框架 ──
+# as2 迁移分支: 2026-12-01 实测 agentscope 2.0.12 要求 mcp>=2.0.0, 故 mcp 同步上 2.x.
+# 该组合下我方测试收集 1259/2507, 84 个文件因 v1 专用接面崩 —— 见 tests/test_as2_v1_surface_ratchet.py
+agentscope==2.0.12
+# agentscope-runtime 已于 2026-12-28 物理移除（B3 阶段二）：其 Runner(355 行)/
+# AgentApp(951 行) 中 CoApis 实测只消费 5 处与 1 个 router 属性，已重写为
+# 自有 coapis/app/runner/{base,contract,wire_stream,agent_router}.py。
+# 验证：删包后全量 3591 passed（唯一红是依赖锁对账，已同步删条目）。
+fastapi>=0.100.0,<1.0.0
+pydantic>=2.0.0,<3.0.0
+pydantic-settings>=2.0.0
+uvicorn>=0.40.0
+starlette>=0.27.0
+click>=8.0.0
+
+# ── HTTP/通信 ──
+httpx>=0.27.0
+aiohttp>=3.9.0
+aiofiles>=24.1.0
+websockets>=13.0
+anyio>=4.0.0
+
+# ── 数据/加密 ──
+pyyaml>=6.0
+json-repair>=0.30.0
+orjson>=3.9
+packaging>=24.0
+cryptography>=43.0.0
+bcrypt>=4.0.0
+# 渠道代码直接 import（weixin 媒体解密 / QQ WebSocket），此前仅靠上游传递依赖兜着，
+# 现显式声明以免"只装核心集"或上游改动后静默坏渠道。
+pycryptodome>=3.20.0
+websocket-client>=1.7.0
+# compat/_v1_impl（agentscope 1.x vendored）模块级 import numpy，实测 import coapis.compat.plan
+# 即连带加载；此前只靠 pandas/agentscope/onnxruntime 传递依赖兜着，故显式声明。
+numpy>=1.24.0
+
+# ── 数据层（统一 SQLAlchemy + Alembic，见 tech_docs/data-layer-sqlalchemy-unified-plan.md）──
+# 启动硬依赖：_app.py 启动时 RepositoryFactory.initialize() → db/migrate.py → alembic
+# 缺失后果：应用无法启动；且 agents/memory 的 try/except 会吞掉 ImportError，记忆系统静默失效
+# [asyncio] 用于拉入 greenlet：agentscope.memory 的导入链需要 SQLAlchemy asyncio
+sqlalchemy[asyncio]>=2.0
+alembic>=1.13
+
+# ── 类型支持（agents/schema.py 模块级直接 import，不依赖传递依赖兜底）──
+typing_extensions>=4.6
+
+# ── agentscope 导入链的隐性必需项 ──
+# import agentscope → agentscope.evaluate → from tqdm import tqdm
+# 缺失时 `import agentscope` 直接 ModuleNotFoundError，应用无法启动
+tqdm>=4.0
+
+# ── CLI/交互 ──
+questionary>=2.1.1
+rich>=13.0.0
+
+# ── 定时任务 ──
+apscheduler>=3.11.2,<4
+
+# ── 系统工具 ──
+python-dotenv>=1.0.0
+shortuuid>=1.0.0
+keyring>=25.0.0
+mss>=9.0.0
+# 2026-12-06 安全加固受阻：pip-audit(OSV) 实测 pillow 12.3.0 带 42 条 CVE，修复版 13.0.0
+# 要求 Python>=3.11（容器 3.11.18 满足）；但 browser-use==1.0.9 硬钉 pillow==12.3.0，
+# 而 browser-use 是真产品能力。故声明保持开放区间，实际版本由锁文件钉在 12.3.0。
+pillow>=10.0.0
+psutil>=6.0.0
+python-frontmatter>=1.3.0
+
+# ── 协议/通信 ──
+paho-mqtt>=2.0.0
+agent-client-protocol>=0.9.0
+mcp>=2.0.0,<3.0.0  # agentscope 2.0.12 硬要求 mcp>=2.0.0 (实测 2.3.0 可解析我方全部 mcp.* 直接引用)
+httpx2>=2.0.0,<3.0.0  # agentscope/openai/mcp 2.x 的新一代 HTTP 客户端（我方 SDK 边界代码直接 import，必须显式声明）
+
+# ── 中文处理 ──
+jieba>=0.42.0
+segno>=1.6.6
+
+# ── 桌面渠道（核心，体积小的保留在核心集）──
+pywebview>=4.0
+
+# ── AI 提供商 ──
+google-genai>=1.67.0
+openai>=2.0.0
+anthropic>=0.10.0
+
+# ── 其他 ──
+python-socks>=2.5.3
+tzdata>=2024.1
+
+# ═══════════════════════════════════════════════════════════════════
+# 可选依赖（按需安装，与 pyproject.toml extras 一一对应）
+# 本文件 pip install -r 时不会安装下面任何一项
+# ═══════════════════════════════════════════════════════════════════
+
+# ── [channels] 渠道 SDK（体积较大，按需安装）──
+# discord-py>=2.3
+# dingtalk-stream>=0.24.3
+# alibabacloud-dingtalk>=2.2.42
+# alibabacloud-tea-openapi>=0.4.4
+# alibabacloud-tea-util>=0.3.0
+# lark-oapi>=1.5.3
+# python-telegram-bot>=20.0
+# twilio>=9.10.2
+# matrix-nio>=0.24.0
+
+# ── [wecom] 企业微信 SDK（公共 PyPI 可装，实测 1.0.2）──
+# wecom-aibot-python-sdk>=1.0.0
+
+# ── [browser] 浏览器自动化（装后需 playwright install chromium）──
+# playwright==1.59.0  # 版本锁定，避免浏览器版本冲突（chromium-1217）
+# browser-use>=0.13.0
+
+# ── [documents] 文档解析（doc_reader 基础能力，镜像必须自带）──
+# 基础能力不能押在运行时 pip 上：运行时安装写进容器可写层，镜像重建即清零
+# （实测 pandas/xlrd 8-03 装过、今天已消失；python-docx 9-17 装过、今天缺失），
+# 且共享池 shared_runtime 不在 sys.path 上（装进去的包 import 不到）。
+# 与 pyproject.toml [documents] extras 全量对齐。
+python-pptx>=1.0.0
+python-docx>=1.1.0
+# deps_check.PLATFORM_OPTIONAL_DEPS 向智能体承诺的清单里就有 pandas，
+# 但此前 pyproject 与 requirements 都没声明它 —— 平台一边说"可用"一边装不出来。
+pandas>=2.0.0
+openpyxl>=3.1.0
+# 代码文档处理链直接 import fitz；此前只靠 pymupdf4llm 的传递依赖兜着。
+PyMuPDF>=1.28.0
+# 下限与 pyproject.toml 对齐（原 0.0.17 是老基线，pyproject 写 0.1.0）。
+pymupdf4llm>=0.1.0
+# markitdown 兜底解析。基础 extras 不含各格式转换器（缺 [docx] 时 docx 兜底返回
+# None、缺 [pdf] 时抛 MissingDependency），必须显式声明四种格式转换器。
+markitdown[docx,pptx,xlsx,pdf]>=0.1.0
+# PDF/XLS 补充能力（与 PLATFORM_OPTIONAL_DEPS 声明对齐，避免运行时自检长期告警）
+# 2026-12-06 安全加固：PyPDF2 停更在 3.0.1，带 CVE-2023-36464（畸形 PDF 注释
+# 致无限循环 DoS，PYSEC-2026-1835），修复版 3.9.0 只在继任者 pypdf 里 —— PyPDF2
+# 永远拿不到补丁，故整条替换。容器实测 pypdf==7.2.0 已就位。
+pypdf>=3.9.0
+pdfplumber>=0.11.0
+xlrd>=2.0.1
+xlwt>=1.3.0
+# 文档转换（convert_file: md -> docx/pdf）需要 python-docx 与 reportlab；
+# python-docx 已在上方声明，此处不再重复。
+reportlab>=4.0.0
+
+# ── [search] 搜索后端（web_search 懒加载，缺失时该后端不可用）──
+# duckduckgo_search>=8.0.0
+
+# ── [matrix] Matrix 富文本（缺失时降级为纯文本转义）──
+# markdown-it-py>=3.0.0
+# linkify-it-py>=2.0.0
+
+# ── [whisper] 语音识别 ──
+# openai-whisper>=20231117
+
+# ── [sip] SIP/VoIP ──
+# pyVoIP>=1.6.0
+# dashscope>=1.0.0
+# dashscope-realtime>=0.1.0
+# audioop-lts; python_version >= '3.13'
+
+# ── [sip-livekit] LiveKit 语音 ──
+# livekit>=1.0.0
+# livekit-api>=0.6.0
+
+# ── [dev] 测试与预提交 ──
+# pytest>=8.3.5
+# pytest-asyncio>=0.23.0
+# pytest-cov>=6.2.1
+# hypothesis>=6.0.0
+# pre-commit>=4.2.0

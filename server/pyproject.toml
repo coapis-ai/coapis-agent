@@ -1,0 +1,282 @@
+[project]
+name = "coapis-agent"
+dynamic = ["version"]
+description = "CoApis is a **personal assistant** that runs in your own environment. It talks to you over multiple channels (DingTalk, Feishu, QQ, Discord, iMessage, etc.) and runs scheduled tasks according to your configuration. **What it can do is driven by Skills — the possibilities are open-ended.** Built-in skills include cron, PDF/Office handling, news digest, file reading, and more; you can add custom skills. All data and tasks run on your machine; no third-party hosting."
+readme = "README.md"
+# 下限 3.11 的硬证据：agentscope 2.0.12 的元数据 requires_python 是 >=3.11，
+# 用 3.10 做联合解析直接无解（uv 原文：
+#   "the requested Python version (>=3.10) does not satisfy Python>=3.11 and
+#    agentscope==2.0.12 depends on Python>=3.11"）。
+# 上限 3.13 已实测可解析，3.14 未验证。
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    # ── 核心框架 ──
+    "agentscope==2.0.12",
+    "agentscope-runtime==1.1.6.post2,<2.0.0",
+    "fastapi>=0.100.0,<1.0.0",
+    "pydantic>=2.0.0,<3.0.0",
+    "pydantic-settings>=2.0.0",
+    "uvicorn>=0.40.0",
+    "starlette>=0.27.0",
+    "click>=8.0.0",
+
+    # ── HTTP/通信 ──
+    "httpx>=0.27.0",
+    "aiohttp>=3.9.0",
+    "aiofiles>=24.1.0",
+    "websockets>=13.0",
+    # anyio 4.13.0 有 busy-loop bug (CoApis#2632)，已修复于 4.13.1+
+    "anyio>=4.0.0",
+
+    # ── 数据/加密 ──
+    "pyyaml>=6.0",
+    "json-repair>=0.30.0",
+    "orjson>=3.9",
+    "packaging>=24.0",
+    "cryptography>=43.0.0",
+    "bcrypt>=4.0.0",
+    # 渠道代码直接 import，此前只靠 lark-oapi / matrix-nio / dashscope 的传递依赖兜着
+    # （实测 Required-by 里没有 coapis-agent）。一旦上游去掉这些依赖，或用户只装核心集，
+    # 渠道立刻坏：weixin/utils.py 缺 Crypto 会 raise ImportError（微信媒体解密失效），
+    # qq/channel.py 缺 websocket 会 log error 后 return（QQ 渠道连不上）。显式声明。
+    "pycryptodome>=3.20.0",
+    "websocket-client>=1.7.0",
+    # compat/_v1_impl 是 agentscope 1.x 的 vendored 实现，v1_agent_base.py 在**模块级**
+    # import numpy；实测 `import coapis.compat.plan` 就会把它拉进 sys.modules。
+    # 此前只靠 pandas / agentscope / onnxruntime 的传递依赖兜着，上游一撤就崩主链。
+    "numpy>=1.24.0",
+
+    # ── CLI/交互 ──
+    "questionary>=2.1.1",
+    "rich>=13.0.0",
+
+    # ── 定时任务 ──
+    "apscheduler>=3.11.2,<4",
+
+    # ── 系统工具 ──
+    "python-dotenv>=1.0.0",
+    "shortuuid>=1.0.0",
+    "keyring>=25.0.0",
+    "mss>=9.0.0",
+    # 2026-12-06 安全加固受阻：pip-audit(OSV) 实测 pillow 12.3.0 带 42 条 CVE，修复版 13.0.0
+    # 要求 Python>=3.11（容器实测 3.11.18 满足）；但 browser-use==1.0.9 硬钉 pillow==12.3.0，
+    # 而 browser-use 是真产品能力（agents/core.py 运行时探测）。故声明保持开放区间，
+    # 实际版本由锁文件钉在 12.3.0。2026-12-07 小蜜蜂拍板：不追 13.0.0、不等上游解锁，保持这一可用版本；本轮升级只动 agentscope，其余保持不动。
+    "pillow>=10.0.0",
+    "psutil>=6.0.0",
+    "python-frontmatter>=1.3.0",
+
+    # ── 协议/通信 ──
+    "paho-mqtt>=2.0.0",
+    "agent-client-protocol>=0.9.0",
+    "mcp>=2.0.0,<3.0.0",
+    "httpx2>=2.0.0,<3.0.0",
+
+    # ── 中文处理 ──
+    "jieba>=0.42.0",
+    "segno>=1.6.6",
+
+    # ── 渠道（可选，按需安装） ──
+    # 注意：渠道 SDK 已移至 [project.optional-dependencies] 的 channels extras
+    # 全量镜像通过 pip install ".[channels]" 安装，最小镜像运行时按需安装
+    # 保留企微、Telegram、QQ 作为核心渠道（体积小、用户多）
+    "pywebview>=4.0",
+
+    # ── AI 提供商 ──
+    "google-genai>=1.67.0",
+    "openai>=2.0.0",
+    "anthropic>=0.10.0",
+
+    # ── 数据层（统一 SQLAlchemy + Alembic，见 tech_docs/data-layer-sqlalchemy-unified-plan.md）──
+    # 启动硬依赖：_app.py 启动时 RepositoryFactory.initialize() → db/migrate.py → alembic
+    # [asyncio] 用于拉入 greenlet：agentscope.memory 的导入链需要 SQLAlchemy asyncio
+    "sqlalchemy[asyncio]>=2.0",
+    "alembic>=1.13",
+
+    # ── 类型支持（agents/schema.py 模块级直接 import，不依赖传递依赖兜底）──
+    "typing_extensions>=4.6",
+
+    # ── agentscope 导入链的隐性必需项 ──
+    # import agentscope → agentscope.evaluate → from tqdm import tqdm
+    # 缺失时 `import agentscope` 直接 ModuleNotFoundError，应用无法启动
+    "tqdm>=4.0",
+
+    # ── 其他 ──
+    "python-socks>=2.5.3",
+    "tzdata>=2024.1",
+]
+
+[tool.setuptools.dynamic]
+version = {attr = "coapis.__version__.__version__"}
+
+[tool.setuptools]
+include-package-data = true
+
+# Package discovery config - exclude enterprise modules from open-source distribution
+[tool.setuptools.packages.find]
+where = ["."]
+exclude = [
+    "coapis.app.enterprise*",
+]
+
+[tool.setuptools.package-data]
+# Dockerfile copies console build output to src/coapis/console/ (no dist subdir).
+"coapis" = [
+    "console/**",
+    "agents/md_files/**",
+    "agents/skills/**",
+
+    "security/tool_guard/rules/**",
+    "security/skill_scanner/rules/**",
+    "security/skill_scanner/data/**",
+]
+
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project.scripts]
+coapis = "coapis.cli.main:cli"
+
+# Optional doctor plugins: callable (DoctorRunContext) -> list[str]
+# [project.entry-points."coapis.doctor"]
+# my_pkg = "my_pkg.doctor:doctor_notes"
+# Legacy group "copaw.doctor" is still loaded when present (backward compat).
+
+[project.optional-dependencies]
+# ── 渠道 SDK（体积较大，按需安装） ──
+channels = [
+    "discord-py>=2.3",
+    "dingtalk-stream>=0.24.3",
+    "alibabacloud-dingtalk>=2.2.42",
+    "alibabacloud-tea-openapi>=0.4.4",
+    # dingtalk_channel.py 是模块级 `from Tea.exceptions import TeaException`；
+    # 此前 alibabacloud-tea 仅靠 alibabacloud-dingtalk 传递带入，零显式声明。
+    "alibabacloud-tea>=0.3.0",
+    "alibabacloud-tea-util>=0.3.0",
+    "lark-oapi>=1.5.3",
+    "python-telegram-bot>=20.0",
+    "twilio>=9.10.2",
+    "matrix-nio>=0.24.0",
+]
+wecom = [
+    # 企业微信 SDK（公共 PyPI 可安装，实测版本 1.0.2）
+    "wecom-aibot-python-sdk>=1.0.0",
+]
+dev = [
+    "pytest>=8.3.5",
+    "pytest-asyncio>=0.23.0",
+    "pre-commit>=4.2.0",
+    "pytest-cov>=6.2.1",
+    "hypothesis>=6.0.0",
+]
+browser = [
+    "playwright>=1.49.0",
+    # browser_use 是浏览器工具的运行时（agents/core.py 显式探测），缺失则浏览器工具不可用
+    "browser-use>=0.13.0",
+]
+documents = [
+    # doc_reader 懒加载：缺失时对应格式读取不可用，不影响启动
+    # 代码直接 import fitz；此前只靠 pymupdf4llm 传递依赖兜着。
+    # 下限对齐容器实测 1.28.5。pymupdf 2.2 实测仍保留 fitz.open / page.get_text
+    # （但已打 "fitz API is deprecated, use import pymupdf" 警告），故不钉上限。
+    "PyMuPDF>=1.28.0",
+    "pymupdf4llm>=0.1.0",
+    "python-pptx>=1.0.0",
+    "openpyxl>=3.1.0",
+    "python-docx>=1.1.0",
+    # convert_file 的 pdf 输出（md_to_pdf）。缺失时 pdf 转换不可用，
+    # 且智能体会退回 python3 -c 内联脚本 —— 那条路径要审批。
+    "reportlab>=4.0.0",
+    # doc_reader 的兜底解析器（library first、CLI last，函数内懒加载、缺了自动降级）。
+    # 此前它只出现在 requirements.txt，pyproject 里零声明 —— 用 pip 装的人拿不到。
+    # 公共 PyPI 实测有 0.1.10；容器已装。
+    # utils/deps_check.py 的 PLATFORM_OPTIONAL_DEPS 向智能体承诺了这一组库
+    # （运行时清单告诉模型"这些库可用"，工作区知识条目列的也是这一组）。
+    # 但此前 pandas / PyPDF2 / pdfplumber / xlrd / xlwt **没有任何 extras 装得出来**：
+    # 承诺与安装口径脱节，智能体照着承诺写的代码必然 ModuleNotFound。
+    # 补齐后由 tests/test_dependency_declared.py 锁死，防止再次漂移。
+    # 容器实测：pandas 3.1.2 / PyPDF2 3.0.1 / pdfplumber / xlrd / xlwt 均已就位
+    # （2026-12-06 注：其中 PyPDF2 已因不可修复的 CVE 被 pypdf 取代，见下）。
+    "pandas>=2.0.0",
+    # 2026-12-06 安全加固：PyPDF2 已停更在 3.0.1，带 CVE-2023-36464
+    # （畸形 PDF 注释触发无限循环 DoS，PYSEC-2026-1835）。该 CVE 的修复版
+    # 3.9.0 只存在于继任者 pypdf —— PyPDF2 永远拿不到补丁，故整条替换为 pypdf。
+    # 容器实测 pypdf==7.2.0 已在（markitdown[pdf] 链路带入），满足 >=3.9.0。
+    # 兼容性：产品代码零引用；PDF 读取实际走 pymupdf(fitz)；工作区历史脚本
+    # 以 fitz 为主、PyPDF2 仅 fallback，缺失时走既有 try/except 降级。
+    "pypdf>=3.9.0",
+    "pdfplumber>=0.11.0",
+    "xlrd>=2.0.1",
+    "xlwt>=1.3.0",
+    "markitdown[docx,pptx,xlsx,pdf]>=0.1.0",
+]
+search = [
+    # web_search 懒加载后端：缺失时该后端不可用（默认后端 browser 不受影响）
+    "ddgs>=9.0.0",
+]
+matrix = [
+    # Matrix 渠道富文本渲染，缺失时降级为纯文本转义
+    "markdown-it-py>=3.0.0",
+    "linkify-it-py>=2.0.0",
+]
+whisper = [
+    "openai-whisper>=20231117",
+]
+sip = [
+    "pyVoIP>=1.6.0",
+    "dashscope>=1.0.0",
+    "dashscope-realtime>=0.1.0",
+    # compat/_v1_impl/v1_agent_base.py 在函数内 import sounddevice 做音频输出
+    # （语音回复播放）。此前 pyproject 里 sounddevice 零声明，等于这条能力路径
+    # 只有镜像里恰好有、pip 装法永远装不出来。
+    "sounddevice>=0.5.4",  # PyPI 从未发布过 0.24.0（幽灵下限，会让 .[sip]/.[local] 解析无解）
+    "audioop-lts; python_version >= '3.13'",
+]
+sip-livekit = [
+    # 同上：包名必须是发布名 coapis-agent，写成 coapis[sip] 时这条自引用会被丢弃
+    "coapis-agent[sip]",
+    "livekit>=1.0.0",
+    "livekit-api>=0.6.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# 仓库根 tests/ 与 server/tests/ 有同名 basename，prepend 模式会撞
+# "import file mismatch"。pytest 9 的 ini 里没有 importmode 这个键（只有 CLI
+# 的 --import-mode），写在 ini 里会被静默忽略并告警，所以走 addopts。
+addopts = ["--import-mode=importlib"]
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "unit: marks tests as unit tests",
+    "contract: marks tests as contract tests",
+    "integration: marks tests as integration tests",
+]
+testpaths = [
+    "tests",
+]
+
+[tool.coverage.run]
+source = ["coapis"]
+omit = [
+    "*/tests/*",
+    "*/test_*",
+    "*/__pycache__/*",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+    "pass",
+]
+fail_under = 35
+show_missing = true
+
+[tool.coverage.html]
+directory = "htmlcov"

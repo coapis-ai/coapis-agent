@@ -1,0 +1,35 @@
+# ═══════════════════════════════════════════════════════════════════
+# CoApis production Docker Compose (image from GitHub Container Registry)
+# Usage:
+#   curl -fsSL https://get.coapis.com | bash
+#   or
+#   docker compose up -d
+# ═══════════════════════════════════════════════════════════════════
+
+name: coapis-prod
+
+services:
+  # ── Backend API service ──
+  server:
+    image: "${COAPIS_IMAGE:?Please set the COAPIS_IMAGE environment variable, e.g.: export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13}"
+    container_name: coapis-server
+    ports:
+      - "${COAPIS_SERVER_PORT:-4208}:8000"
+    volumes:
+      - ${COAPIS_WORKING_DIR:-/apps/ai/coapis}:${COAPIS_WORKING_DIR:-/apps/ai/coapis}
+    env_file:
+      - .env
+    environment:
+      - COAPIS_WORKING_DIR=${COAPIS_WORKING_DIR:-/apps/ai/coapis}
+      - COAPIS_WORKSPACES_DIR=${COAPIS_WORKSPACES_DIR:-${COAPIS_WORKING_DIR}/workspaces}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  coapis-data:
+    driver: local

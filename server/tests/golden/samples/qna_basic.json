@@ -1,0 +1,701 @@
+{
+  "prompt": "1+1 等于几？只回答数字。",
+  "agent_id": "user:admin",
+  "backend": "http://127.0.0.1:4308",
+  "session_id": "golden-90ca5ab72306",
+  "http_status": 200,
+  "recorded_at": "2026-12-21T00:18:45+0800",
+  "elapsed_seconds": 8.97,
+  "done_received": false,
+  "event_count": 40,
+  "signature": {
+    "event_type_counts": {
+      "response": 3,
+      "message": 4,
+      "content": 33
+    },
+    "tool_calls": [],
+    "completed": true,
+    "error": null
+  },
+  "events": [
+    {
+      "sequence_number": 0,
+      "object": "response",
+      "status": "created",
+      "error": null,
+      "id": "response_07532ac9-bb4a-4ce9-b0f9-1e14ba36970f",
+      "created_at": 1797783517,
+      "completed_at": null,
+      "output": null,
+      "usage": null,
+      "session_id": "console:admin",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 1,
+      "object": "response",
+      "status": "in_progress",
+      "error": null,
+      "id": "response_07532ac9-bb4a-4ce9-b0f9-1e14ba36970f",
+      "created_at": 1797783517,
+      "completed_at": null,
+      "output": null,
+      "usage": null,
+      "session_id": "console:admin",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 2,
+      "object": "message",
+      "status": "in_progress",
+      "error": null,
+      "id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "type": "reasoning",
+      "role": "assistant",
+      "content": null,
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": {
+        "invocation_id": "chatcmpl-7f44ed84e0a0447c83eb0f45",
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 3,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "用户",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 4,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "问",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 5,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "\"",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 6,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "1",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 7,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "+",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 8,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "1",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 9,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": " ",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 10,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "等于",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 11,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "几",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 12,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "？",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 13,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "只",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 14,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "回答",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 15,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "数字",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 16,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 17,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "\"",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 18,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 19,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "根据",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 20,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "经验和",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 21,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "用户",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 22,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "偏好",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 23,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 24,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "应该",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 25,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "只",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 26,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "输出",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 27,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "数字",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 28,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "，",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 29,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "不加",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 30,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "任何",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 31,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "解释",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 32,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 33,
+      "object": "message",
+      "status": "in_progress",
+      "error": null,
+      "id": "msg_bbbb0da9-3688-461a-8242-be1df09362bd",
+      "type": "message",
+      "role": "assistant",
+      "content": null,
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": {
+        "invocation_id": "chatcmpl-7f44ed84e0a0447c83eb0f45",
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 34,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_bbbb0da9-3688-461a-8242-be1df09362bd",
+      "text": "2",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 35,
+      "object": "content",
+      "status": "in_progress",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": true,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "用户问\"1+1 等于几？只回答数字。\"，根据经验和用户偏好，应该只输出数字，不加任何解释。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 36,
+      "object": "content",
+      "status": "completed",
+      "error": null,
+      "type": "text",
+      "index": 0,
+      "delta": null,
+      "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "text": "用户问\"1+1 等于几？只回答数字。\"，根据经验和用户偏好，应该只输出数字，不加任何解释。用户问\"1+1 等于几？只回答数字。\"，根据经验和用户偏好，应该只输出数字，不加任何解释。",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 37,
+      "object": "message",
+      "status": "completed",
+      "error": null,
+      "id": "msg_2c077336-643d-4880-9082-839637f6c151",
+      "type": "reasoning",
+      "role": "assistant",
+      "content": [
+        {
+          "sequence_number": 36,
+          "object": "content",
+          "status": "completed",
+          "error": null,
+          "type": "text",
+          "index": 0,
+          "delta": null,
+          "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+          "text": "用户问\"1+1 等于几？只回答数字。\"，根据经验和用户偏好，应该只输出数字，不加任何解释。用户问\"1+1 等于几？只回答数字。\"，根据经验和用户偏好，应该只输出数字，不加任何解释。"
+        }
+      ],
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": {
+        "invocation_id": "chatcmpl-7f44ed84e0a0447c83eb0f45",
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 38,
+      "object": "message",
+      "status": "completed",
+      "error": null,
+      "id": "msg_bbbb0da9-3688-461a-8242-be1df09362bd",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "sequence_number": null,
+          "object": "content",
+          "status": null,
+          "error": null,
+          "type": "text",
+          "index": 0,
+          "delta": null,
+          "msg_id": "msg_bbbb0da9-3688-461a-8242-be1df09362bd",
+          "text": "2"
+        },
+        {
+          "sequence_number": null,
+          "object": "content",
+          "status": null,
+          "error": null,
+          "type": "text",
+          "index": 1,
+          "delta": null,
+          "msg_id": "msg_bbbb0da9-3688-461a-8242-be1df09362bd",
+          "text": ""
+        }
+      ],
+      "code": null,
+      "message": null,
+      "usage": null,
+      "metadata": {
+        "invocation_id": "chatcmpl-7f44ed84e0a0447c83eb0f45",
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    },
+    {
+      "sequence_number": 39,
+      "object": "response",
+      "status": "completed",
+      "error": null,
+      "id": "response_07532ac9-bb4a-4ce9-b0f9-1e14ba36970f",
+      "created_at": 1797783517,
+      "completed_at": 1797783525,
+      "output": [
+        {
+          "sequence_number": 37,
+          "object": "message",
+          "status": "completed",
+          "error": null,
+          "id": "msg_2c077336-643d-4880-9082-839637f6c151",
+          "type": "reasoning",
+          "role": "assistant",
+          "content": [
+            {
+              "sequence_number": 36,
+              "object": "content",
+              "status": "completed",
+              "error": null,
+              "type": "text",
+              "index": 0,
+              "delta": null,
+              "msg_id": "msg_2c077336-643d-4880-9082-839637f6c151",
+              "text": "用户问\"1+1 等于几？只回答数字。\"，根据经验和用户偏好，应该只输出数字，不加任何解释。用户问\"1+1 等于几？只回答数字。\"，根据经验和用户偏好，应该只输出数字，不加任何解释。"
+            }
+          ],
+          "code": null,
+          "message": null,
+          "usage": null,
+          "metadata": {
+            "invocation_id": "chatcmpl-7f44ed84e0a0447c83eb0f45"
+          }
+        },
+        {
+          "sequence_number": 38,
+          "object": "message",
+          "status": "completed",
+          "error": null,
+          "id": "msg_bbbb0da9-3688-461a-8242-be1df09362bd",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "sequence_number": null,
+              "object": "content",
+              "status": null,
+              "error": null,
+              "type": "text",
+              "index": 0,
+              "delta": null,
+              "msg_id": "msg_bbbb0da9-3688-461a-8242-be1df09362bd",
+              "text": "2"
+            },
+            {
+              "sequence_number": null,
+              "object": "content",
+              "status": null,
+              "error": null,
+              "type": "text",
+              "index": 1,
+              "delta": null,
+              "msg_id": "msg_bbbb0da9-3688-461a-8242-be1df09362bd",
+              "text": ""
+            }
+          ],
+          "code": null,
+          "message": null,
+          "usage": null,
+          "metadata": {
+            "invocation_id": "chatcmpl-7f44ed84e0a0447c83eb0f45"
+          }
+        }
+      ],
+      "usage": null,
+      "session_id": "console:admin",
+      "metadata": {
+        "chat_id": "75982cb1-e03f-47b5-9cc4-41a8da5f595a"
+      }
+    }
+  ]
+}

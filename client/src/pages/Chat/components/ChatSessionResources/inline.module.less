@@ -1,0 +1,715 @@
+/* 左栏当前会话标题下方的资源下拉（批次 B2 后：caret 在会话标题行，这里只剩两组资源）
+   v24（小蜜蜂 2026-11-09 第 1/3 条）：这块下拉**与上方会话卡片同宽、同左边线**。
+   历史口径一路往下压：panel 32px（缩进 4 个字）→ 26px（2 个字，2026-10-27），
+   这次压到底：面板自身左内边距 0、右边空隙 0，左边只剩 body 的 1px 细线 +
+   list 6px = 7px，与会话项自身 padding-left 8px 落在同一条线上。
+   旧口径下量到卡片 283px / 面板 198px，名字比会话标题低一截、右边又短一截。
+*/
+.panel {
+  margin: 0 0 6px 0;
+  padding-left: 0;
+  min-width: 0;
+}
+
+/* 批次 B1：面板自身限高并阻止滚动链 —— 滚到面板底部不会把整条左栏带着滚，
+   用户反馈的"展开后下方列表被顶出视野、要手动滚"就是这么来的。 */
+.body {
+  margin: 2px 0 0 0;
+  padding: 0;
+  border-left: 1px solid rgba(0, 0, 0, 0.08);
+  /* v28（2026-11-21 拍板）：取消面板内滚动（原限高 240px ≈ 可见 7.6 行）——
+     一组只渲染最近 10 条、其余靠「更多」逐页放，限高会把第 8 条以后又藏进
+     内滚，等于没满足要求。整条左栏从此只有一个滚动容器。 */
+}
+
+.chevron {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid rgba(0, 0, 0, 0.35);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.35);
+  transform: rotate(-45deg);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 2px;
+  border-radius: 4px;
+  min-width: 0;
+}
+
+.row:hover {
+  background: rgba(22, 119, 255, 0.08);
+}
+
+.typeTag {
+  flex-shrink: 0;
+  padding: 0 4px;
+  height: 15px;
+  line-height: 15px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.05);
+  font-size: 10px;
+  color: rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.75);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name:hover {
+  color: #1677ff;
+  text-decoration: underline;
+}
+
+.dl {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.row:hover .dl {
+  opacity: 1;
+}
+
+.dl:hover {
+  background: rgba(22, 119, 255, 0.12);
+}
+
+.dlIcon {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-left: 1px solid rgba(0, 0, 0, 0.5);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.5);
+  transform: rotate(-45deg);
+}
+
+.empty {
+  padding: 4px 2px;
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.4);
+}
+
+/* ── 一行控制条（2026-11-21 用户第 2 次纠正）──────────────────────
+   「会话资源 N · 引用 N ▾ · 产出 N ▾ · 查看全部」全在**这一行**里：
+   引用 / 产出 各是一枚下拉开关（点一下展开、再点一下收起，两组互不
+   影响），「查看全部」开 L3 抽屉。此前把「引用」「产出」做成各自占
+   一行的组头，用户读成"标题 + 两个下拉头"三行，与要求不符。
+   宽度与面板同基准：左内边距 0，与会话标题落在同一条线上。 */
+.bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: 100%;
+  padding: 1px 2px;
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.6);
+  font-variant-numeric: tabular-nums;
+}
+
+/* .wrap 是 flex + wrap，控制条必须自己占满一整行，否则会与 body 并排 */
+.wrap > .bar {
+  flex: 1 1 100%;
+}
+
+.barTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.barCount {
+  padding: 0 4px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.06);
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 400;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+/* 下拉开关：标签 + 计数 + 尖角，一整枚可点（不再单独占一行） */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.03);
+  cursor: pointer;
+  font-size: 10px;
+  line-height: 15px;
+  color: rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+}
+
+.chip:hover {
+  border-color: rgba(22, 119, 255, 0.35);
+  background: rgba(22, 119, 255, 0.08);
+  color: #1677ff;
+}
+
+.chipLabel {
+  white-space: nowrap;
+}
+
+.chipCount {
+  font-weight: 600;
+  color: inherit;
+}
+
+.chipCaret {
+  flex: none;
+  font-size: 9px;
+  line-height: 1;
+  opacity: 0.6;
+  transition: transform 0.15s ease;
+}
+
+.chipCaret[data-collapsed="true"] {
+  transform: rotate(-90deg);
+}
+
+.viewAll {
+  margin-left: auto;
+  flex: none;
+  padding: 0 4px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 10px;
+  color: rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+
+.viewAll:hover {
+  color: #1677ff;
+  background: rgba(22, 119, 255, 0.08);
+}
+
+:global(.dark) {
+  .bar {
+    color: rgba(255, 255, 255, 0.65);
+  }
+
+  .barCount {
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.55);
+  }
+
+  .chip {
+    border-color: rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  .chip:hover {
+    border-color: rgba(105, 177, 255, 0.45);
+    background: rgba(105, 177, 255, 0.14);
+    color: #69b1ff;
+  }
+
+  .viewAll {
+    color: rgba(255, 255, 255, 0.5);
+  }
+
+  .viewAll:hover {
+    color: #69b1ff;
+    background: rgba(105, 177, 255, 0.12);
+  }
+
+  .body {
+    border-left-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .chevron {
+    border-color: rgba(255, 255, 255, 0.4);
+  }
+
+  .typeTag {
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  .name {
+    color: rgba(255, 255, 255, 0.78);
+  }
+
+  .name:hover {
+    color: #69b1ff;
+  }
+
+  .row:hover {
+    background: rgba(105, 177, 255, 0.12);
+  }
+
+  .dlIcon {
+    border-color: rgba(255, 255, 255, 0.6);
+  }
+
+  .empty {
+    color: rgba(255, 255, 255, 0.45);
+  }
+}
+
+/* ── L2 行内 chip（Inline.tsx）──────────────────────────────────
+   这 6 个类此前只在 TSX 里引用、LESS 里零定义，浏览器里等于裸奔：
+   没有 flex 布局、没有间距、没有 hover，整条 chip 挤成一坨。 */
+.wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  /* 资源行相对会话标题的总缩进 = 祖先链实测 9px（panel/body/row/rowMain/
+     图标间距）+ 本层 padding-left。实测 31px 时名称列与标题相差 40px，
+     仍是「缩进太多」；取 17px 使总缩进 ≈ 26px ≈ 2 个全角字，对齐用户
+     「缩进 2 个字即可」的要求（方案 F3 收口，2026-10-27 浏览器实测）。 */
+  padding-left: 6px;
+}
+
+.rowMain {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rowTag {
+  flex: none;
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(120, 120, 120, 0.14);
+  color: rgba(0, 0, 0, 0.55);
+}
+
+.rowName {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  /* v23：左栏加宽到 300px 后同步放宽文件名截断阈值（220 → 256）。 */
+  max-width: 256px;
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  color: inherit;
+  cursor: pointer;
+  overflow: hidden;
+
+  > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+/* ── 预览抽屉（CoApisPreviewDrawer）────────────────────────────
+   工具栏一行给出：类型标签 + 文件名 + 大小·时间 | 下载 / 铺满 / 关闭。
+   此前抽屉只有「新窗口 + 关闭」，文件名被 ellipsis 吃掉，大小/时间全程没有。 */
+.drawer {
+  :global(.coapis-drawer-header) {
+    padding: 10px 12px;
+    align-items: center;
+  }
+
+  :global(.coapis-drawer-header-title) {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  :global(.coapis-drawer-title) {
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  :global(.coapis-drawer-extra) {
+    flex: none;
+  }
+
+  :global(.coapis-drawer-body) {
+    overflow: auto;
+  }
+}
+
+.drawerHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kindTag {
+  flex: none;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(255, 127, 10, 0.12);
+  color: #d96b00;
+}
+
+.drawerName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawerMeta {
+  flex: none;
+  font-size: 11px;
+  font-weight: 400;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.drawerActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* D1：左边缘拖拽调宽（抽屉贴右侧，向左拖变宽） */
+.resizeHandle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 7px;
+  height: 100%;
+  z-index: 2;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    transition: background 0.15s ease;
+  }
+
+  &:hover::after {
+    background: rgba(255, 127, 10, 0.28);
+  }
+}
+
+.mdBody {
+  font-size: 13px;
+  line-height: 1.7;
+  word-break: break-word;
+
+  pre {
+    overflow-x: auto;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.04);
+  }
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  th,
+  td {
+    padding: 4px 8px;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+  }
+
+  img {
+    max-width: 100%;
+  }
+}
+
+.textBody {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ── 坑2 尾巴：chip 不许折行 ──────────────────────────────────────
+   左栏只有 260px，.rowName 里文件名一长就折成两三行，整条 chip 的基线
+   跟着上下跳，看起来像掉到了盒子外面。这里让容器自身不换行、超长省略。 */
+.rowName {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* 暗色：L2 行内 chip 此前在暗色下零定义（.rowName 用 color: inherit 继承到
+   暗底上几乎看不见，.rowDl 是 0.45 的黑），补三条。 */
+:global(.dark) {
+  .rowName {
+    color: rgba(255, 255, 255, 0.78);
+
+    &:hover {
+      color: #69b1ff;
+    }
+  }
+  .rowTag {
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.6);
+  }
+}
+
+/* ══ v17 · F8：左栏资源行改两行版式（小蜜蜂 2026-11-05 第 5 条）═══════
+   旧版式是一枚 chip：`flex-wrap: wrap` + 整串 ellipsis + 行内一枚 ↓。
+   窄面板下三件事同时发生 —— 扩展名先被吃掉（分不清 docx 还是 pdf）、
+   ↓ 把左栏变成下载栏、行里压根没有时间。
+   新版式：一行两排。第一排 主干(可截) + 扩展名(保尾)；第二排 大小 · 时间。
+   放在文件末尾：同特异性下后写优先，旧规则不用逐条挖。 */
+.list {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  padding-left: 6px;
+}
+
+.row {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+}
+
+.rowMain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+}
+
+.rowName {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  max-width: 100%;
+  /* 关键：这一行**不再整体 ellipsis**。整体 ellipsis 是从右往左吃，
+     被吃掉的一定是扩展名。改为「主干截、扩展名保尾」。 */
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.rowStem {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowExt {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  opacity: 0.72;
+}
+
+.rowMeta {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 1.35;
+  color: rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.rowMeta {
+  font-variant-numeric: tabular-nums;
+}
+
+/* v24（小蜜蜂 2026-11-09 第 1 条）：整块下拉**撑满会话卡片的宽度**。
+   .wrap 是 display:flex + flex-wrap，flex 项主轴尺寸由内容决定，于是
+   「生成 2 / 引用 3」两组各自只有 204px 宽（浏览器实测：会话卡片 283px，
+   组 204px，行 198px）——右边凭空短掉 79px，用户读成「下拉比卡片窄」。
+   现在 body/group/list/row 全部拉满整行：行宽 = 卡片宽 - 缩进。 */
+.body,
+.group,
+.list,
+.row {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.wrap > .body {
+  flex: 1 1 100%;
+}
+
+/* ── v31（liuliangxu 2026-11-13）：行首类别图标 + 行尾来源标签 ──────
+   图标形状按类别出（Word / Excel / PPT / PDF / 图片 / 网页 / 知识库 /
+   工具 / 数据源…各有各的形），颜色由 ../resourceDisplay.tsx 按大类给
+   （文档蓝 / 知识库紫 / 网页青绿 / 工具橙 / 数据源青）。
+   来源标签四类：产出 / 知识库 / 网页 / 引用，配色与聊天里的本轮资源条同源。
+   两个元素都**并在既有两排之内**（图标进名称排、标签进大小时间排），
+   不改 .rowMain 的 column 结构，行高不变。 */
+.rowIcon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  margin-right: 4px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.rowTag {
+  flex: none;
+  display: inline-block;
+  max-width: 62px;
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px solid rgba(140, 140, 140, 0.35);
+  border-radius: 4px;
+  color: #8c8c8c;
+  background: transparent;
+  font-size: 10px;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+
+  &[data-src="produced"] {
+    color: #389e0d;
+    border-color: rgba(82, 196, 26, 0.35);
+    background: rgba(82, 196, 26, 0.12);
+  }
+
+  &[data-src="kb"] {
+    color: #722ed1;
+    border-color: rgba(114, 46, 209, 0.3);
+    background: rgba(114, 46, 209, 0.1);
+  }
+
+  &[data-src="web"] {
+    color: #08979c;
+    border-color: rgba(19, 194, 194, 0.3);
+    background: rgba(19, 194, 194, 0.1);
+  }
+
+  &[data-src="reference"] {
+    color: #0958d9;
+    border-color: rgba(22, 119, 255, 0.28);
+    background: rgba(22, 119, 255, 0.08);
+  }
+}
+
+/* ── 「更多」分页按钮（2026-11-21 拍板：一组先给最近 10 条，点更多再 +10） ── */
+.moreRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0 0 18px;
+  list-style: none;
+}
+
+.more {
+  border: none;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 18px;
+  color: #1677ff;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #1677ff;
+    outline-offset: 1px;
+    border-radius: 2px;
+  }
+}
+
+.moreRest {
+  font-size: 11px;
+  line-height: 16px;
+  color: rgba(0, 0, 0, 0.4);
+}
+
+:global(.dark) {
+  .more {
+    color: #4096ff;
+  }
+
+  .moreRest {
+    color: rgba(255, 255, 255, 0.45);
+  }
+}

@@ -1,0 +1,210 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Form,
+  InputNumber,
+  Select,
+  Card,
+  Alert,
+  Switch,
+  Input,
+  Collapse,
+} from "@agentscope-ai/design";
+import { useTranslation } from "react-i18next";
+import { planApi } from "../../../../api/modules/plan";
+import { useAgentStore } from "../../../../stores/agentStore";
+import {
+  CONTEXT_MANAGER_BACKEND_OPTIONS,
+  MEMORY_MANAGER_BACKEND_OPTIONS,
+} from "../../../../constants/backendMappings";
+import styles from "../index.module.less";
+
+export function ReactAgentCard() {
+  const { t } = useTranslation();
+  const { selectedAgent } = useAgentStore();
+  const [planEnabled, setPlanEnabled] = useState(false);
+  const [planLoading, setPlanLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    planApi
+      .getPlanConfig()
+      .then((cfg) => {
+        if (!cancelled) setPlanEnabled(cfg.enabled);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedAgent]);
+
+  const handlePlanToggle = useCallback(
+    async (checked: boolean) => {
+      setPlanLoading(true);
+      const prev = planEnabled;
+      setPlanEnabled(checked);
+      try {
+        const res = await planApi.updatePlanConfig({ enabled: checked });
+        setPlanEnabled(res.enabled);
+      } catch {
+        setPlanEnabled(prev);
+      } finally {
+        setPlanLoading(false);
+      }
+    },
+    [planEnabled],
+  );
+
+  return (
+    <Card className={styles.formCard} title={t("agentConfig.reactAgentTitle")}>
+      <div className={styles.reactAgentRow}>
+        <Form.Item
+          label={t("agentConfig.contextManagerBackend")}
+          name="context_manager_backend"
+          tooltip={t("agentConfig.contextManagerBackendTooltip")}
+          className={styles.reactAgentField}
+        >
+          <Select
+            options={CONTEXT_MANAGER_BACKEND_OPTIONS}
+            style={{ width: "100%" }}
+          />
+        </Form.Item>
+
+        <Form.Item
+          label={t("agentConfig.memoryManagerBackend")}
+          name="memory_manager_backend"
+          tooltip={t("agentConfig.memoryManagerBackendTooltip")}
+          className={styles.reactAgentField}
+        >
+          <Select
+            options={MEMORY_MANAGER_BACKEND_OPTIONS}
+            style={{ width: "100%" }}
+          />
+        </Form.Item>
+      </div>
+      <Alert
+        type="warning"
+        showIcon
+        message={t("agentConfig.backendRestartWarning")}
+        style={{ marginBottom: 16 }}
+      />
+
+      <Form.Item
+        label={t("agentConfig.maxContextLength")}
+        name="max_input_length"
+        rules={[
+          {
+            required: true,
+            message: t("agentConfig.maxContextLengthRequired"),
+          },
+          {
+            type: "number",
+            min: 1000,
+            message: t("agentConfig.maxContextLengthMin"),
+          },
+        ]}
+        tooltip={t("agentConfig.maxContextLengthTooltip")}
+      >
+        <InputNumber
+          style={{ width: "100%" }}
+          min={1000}
+          step={1024}
+          placeholder={t("agentConfig.maxContextLengthPlaceholder")}
+        />
+      </Form.Item>
+
+      <Form.Item
+        label={t("agentConfig.planMode", "Plan Mode")}
+        tooltip={t(
+          "agentConfig.planModeTooltip",
+          "Enable plan mode to use /plan <description> for structured task planning",
+        )}
+      >
+        <Switch
+          checked={planEnabled}
+          loading={planLoading}
+          onChange={handlePlanToggle}
+        />
+      </Form.Item>
+
+      <Collapse
+        items={[
+          {
+            key: "advanced",
+            label: t("agentConfig.advancedSettings"),
+            children: (
+              <>
+                <Form.Item
+                  label={t("agentConfig.toolGroupsEnabled")}
+                  name="tool_groups_enabled"
+                  valuePropName="checked"
+                  tooltip={t("agentConfig.toolGroupsEnabledTooltip")}
+                >
+                  <Switch />
+                </Form.Item>
+
+                <Form.Item
+                  label={t("agentConfig.loopProtectionThreshold")}
+                  name="loop_protection_threshold"
+                  tooltip={t("agentConfig.loopProtectionThresholdTooltip")}
+                >
+                  <InputNumber
+                    style={{ width: "100%" }}
+                    min={1}
+                    placeholder={t(
+                      "agentConfig.loopProtectionThresholdPlaceholder",
+                    )}
+                  />
+                </Form.Item>
+
+                <Form.Item
+                  label={t("agentConfig.contextWindowSafetyFactor")}
+                  name="context_window_safety_factor"
+                  tooltip={t("agentConfig.contextWindowSafetyFactorTooltip")}
+                >
+                  <InputNumber
+                    style={{ width: "100%" }}
+                    disabled
+                    min={0.05}
+                    max={1}
+                    step={0.05}
+                  />
+                </Form.Item>
+
+                <Form.Item
+                  label={t("agentConfig.dailyMemoryDir")}
+                  name="daily_memory_dir"
+                  tooltip={t("agentConfig.dailyMemoryDirTooltip")}
+                >
+                  <Input placeholder="memory" />
+                </Form.Item>
+
+                <Form.Item
+                  label={t("agentConfig.historyMaxLength")}
+                  name="history_max_length"
+                  rules={[
+                    {
+                      required: true,
+                      message: t("agentConfig.historyMaxLengthRequired"),
+                    },
+                    {
+                      type: "number",
+                      min: 1000,
+                      message: t("agentConfig.historyMaxLengthMin"),
+                    },
+                  ]}
+                  tooltip={t("agentConfig.historyMaxLengthTooltip")}
+                >
+                  <InputNumber
+                    style={{ width: "100%" }}
+                    min={1000}
+                    step={1000}
+                  />
+                </Form.Item>
+              </>
+            ),
+          },
+        ]}
+      />
+    </Card>
+  );
+}

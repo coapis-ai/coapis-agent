@@ -1,0 +1,254 @@
+/* 会话资源条（方案 §12.4 L2）——挂在输入框上方（sender beforeUI 槽位） */
+
+.bar {
+  border: 1px solid var(--coapis-border, #ececec);
+  border-radius: 10px;
+  background: var(--coapis-fill, #fafafa);
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  /* v25（小蜜蜂 2026-11-10 第 3 条「宽度」）：原来**没有任何宽度约束**，
+     实测铺满整个气泡 620px（气泡 620/639），一行只有 2~5 个文件时右侧全空。
+     收窄到 420px 与聊天气泡内的卡片群同量级，宽 = 内容边界，不再虚胖。
+     min-width: 0 让 flex 子项可收缩（窄屏/抽屉里不被内容撑破）。 */
+  max-width: 420px;
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 本轮中断徽标（B1）：中断轮经常没有产出，提示必须挂头部才不会被空面板
+   一起吞掉。警示色，不与计数/"查看全部"抢位置。 */
+.interruptedChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid rgba(217, 119, 6, 0.45);
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #d97706;
+  background: rgba(217, 119, 6, 0.08);
+  white-space: nowrap;
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.72);
+}
+
+.groups {
+  display: inline-flex;
+  align-items: center;
+  /* v25 第 3 条「chip 间距」：实测两 chip 之间只有 6px、chip 内边距 6px，
+     两颗挤成一片。间距提到 10px、内边距 8px，各自是一颗独立的按钮。 */
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* v24（小蜜蜂 2026-11-09 第 2 条）：chip 从「计数标签」升级成「筛子」，
+   所以要有可点的样子——手型 + hover 变色 + 选中态描边。 */
+.group-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.05);
+  color: rgba(0, 0, 0, 0.6);
+  font-size: 11px;
+  cursor: pointer;
+  user-select: none;
+  border: 1px solid transparent;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+
+/* chip 上的数量（v25：数字用等宽字体 + 略深色，与文字分开，读成「引用 3」
+   而不是「引用3」） */
+.chip-count {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 600;
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.55);
+}
+
+.group-chip-active .chip-count,
+.group-chip-active:hover .chip-count {
+  color: #1677ff;
+}
+
+/* chip 上的下拉符号：展开时转 180°（v25 第 1 条——下拉符号长在 chip 上，
+   chip 自己就是这一组的展开/收起开关） */
+.chip-caret {
+  font-size: 9px;
+  color: rgba(0, 0, 0, 0.35);
+  transform: rotate(-90deg);
+  transition: transform 0.15s ease;
+}
+
+.chip-caret[data-open="true"] {
+  transform: rotate(0deg);
+  color: #1677ff;
+}
+
+.group-chip:hover {
+  background: rgba(22, 119, 255, 0.1);
+  color: #1677ff;
+}
+
+.group-chip-active,
+.group-chip-active:hover {
+  background: rgba(22, 119, 255, 0.14);
+  border-color: #1677ff;
+  color: #1677ff;
+  font-weight: 600;
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.show-all {
+  color: #1677ff;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 1px 2px;
+  border-radius: 6px;
+}
+
+.row:hover {
+  background: rgba(22, 119, 255, 0.06);
+}
+
+/* 已删除 / 已失效：灰显 + 删除线，不给可点感 */
+.row-dead,
+.row-dead:hover {
+  background: transparent;
+  color: rgba(0, 0, 0, 0.35);
+}
+
+.row-dead .name {
+  text-decoration: line-through;
+  color: rgba(0, 0, 0, 0.35);
+  cursor: default;
+}
+
+.kind {
+  flex: 0 0 auto;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  color: rgba(0, 0, 0, 0.82);
+}
+
+.name:hover {
+  color: #1677ff;
+}
+
+.tag {
+  margin: 0;
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 5px;
+  flex: 0 0 auto;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.actions .anticon {
+  cursor: pointer;
+}
+
+.actions .anticon:hover {
+  color: #1677ff;
+}
+
+/* 单个操作图标（"定位到消息"）：挂在 .actions 之外，样式与 .actions .anticon 同口径。
+   缺这个类时 CSS Module 解析成 undefined，图标会裸奔（无手型、无 hover 色）。 */
+.action {
+  cursor: pointer;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.action:hover {
+  color: #1677ff;
+}
+
+.more {
+  margin-top: 2px;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+  text-align: right;
+}
+
+/* 本轮资源条（方案 §3.2 L2）：引用/产出分组 + 折叠 */
+.group {
+  margin-top: 4px;
+}
+
+/* v25：组头改成一行灰字提示「引用 · 3」。旧版是「引用 [3]」带药丸计数，
+   与头部 chip 的「引用 3」重复（同一个面板两把标签）。 */
+.group-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.45);
+  margin-bottom: 2px;
+}
+
+.expand {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #1677ff;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.expand:hover {
+  color: #1677ff;
+}

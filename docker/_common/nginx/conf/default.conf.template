@@ -1,0 +1,178 @@
+server {
+    listen 80;
+    server_name localhost;
+
+    # ── 上传大小限制（由 .env 的 COAPIS_UPLOAD_MAX_FILE_SIZE_MB 控制） ──
+    client_max_body_size ${COAPIS_UPLOAD_MAX_BODY_SIZE}m;
+
+    # ── 安全头 ──
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-XSS-Protection "1; mode=block" always;
+
+    # ── Gzip ──
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript text/xml image/svg+xml;
+    gzip_min_length 1000;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # ═══════════════════════════════════════════════════════
+    # 1. 后端 API：/api/ → server:8000
+    # ═══════════════════════════════════════════════════════
+
+    # /api/agent/ — AgentScope SSE 长连接（^~ 优先匹配，300s 超时）
+    location ^~ /api/agent/ {
+        proxy_pass http://server:8000/api/agent/;
+        proxy_set_header Host              $host;
+        proxy_set_header Authorization     $http_authorization;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout    60s;
+        proxy_read_timeout    300s;
+    }
+
+    # /api/ — 所有后端 API（REST + WebSocket）
+    # ^~ 确保优先于静态资源正则（如 .jpg/.png），避免文件预览URL被拦截
+    # 注意：CORS 头由后端 FastAPI CORSMiddleware 统一处理，nginx 不再重复添加
+    location ^~ /api/ {
+        proxy_pass http://server:8000/api/;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header Authorization     $http_authorization;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        $connection_upgrade;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout    60s;
+        proxy_read_timeout    300s;
+    }
+
+    # ═══════════════════════════════════════════════════════
+    # 2. 前端静态资源
+    # ═══════════════════════════════════════════════════════
+
+    # index.html — 不缓存（确保总能拿到最新版本）
+    location = /index.html {
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
+        add_header Pragma "no-cache";
+        add_header Expires "0";
+        try_files $uri =404;
+    }
+
+    # 带 hash 的静态资源 — 长期缓存
+    location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff2?)$ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    # ═══════════════════════════════════════════════════════
+    # 3. SPA 回退 — 其余所有请求 → index.html
+    # ═══════════════════════════════════════════════════════
+
+    location / {
+        try_files $uri $uri/ /index.html;
+        # SPA 回退的 HTML 同样必须 no-cache：/chat 等路由的响应若不带缓存头，
+        # 浏览器会启发式缓存 → 旧 index.html 继续引用旧 hash bundle →
+        # 修复后的交互症状在用户浏览器里「复发」（2026-12-18 实锤复发类）。
+        # location = /index.html 只管直访 /index.html，管不到 SPA 路由。
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
+        add_header Pragma "no-cache";
+        add_header Expires "0";
+    }
+
+    # ═══════════════════════════════════════════════════════
+    # 4. WebDAV 服务：/webdav/<username>/ → FastAPI WebDAV API
+    # ═══════════════════════════════════════════════════════
+    
+    location ^~ /webdav/ {
+        # 将 webdav 请求代理到后端的 webdav API 进行处理和权限验证
+        proxy_pass http://server:8000/webdav/;
+        proxy_set_header Host $host;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        
+        # WebDAV 请求可能较长，增加超时时间
+        proxy_read_timeout 300s;
+    }
+
+    # ═══════════════════════════════════════════════════════
+    # CrazyElem H5 演示构建（2026-12-22 云雀授权挂代理；2026-12-25 写进模板持久化，
+    #  容器重启从模板生成 default.conf 不再丢）→ 宿主机 8931 静态服务 build/web-mobile
+    # ═══════════════════════════════════════════════════════
+    # 引擎块带内容哈希 → 一次下载长期缓存（公网带宽窄，不可每次全量重下）
+    location ^~ /crazyelem/cocos-js/ {
+        proxy_pass http://172.16.6.241:8931/build/web-mobile/cocos-js/;
+        proxy_set_header Host $host;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 120s;
+        gzip on;
+        gzip_comp_level 5;
+        gzip_min_length 1k;
+        gzip_vary on;
+        gzip_types application/javascript text/javascript application/json;
+        add_header Cache-Control "public, max-age=2592000, immutable";
+    }
+    location ^~ /crazyelem/ {
+        proxy_pass http://172.16.6.241:8931/build/web-mobile/;
+        proxy_set_header Host $host;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 60s;
+        # 窄带宽（实测 ~0.7MB/s）下 JS 必须压缩，否则 23MB 引擎块要 30s+
+        gzip on;
+        gzip_comp_level 5;
+        gzip_min_length 1k;
+        gzip_vary on;
+        gzip_types application/javascript text/javascript application/json text/css;
+        # 入口与无 hash 的游戏代码包不缓存，保证验证看到的是新构建
+        add_header Cache-Control "no-store";
+    }
+
+    # ═══════════════════════════════════════════════════════
+    # 有只兔子（iwith）游戏服务端代理（2026-12-29 云雀授权挂代理，供外部测试）
+    #  → 宿主机 8790（gamept/server/server.js，纯 API：/health /gen /talk /identity /conf）
+    #  经此代理外部访问：http://8.137.79.164:39887/iwith/<接口>
+    #  客户端 serverBase 应设为 http://8.137.79.164:39887/iwith（不带尾斜杠）
+    #  /gen 可流式（stream:true 走 SSE）→ 关缓冲逐帧透出；在线生成上限 155s，读超时留余量
+    # ═══════════════════════════════════════════════════════
+    location ^~ /iwith/ {
+        proxy_pass http://172.19.0.1:8790/;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # 流式：关缓冲，避免 SSE 被攒整块
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_connect_timeout 10s;
+        proxy_send_timeout    180s;
+        proxy_read_timeout    180s;
+    }
+
+    # ═══════════════════════════════════════════════════════
+    # 有只兔子 H5 体验页（静态，2026-12-29 挂）→ 宿主机 8933 静态服务（gamept/build/rabbit-h5）
+    #  经此代理外部访问：http://8.137.79.164:39887/rabbit/play.html
+    #  页面内 serverBase 已烘成 http://8.137.79.164:39887/iwith（真服务端），打不通才回落内嵌库
+    # ═══════════════════════════════════════════════════════
+    location ^~ /rabbit/ {
+        proxy_pass http://172.16.6.241:8933/;
+        proxy_set_header Host $host;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 60s;
+        add_header Cache-Control "no-store";
+    }
+}
+
+# WebSocket 升级映射
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}

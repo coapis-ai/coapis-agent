@@ -1,0 +1,59 @@
+{
+  "chat": {
+    "name": "Chat"
+  },
+  "skills": {
+    "name": "Skills"
+  },
+  "models": {
+    "name": "Models"
+  },
+  "channels": {
+    "name": "Channels"
+  },
+  "cron-jobs": {
+    "name": "Cron Jobs"
+  },
+  "heartbeat": {
+    "name": "Heartbeat"
+  },
+  "tools": {
+    "name": "Tools"
+  },
+  "mcp": {
+    "name": "Mcp"
+  },
+  "agents": {
+    "name": "Agents"
+  },
+  "security": {
+    "name": "Security"
+  },
+  "backups": {
+    "name": "Backups"
+  },
+  "evolution": {
+    "name": "Evolution"
+  },
+  "admin": {
+    "name": "Admin"
+  },
+  "audit": {
+    "name": "Audit"
+  },
+  "scene": {
+    "name": "Scene"
+  },
+  "tag": {
+    "name": "Tag"
+  },
+  "debug": {
+    "name": "Debug"
+  },
+  "profile": {
+    "name": "Profile"
+  },
+  "acp": {
+    "name": "Acp"
+  }
+}

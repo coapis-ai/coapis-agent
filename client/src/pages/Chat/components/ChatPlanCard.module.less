@@ -1,0 +1,204 @@
+/* ChatPlanCard — 画进回答气泡里的执行计划卡
+ * 2026-11-21：按用户拍板瘦身——**一行一条、只显示做了什么、收起靠按钮**。
+ * 去掉了进度条（头部已有 x/y）、去掉了每步的目标/结果明细行（收进悬浮 title）、
+ * 去掉了自动收口（标题栏不再整块可点，右侧一个「收起/展开」按钮负责开合）。
+ * 令牌一律带字面量兜底，避免主题变量缺失时整块不可读。
+ */
+
+.board {
+  margin: 8px 0 0;
+  border: 1px solid var(--colorBorder, rgba(0, 0, 0, 0.1));
+  border-radius: 10px;
+  background: var(--colorBgBase, #fff);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 7px 12px;
+  color: var(--colorText, rgba(0, 0, 0, 0.88));
+}
+
+.title {
+  flex: none;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.planName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--colorTextSecondary, rgba(0, 0, 0, 0.6));
+}
+
+.chipLive,
+.chipDone {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.chipLive {
+  color: var(--colorPrimary, #1677ff);
+  background: var(--colorPrimaryBg, rgba(22, 119, 255, 0.1));
+}
+
+.chipDone {
+  color: var(--colorSuccess, #52c41a);
+  background: var(--colorSuccessBg, rgba(82, 196, 26, 0.1));
+}
+
+.progress {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--colorTextTertiary, rgba(0, 0, 0, 0.45));
+}
+
+/* 折叠开关：统一用三角符号（收起朝右、展开朝下），不用文字 */
+.caret {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  color: var(--colorTextSecondary, rgba(0, 0, 0, 0.6));
+}
+
+.caret:hover {
+  background: var(--colorFillTertiary, rgba(0, 0, 0, 0.04));
+  color: var(--colorPrimary, #1677ff);
+}
+
+.caretGlyph {
+  width: 0;
+  height: 0;
+  border-left: 4.5px solid transparent;
+  border-right: 4.5px solid transparent;
+  border-top: 5.5px solid currentColor;
+  transform: rotate(-90deg);
+  transition: transform 0.15s ease;
+}
+
+.headerOpen .caretGlyph {
+  transform: rotate(0deg);
+}
+
+.body {
+  padding: 0 12px 8px;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+/* 一行一条：状态点 + 步骤名，单行截断，明细在 title 里 */
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.markerSlot {
+  flex: none;
+  width: 16px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.markerDone,
+.markerWarn,
+.markerSkip {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.markerDone {
+  background: var(--colorSuccess, #52c41a);
+}
+
+.markerWarn {
+  background: var(--colorWarning, #faad14);
+}
+
+.markerSkip {
+  background: var(--colorFill, rgba(0, 0, 0, 0.15));
+  color: var(--colorTextSecondary, rgba(0, 0, 0, 0.6));
+}
+
+.markerRun {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--colorPrimary, #1677ff);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.markerTodo {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--colorBorder, rgba(0, 0, 0, 0.2));
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.stepName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--colorText, rgba(0, 0, 0, 0.7));
+}
+
+.stepNameRun {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--colorText, rgba(0, 0, 0, 0.88));
+  font-weight: 600;
+}
+
+
+.chipHidden {
+  display: none;
+}

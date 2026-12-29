@@ -1,0 +1,45 @@
+/**
+ * 会话资源浮窗（B4）—— 只写「会话资源」特有的三处样式。
+ *
+ * 浮窗本体（外框、头部、八向把手、底部条、铺满、窄屏占满）全部由共用骨架
+ * FloatingWindow.module.less 提供，与预览窗同一套外观；这里若再写一遍
+ * 外框/头部/把手，就是上一版「预览窗改了、资源抽屉没改」的根源，故删干净。
+ */
+
+/* 内容区：贴边铺满，列表自己管滚动（骨架默认有 12/16 内边距，这里收掉） */
+.coapis-res-body {
+  padding: 0;
+}
+
+/* 头部标题 */
+.coapis-res-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text, #333);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 头部小按钮（刷新） */
+.coapis-res-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary, rgba(0, 0, 0, 0.55));
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.coapis-res-btn:hover {
+  background: var(--color-fill-secondary, rgba(0, 0, 0, 0.06));
+  color: var(--color-text, #333);
+}

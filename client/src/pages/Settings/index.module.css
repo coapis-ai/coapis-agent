@@ -1,0 +1,115 @@
+/* 设置页面样式 */
+
+.settingsPage {
+  padding: 24px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.section {
+  margin-bottom: 40px;
+}
+
+.sectionTitle {
+  margin-bottom: 8px !important;
+  color: rgba(0, 0, 0, 0.85);
+}
+
+.sectionDesc {
+  display: block;
+  margin-bottom: 16px;
+}
+
+.cardGrid {
+  margin-top: 16px;
+}
+
+.featureCard {
+  width: 90px;
+  height: 90px;
+  transition: all 0.3s ease;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.featureCard:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.featureCard .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+}
+
+.cardContent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.iconWrapper {
+  font-size: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.textWrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.cardTitle {
+  margin: 0 !important;
+  font-size: 14px !important;
+  font-weight: 500;
+  color: rgba(0, 0, 0, 0.85);
+  text-align: center;
+  width: 100%;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 响应式：移动端 */
+@media (max-width: 768px) {
+  .settingsPage {
+    padding: 16px;
+  }
+
+  .featureCard {
+    width: 80px;
+    height: 80px;
+  }
+
+  .iconWrapper {
+    font-size: 28px;
+    margin-bottom: 4px;
+  }
+
+  .cardTitle {
+    font-size: 13px !important;
+  }
+
+  .featureCard .ant-card-body {
+    padding: 8px;
+  }
+}

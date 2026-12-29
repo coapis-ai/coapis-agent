@@ -1,0 +1,158 @@
+/* 顶栏图标按钮（历史/新建）：历史按钮在左栏展开时高亮（批次 D1） */
+.headerActionBtn {
+  color: rgba(0, 0, 0, 0.55);
+}
+
+.headerActionBtnActive {
+  color: #1677ff;
+  background: rgba(22, 119, 255, 0.1);
+}
+
+:global(.dark) {
+  .headerActionBtn {
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  .headerActionBtnActive {
+    color: #69b1ff;
+    background: rgba(105, 177, 255, 0.16);
+  }
+}
+
+.sessionHeader {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  border-bottom: 1px solid #f0f0f0;
+  min-height: 48px;
+  background: #fff;
+
+  :global(.dark-mode) & {
+    border-bottom-color: #303030;
+    background: #1a1a1a;
+  }
+}
+
+// 新增：chatSessionHeader 样式（嵌入式模式）
+.chatSessionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: #fff;
+  border-bottom: 1px solid #f0f0f0;
+  min-height: 48px;
+  width: 100%;
+  
+  :global(.dark-mode) & {
+    border-bottom-color: #303030;
+    background: #1a1a1a;
+  }
+}
+
+.headerLeft {
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+}
+
+/* 顶部栏按钮组：间隔稍微大点（12px）；gap 需 flex 容器才生效 */
+.leftSection {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 12px;
+}
+
+.rightSection {
+  display: flex;
+  flex-shrink: 0;
+  gap: 10px;
+  align-items: center;
+}
+
+.sessionTitle {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1a1a1a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  :global(.dark-mode) & {
+    color: #e0e0e0;
+  }
+}
+
+.loadingDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff7f16;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.headerRight {
+  flex-shrink: 0;
+  gap: 4px;
+  align-items: center;
+}
+
+// 固定按钮高亮
+.pinned {
+  color: #1890ff !important;
+  
+  :global(.dark-mode) & {
+    color: #40a9ff !important;
+  }
+}
+
+// 会话快切按钮（设计 §2.4）
+.divider {
+  width: 1px;
+  height: 16px;
+  background: #e0e0e0;
+  margin: 0 4px;
+
+  :global(.dark-mode) & {
+    background: #404040;
+  }
+}
+
+.statusTag {
+  margin-right: 0;
+  font-size: 12px;
+}
+
+.switchBtn {
+  margin-left: 0;
+  color: rgba(0, 0, 0, 0.45);
+
+  :global(.dark-mode) & {
+    color: rgba(255, 255, 255, 0.45);
+  }
+}
+
+/* Mobile: compact header */
+@media (max-width: 768px) {
+  .sessionHeader,
+  .chatSessionHeader {
+    padding: 4px 8px;
+    min-height: 36px;
+    border-bottom: none;
+  }
+  .sessionTitle {
+    font-size: 14px;
+  }
+  .headerLeft {
+    gap: 2px;
+  }
+}

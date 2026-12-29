@@ -1,0 +1,193 @@
+{
+  "version": "2.0",
+  "description": "Permission module definitions. Module keys must match require_permission() calls in backend code.",
+  "user_overrides": {},
+  "modules": {
+    "chat": {
+      "description": "聊天"
+    },
+    "skills": {
+      "description": "技能"
+    },
+    "models": {
+      "description": "模型管理"
+    },
+    "channels": {
+      "description": "频道"
+    },
+    "cron-jobs": {
+      "description": "定时任务"
+    },
+    "heartbeat": {
+      "description": "心跳检查"
+    },
+    "tools": {
+      "description": "工具"
+    },
+    "mcp": {
+      "description": "MCP"
+    },
+    "agents": {
+      "description": "智能体管理"
+    },
+    "security": {
+      "description": "安全"
+    },
+    "backups": {
+      "description": "备份恢复"
+    },
+    "evolution": {
+      "description": "进化"
+    },
+    "admin": {
+      "description": "管理面板",
+      "adminOnly": true
+    },
+    "audit": {
+      "description": "审计日志",
+      "adminOnly": true
+    },
+    "scene": {
+      "description": "场景管理"
+    },
+    "tag": {
+      "description": "标签管理"
+    },
+    "debug": {
+      "description": "调试"
+    },
+    "profile": {
+      "description": "个人资料"
+    },
+    "acp": {
+      "description": "ACP配置"
+    }
+  },
+  "roles": {
+    "user": {
+      "name": "用户",
+      "description": "普通用户，日常协作功能全开，管理类只读，系统级不可见",
+      "modules": {
+        "acp": {
+          "read": false,
+          "create": false,
+          "update": false,
+          "delete": false
+        },
+        "admin": {
+          "read": false,
+          "create": false,
+          "update": false,
+          "delete": false
+        },
+        "agents": {
+          "read": true,
+          "create": true,
+          "update": true,
+          "delete": true
+        },
+        "audit": {
+          "read": true,
+          "create": false,
+          "update": false,
+          "delete": false
+        },
+        "backups": {
+          "read": true,
+          "create": false,
+          "update": false,
+          "delete": false
+        },
+        "channels": {
+          "read": true,
+          "create": true,
+          "update": true,
+          "delete": true
+        },
+        "chat": {
+          "read": true,
+          "create": true,
+          "update": true,
+          "delete": true
+        },
+        "cron-jobs": {
+          "read": true,
+          "create": true,
+          "update": true,
+          "delete": true
+        },
+        "debug": {
+          "read": false,
+          "create": false,
+          "update": false,
+          "delete": false
+        },
+        "evolution": {
+          "read": false,
+          "create": false,
+          "update": false,
+          "delete": false
+        },
+        "heartbeat": {
+          "read": true,
+          "create": true,
+          "update": true,
+          "delete": true
+        },
+        "mcp": {
+          "read": true,
+          "create": false,
+          "update": false,
+          "delete": false
+        },
+        "models": {
+          "read": true,
+          "create": false,
+          "update": false,
+          "delete": false
+        },
+        "profile": {
+          "read": true,
+          "create": true,
+          "update": true,
+          "delete": false
+        },
+        "scene": {
+          "read": true,
+          "create": false,
+          "update": false,
+          "delete": false
+        },
+        "security": {
+          "read": true,
+          "create": false,
+          "update": false,
+          "delete": false
+        },
+        "skills": {
+          "read": true,
+          "create": true,
+          "update": true,
+          "delete": true
+        },
+        "tag": {
+          "read": true,
+          "create": false,
+          "update": false,
+          "delete": false
+        },
+        "tools": {
+          "read": true,
+          "create": false,
+          "update": false,
+          "delete": false
+        }
+      }
+    },
+    "admin": {
+      "name": "管理员",
+      "description": "系统管理员，拥有所有权限",
+      "modules": "*"
+    }
+  }
+}

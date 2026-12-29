@@ -1,0 +1,376 @@
+/* 左侧会话列表项样式 */
+
+.chatSessionItem {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  /* 批次 B3：操作行独立成行后一行 104px —— 与 ChatSessionDropdown 的
+     ITEM_HEIGHT 必须一致，否则虚拟化行高与内容错位。 */
+  min-height: 104px;
+  padding: 10px 12px 10px 8px;
+  border: none;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.2s;
+  box-sizing: border-box;
+  overflow: hidden;
+
+  &:hover {
+    background: rgba(0, 0, 0, 0.04);
+
+    .actionRow {
+      opacity: 1;
+    }
+  }
+
+  &.active {
+    background: rgba(0, 0, 0, 0.06);
+
+    .name {
+      font-weight: 600;
+    }
+
+    .actionRow {
+      opacity: 1;
+    }
+  }
+
+  /* 编辑态：整行就是输入框，操作行让位 */
+  &.editing {
+    .content {
+      display: none;
+    }
+
+    .actionRow {
+      opacity: 0;
+    }
+  }
+}
+
+/* 左侧占位（保持与主列表一致的缩进节奏） */
+.iconPlaceholder {
+  flex: 0 0 4px;
+  width: 4px;
+  height: 20px;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 0.2s;
+}
+
+.chatSessionItem:hover .iconPlaceholder {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.chatSessionItem.active .iconPlaceholder {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/* 内容区：三行纵向堆叠（标题 / 日期 / 操作） */
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* 第一行：标题 + 状态点 + 展开 caret */
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusWrap {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+.statusDot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.statusDotIdle {
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.statusDotActive {
+  background: #52c41a;
+}
+
+.statusDotFailed {
+  background: #ff4d4f;
+}
+
+.statusDotRunning {
+  background: #52c41a;
+  animation: sessionPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes sessionPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.45;
+    transform: scale(1.35);
+  }
+}
+
+/* 批次 B2：展开 caret 挂在标题行末尾（原来在资源面板头部，与会话割裂） */
+.expandCaret {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+
+  &:hover {
+    color: rgba(0, 0, 0, 0.75);
+    background: rgba(0, 0, 0, 0.06);
+  }
+}
+
+.caret {
+  font-size: 11px;
+  transition: transform 0.15s ease;
+}
+
+.caretOpen {
+  font-size: 11px;
+  transform: rotate(90deg);
+  transition: transform 0.15s ease;
+}
+
+/* 第二行：日期 + 渠道标签 */
+.metaRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.time {
+  flex: 0 0 auto;
+  font-size: 12px;
+  line-height: 18px;
+  color: rgba(0, 0, 0, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+
+.channelTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  height: 18px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.05);
+  font-size: 11px;
+  line-height: 18px;
+  color: rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  max-width: 96px;
+  overflow: hidden;
+}
+
+.channelTagText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 第三行（批次 B3）：置顶 + 编辑 + 删除，独占一行。
+   之前是 position:absolute 叠在标题右上角 —— 用户反馈"按钮重叠在标题上"。
+   常驻占位（opacity 0）保证行高恒定，hover 才显色。 */
+.actionRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.pinIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+
+  &:hover {
+    color: rgba(0, 0, 0, 0.8);
+    background: rgba(0, 0, 0, 0.06);
+  }
+}
+
+.pinnedIcon {
+  color: #1677ff;
+
+  &:hover {
+    color: #1677ff;
+  }
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.actionBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+
+  &:hover {
+    color: rgba(0, 0, 0, 0.85);
+    background: rgba(0, 0, 0, 0.08);
+  }
+}
+
+.dangerBtn {
+  &:hover {
+    color: #ff4d4f;
+    background: rgba(255, 77, 79, 0.08);
+  }
+}
+
+/* 编辑态输入框 */
+.editInput {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #1677ff;
+  border-radius: 4px;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  color: rgba(0, 0, 0, 0.85);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.12);
+}
+
+/* 暗色模式 */
+:global(.dark) {
+  .chatSessionItem {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    &.active {
+      background: rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  .iconPlaceholder {
+    background: transparent;
+  }
+
+  .chatSessionItem:hover .iconPlaceholder {
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  .chatSessionItem.active .iconPlaceholder {
+    background: rgba(255, 255, 255, 0.45);
+  }
+
+  .name {
+    color: rgba(255, 255, 255, 0.88);
+  }
+
+  .time {
+    color: rgba(255, 255, 255, 0.45);
+  }
+
+  .channelTag {
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  .expandCaret {
+    color: rgba(255, 255, 255, 0.45);
+
+    &:hover {
+      color: rgba(255, 255, 255, 0.85);
+      background: rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  .pinIcon {
+    color: rgba(255, 255, 255, 0.45);
+
+    &:hover {
+      color: rgba(255, 255, 255, 0.85);
+      background: rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  .actionBtn {
+    color: rgba(255, 255, 255, 0.45);
+
+    &:hover {
+      color: rgba(255, 255, 255, 0.9);
+      background: rgba(255, 255, 255, 0.1);
+    }
+  }
+
+  .editInput {
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.9);
+  }
+}

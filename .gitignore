@@ -1,0 +1,156 @@
+# ============================================================
+# CoApis .gitignore
+# ============================================================
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+dist/
+build/
+*.whl
+.mypy_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Node.js / Frontend ---
+node_modules/
+*.local
+.DS_Store
+
+# --- IDE ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# --- Environment / Secrets ---
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# --- Docker ---
+docker/.env.*
+!docker/.env.template
+!docker/dev/.env.template
+!docker/mycom/.env.template
+!docker/prod/.env.template
+!docker/_common/.env.example
+docker/_common/docker-compose.playwright.yml
+docker/_common/volume/
+docker/test_cron.py
+*.log
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- Backup / Temp ---
+*.bak
+*.bak*
+*.tmp
+~$*
+*_bak_*
+
+# --- Local config (use *.example as template) ---
+
+
+# --- Runtime data (bind mounted from host) ---
+workspaces/
+/memory/
+/MEMORY.md
+/PROFILE.md
+/SOUL.md
+/AGENTS.md
+/HEARTBEAT.md
+*.json.lock
+.reme_store_v1
+.bootstrap_completed
+
+# --- Debug / temp scripts (root directory only) ---
+# 必须带前导 / 锚定到仓库根：不带 / 的 test_*.py 会匹配任意深度，
+# 把 tests/ 下的真测试文件全部吞掉（实测 13 个测试从未进仓库）。
+/debug_config*.py
+/fix_*.py
+/find_bad_jobs.py
+/test_*.py
+/verify_*.py
+
+# --- Dev test scripts ---
+tests/dev/
+
+# --- Screenshot / verify images ---
+*.png
+
+# --- One-time docs ---
+PROJECT_REORGANIZATION_COMPLETE.md
+
+# --- Reports (generated / internal) ---
+docs/*.docx
+docs/*.js
+docs/package*.json
+
+# --- Scripts (local dev only) ---
+/scripts/
+
+# --- Client build artifacts ---
+client/node_modules/.tmp
+client/dist/
+
+# --- Playwright browser binaries (too large for git) ---
+docker/volume/
+server/deploy/chromium-cache/
+
+# --- Dev-only docker compose ---
+docker/docker-compose.dev.yaml
+docker/docker-compose-mycom.yml
+
+# --- Standalone dev/ops scripts (not part of coapis package) ---
+server/configure_llm.py
+server/restart_backend.py
+
+# --- Technical documentation ---
+# tech_docs/ is now versioned (design documents, architecture, etc.)
+# tech_docs/
+
+# --- Marketing documents (local only, not for git) ---
+tech_docs/go/
+
+# --- C2A: 已合并进本仓库 client/vendor/coapis-c2a（随 git 跟踪，构建期 pip install）---
+server/_vendor_c2a/
+
+# --- Scratch / dev-only artifacts (not part of the package) ---
+/data/
+scripts_dev_*.py
+server/scripts_dev_smoke.py
+
+# --- Local archive for removed dead code (kept locally, never committed) ---
+.trash/
+.learnings/
+
+# 临时诊断探针（收口后保留于磁盘，不进 git）
+/server/_diag_save.py
+/server/_probe_ledger_e2e.py
+
+# 本地临时探针与基线 worktree（不入库）
+tmp/
+.baseline-wt/
+
+# --- 运行时自写状态（容器/测试写入，禁止入库）---
+# 这两个文件曾被测试写进仓库：trigger_effectiveness.json 里 70 个权重
+# 有 68 个被钉死在旧上限 1.5，全是测试造数，不是真实学习结果。
+server/system/tool_usage.jsonl
+server/system/skill_evolution/trigger_effectiveness.json
+server/system/skill_evolution/trigger_log.jsonl*
+
+# Golden-ruler replay output is transient verification artifacts (regenerated
+# on every `replay.py --save-replay`), not baselines. The committed baselines
+# live in server/tests/golden/samples/ and ARE tracked.
+server/tests/golden/replays/

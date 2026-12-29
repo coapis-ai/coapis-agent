@@ -1,0 +1,919 @@
+/* Disabled input overlay */
+.chatDisabledOverlay {
+  position: relative;
+  height: 100%;
+  width: 100%;
+}
+
+.chatDisabledOverlay :global([class*="chat-anywhere-input"]),
+.chatDisabledOverlay :global([class*="chat-input"]),
+.chatDisabledOverlay :global(textarea),
+.chatDisabledOverlay :global(input[type="text"]) {
+  pointer-events: none !important;
+  opacity: 0.5 !important;
+  background-color: #f5f5f5 !important;
+  cursor: not-allowed !important;
+}
+
+.chatDisabledOverlay :global(button[class*="send"]),
+.chatDisabledOverlay :global(button[class*="submit"]) {
+  pointer-events: none !important;
+  opacity: 0.3 !important;
+  cursor: not-allowed !important;
+}
+
+/* 主内容区域布局 */
+.chatContentArea {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  // 容器查询基准（2026-11-06 修右侧栏遮挡输入框）：右侧栏按「聊天区实际可用宽度」
+  // 折叠，不按整屏宽度。实测 chromium 六档视口 1440/1280/1100/1000/920/860/800：
+  // 输入框有 300px 宽度地板，聊天区被压到 300 以下时输入框向右溢出，溢出的右半截
+  // 正压在右侧栏下方（右侧栏在 DOM 里排在聊天区之后 → 后绘制 → 盖在上面），
+  // 表现就是「知识库」按钮点不动。下面两条折叠规则以本容器宽度为准。
+  container-type: inline-size;
+}
+
+/* PC端工具栏侧边栏 */
+.toolbarSidebar {
+  width: 320px;
+  min-width: 320px;
+  max-width: 320px;
+  border-right: 1px solid var(--border-color, #e8e8e8);
+  background: var(--bg-color, #fff);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: all 0.3s ease;
+
+  // 暗色主题
+  :global(.dark-mode) & {
+    background: var(--bg-color, #141414);
+    border-right-color: var(--border-color, #303030);
+  }
+}
+
+/* 移动端工具栏 */
+.mobileToolbarOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+}
+
+.mobileToolbarDrawer {
+  width: 100%;
+  max-height: 80vh;
+  background: var(--bg-color, #fff);
+  border-radius: 16px 16px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  :global(.dark-mode) & {
+    background: var(--bg-color, #141414);
+  }
+}
+
+/* Hide the library's built-in right-header entirely.
+   It contains ChatSessionInitializer + RuntimeLoadingBridge which need to
+   render for side-effects, so we use visibility:hidden + height:0 instead
+   of display:none to keep them in the DOM.
+   Note: class prefix is project-specific (coapis-), not ant-. */
+.chatMessagesArea {
+  :global([class$="-chat-anywhere-layout-right-header"]) {
+    height: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: transparent !important;
+    visibility: hidden !important;
+  }
+  /* Also remove the top padding that the library adds when header exists */
+  :global([class$="-chat-anywhere-bubble-list-scroll"]::before) {
+    height: 0 !important;
+    flex: 0 0 0 !important;
+  }
+}
+
+/* Chat messages scrollable area */
+.chatMessagesArea {
+  flex: 1;
+  min-height: 0;
+  // 输入框宽度地板 300px（聊天库内部算的，实测 msgs 宽 342→输入框 310、msgs 242→仍是 300），
+  // 加本页 16px 上下内边距的横向留白，聊天区最低给到 320px 才不会让输入框溢出到右侧栏下。
+  min-width: 320px;
+  height: 100%;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+
+  :global {
+    [class*="chat-anywhere-default-header-right"] {
+      flex: 1;
+      display: flex;
+      align-items: center;
+    }
+  }
+
+  /* Custom scrollbar */
+  &::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 4px;
+
+    &:hover {
+      background: rgba(0, 0, 0, 0.3);
+    }
+  }
+
+  /* Dark mode scrollbar */
+  :global(.dark-mode) & {
+    &::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.3);
+      }
+    }
+  }
+
+  /* Firefox scrollbar */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+
+  :global(.dark-mode) & {
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
+}
+
+.suggestionLabel {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+  line-height: 1.4;
+}
+
+.suggestionCommand {
+  flex: 0 0 88px;
+  color: #ff7f16;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.suggestionDescription {
+  flex: 1;
+  min-width: 0;
+  color: rgba(0, 0, 0, 0.45);
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+:global(.dark-mode) {
+  .suggestionCommand {
+    color: #ff7f16;
+  }
+
+  .suggestionDescription {
+    color: rgba(255, 255, 255, 0.65);
+  }
+}
+
+/* Prompt star icon - use theme color */
+:global {
+  .chat-anywhere-prompt-icon,
+  [class*="prompt-icon"],
+  [class*="PromptIcon"] {
+    color: #ff7f16 !important;
+  }
+}
+
+/* Dark mode scrollbar for disabled overlay */
+:global(.dark-mode) {
+  .chatDisabledOverlay :global([class*="chat-anywhere-input"]),
+  .chatDisabledOverlay :global([class*="chat-input"]),
+  .chatDisabledOverlay :global(textarea),
+  .chatDisabledOverlay :global(input[type="text"]) {
+    background-color: #2a2a2a !important;
+  }
+}
+
+/* =========================================================================
+   Chat Display Settings — 聊天显示设置面板样式
+   ========================================================================= */
+
+.chatSettingsModal {
+  /* Hide tool call cards completely in simple mode */
+  :global {
+    [class*="operate-card-tool-call"],
+    [class*="ToolCall"] {
+      display: none !important;
+    }
+
+    /* Thinking content: hidden in simple mode only */
+
+    [class*="bubble-footer"],
+    [class*="Footer"],
+    [class*="FooterCount"],
+    [class*="FooterActions"] {
+      display: none !important;
+    }
+  }
+}
+
+.chatSettingsContent {
+  .settingsSection {
+    margin-bottom: 8px;
+
+    .settingsSectionTitle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      font-size: 14px;
+      color: rgba(0, 0, 0, 0.85);
+      margin-bottom: 12px;
+
+      :global(.dark-mode) & {
+        color: rgba(255, 255, 255, 0.85);
+      }
+    }
+  }
+
+  .settingsRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: 6px;
+    transition: background-color 0.2s;
+
+    &:hover {
+      background-color: rgba(0, 0, 0, 0.025);
+
+      :global(.dark-mode) & {
+        background-color: rgba(255, 255, 255, 0.05);
+      }
+    }
+
+    .settingsRowLeft {
+      display: flex;
+      align-items: center;
+      font-size: 14px;
+      color: rgba(0, 0, 0, 0.65);
+
+      :global(.dark-mode) & {
+        color: rgba(255, 255, 255, 0.65);
+      }
+    }
+  }
+
+  .settingsDescription {
+    margin-top: 8px;
+    font-size: 12px;
+    color: rgba(0, 0, 0, 0.45);
+    line-height: 1.5;
+
+    :global(.dark-mode) & {
+      color: rgba(255, 255, 255, 0.45);
+    }
+  }
+}
+
+/* Simplified response card styles */
+.simplifiedResponse {
+  /* Ensure clean rendering without extra spacing */
+  :global {
+    [class*="operate-card-tool-call"],
+    [class*="ToolCall"] {
+      display: none !important;
+    }
+
+    [class*="operate-card-thinking"],
+    [class*="DeepThinking"],
+    [class*="DeepThink"] {
+      display: none !important;
+    }
+  }
+}
+
+.simplifiedResponseEmpty {
+  padding: 8px 0;
+  text-align: center;
+}
+
+.detailedResponse {
+  /* Full rendering in detailed mode */
+}
+
+/* =========================================================================
+   Thinking / Reasoning Content — 思考内容样式
+   ========================================================================= */
+
+/* 
+ * Common practice (ChatGPT, Claude, etc.):
+ * - Collapsible section with header icon + title
+ * - Content in smaller font, muted gray color
+ * - Auto-collapse when thinking is done
+ * - Border-left accent line
+ */
+
+/* Global thinking card overrides for all modes */
+:global {
+  /* OperateCard Thinking preset */
+  [class*="operate-card-thinking"] {
+    font-size: 12px !important;
+    line-height: 1.6 !important;
+    color: rgba(0, 0, 0, 0.55) !important;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    padding: 4px 0 4px 12px !important;
+    border-left: 2px solid rgba(0, 0, 0, 0.12) !important;
+    margin: 0 !important;
+
+    :global(.dark-mode) & {
+      color: rgba(255, 255, 255, 0.5) !important;
+      border-left-color: rgba(255, 255, 255, 0.15) !important;
+    }
+  }
+
+  /* Accordion DeepThinking component */
+  [class*="Accordion-DeepThinking"],
+  [class*="accordion-deep-thinking"] {
+    font-size: 12px !important;
+    line-height: 20px !important;
+    color: rgba(0, 0, 0, 0.5) !important;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+
+    :global(.dark-mode) & {
+      color: rgba(255, 255, 255, 0.45) !important;
+    }
+  }
+
+  /* OperateCard header for thinking — smaller, muted */
+  [class*="operate-card"][class*="header"] {
+    font-size: 12px !important;
+  }
+
+  /* Accordion header styling */
+  [class*="accordion-group-header"] {
+    font-size: 12px !important;
+    color: rgba(0, 0, 0, 0.45) !important;
+
+    :global(.dark-mode) & {
+      color: rgba(255, 255, 255, 0.4) !important;
+    }
+  }
+
+  /* Accordion open state body */
+  [class*="accordion-group-body"] {
+    font-size: 12px !important;
+  }
+
+  /* Thinking loading animation */
+  [class*="operate-card-thinking"] + [class*="loading"],
+  [class*="Accordion-DeepThinking"][class*="generating"] {
+    opacity: 0.8;
+  }
+}
+
+/* Red stop button during streaming */
+:global {
+  .ant-sender-actions-btn-loading-button {
+    color: #ff4d4f !important;
+  }
+
+  /* 摁死库 SenderHeader 的"附件列表"面板（2026-12-13 图片上传重弹修复）。
+     库内该面板展开开关写死为 fileList.length > 0（useAttachments.js:207，
+     app 无法通过 props 覆盖），选图上传成功瞬间 fileList 由空变有，
+     面板被程序性撑开盖住输入区 —— 用户误以为第一次上传失败而反复重选。
+     本 app 从不使用该面板（上传入口是自定义 resourceTrigger + 受控菜单），
+     故整面板强制收起。仅命中 sender-header 面板自身，不影响输入框与按钮。 */
+  .ant-sender-header {
+    display: none !important;
+  }
+}
+
+/* Settings button in header */
+.chatSettingsButton {
+  padding: 4px 8px;
+  font-size: 16px;
+  color: rgba(0, 0, 0, 0.45);
+  transition: color 0.2s;
+  display: flex;
+  align-items: center;
+
+  &:hover {
+    color: rgba(0, 0, 0, 0.85);
+  }
+
+  :global(.dark-mode) & {
+    color: rgba(255, 255, 255, 0.45);
+
+    &:hover {
+      color: rgba(255, 255, 255, 0.85);
+    }
+  }
+}
+
+/* =========================================================================
+   Grouped card styles (kept for potential future use)
+   ========================================================================= */
+
+.groupedCard {
+  margin-bottom: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.groupedCardSpinner {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+/* ── Thinking Block ── */
+.thinkingBlock {
+  border-left: 3px solid #722ed1;
+  border-radius: 0 6px 6px 0;
+  overflow: hidden;
+  background: rgba(114, 46, 209, 0.02);
+
+  :global(.dark-mode) & {
+    background: rgba(114, 46, 209, 0.05);
+  }
+}
+
+.thinkingHeader {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s;
+
+  &:hover {
+    background-color: rgba(114, 46, 209, 0.05);
+  }
+}
+
+.thinkingContent {
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.thinkingText {
+  color: rgba(0, 0, 0, 0.5);
+  font-size: 12px;
+  line-height: 1.7;
+  padding: 4px 8px;
+  background: rgba(114, 46, 209, 0.04);
+  border-radius: 4px;
+
+  :global(.dark-mode) & {
+    color: rgba(255, 255, 255, 0.5);
+    background: rgba(114, 46, 209, 0.08);
+  }
+}
+
+/* ── Tool Block ── */
+.toolBlock {
+  border-left: 3px solid #1890ff;
+  border-radius: 0 6px 6px 0;
+  overflow: hidden;
+  background: rgba(24, 144, 255, 0.02);
+
+  :global(.dark-mode) & {
+    background: rgba(24, 144, 255, 0.05);
+  }
+}
+
+.toolHeader {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s;
+
+  &:hover {
+    background-color: rgba(24, 144, 255, 0.05);
+  }
+}
+
+.toolContent {
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.toolSection {
+  margin-top: 8px;
+}
+
+.toolSectionTitle {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(0, 0, 0, 0.65);
+  margin-bottom: 4px;
+
+  :global(.dark-mode) & {
+    color: rgba(255, 255, 255, 0.65);
+  }
+}
+
+.toolPre {
+  margin: 0;
+  padding: 8px;
+  background: rgba(0, 0, 0, 0.03);
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+
+  :global(.dark-mode) & {
+    background: rgba(255, 255, 255, 0.05);
+  }
+}
+
+.expandIcon {
+  margin-left: auto;
+  font-size: 10px;
+  color: rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s ease;
+
+  :global(.dark-mode) & {
+    color: rgba(255, 255, 255, 0.3);
+  }
+}
+
+/* ── Message Block ── */
+.messageBlock {
+  padding: 4px 0;
+}
+
+/* ── Error Block ── */
+.errorBlock {
+  padding: 8px 12px;
+  margin: 8px 0;
+  background: #fff2f0;
+  border: 1px solid #ffccc7;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #ff4d4f;
+
+  :global(.dark-mode) & {
+    background: rgba(255, 77, 79, 0.1);
+    border-color: rgba(255, 77, 79, 0.3);
+  }
+}
+
+/* ── 可折叠区段 ── */
+.groupedSection {
+  border-left: 3px solid #d9d9d9;
+  margin: 8px 0;
+  border-radius: 0 6px 6px 0;
+  overflow: hidden;
+
+  :global(.dark-mode) & {
+    border-left-color: #444;
+  }
+}
+
+.groupedSectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s;
+  border-radius: 0 6px 6px 0;
+
+  &:hover {
+    background-color: rgba(0, 0, 0, 0.03);
+
+    :global(.dark-mode) & {
+      background-color: rgba(255, 255, 255, 0.05);
+    }
+  }
+}
+
+.groupedSectionHeaderLeft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.groupedSectionTitle {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(0, 0, 0, 0.65);
+  flex-shrink: 0;
+
+  :global(.dark-mode) & {
+    color: rgba(255, 255, 255, 0.65);
+  }
+}
+
+.groupedBadge {
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+
+  :global(.dark-mode) & {
+    color: rgba(255, 255, 255, 0.4);
+  }
+}
+
+.groupedSectionArrow {
+  font-size: 10px;
+  color: rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s ease;
+  flex-shrink: 0;
+
+  :global(.dark-mode) & {
+    color: rgba(255, 255, 255, 0.3);
+  }
+}
+
+.groupedSectionBody {
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ── 思考内容 ── */
+.groupedThinkingContent {
+  color: rgba(0, 0, 0, 0.5);
+  font-size: 12px;
+  line-height: 1.7;
+  padding: 4px 8px;
+  background: rgba(114, 46, 209, 0.04);
+  border-radius: 4px;
+
+  :global(.dark-mode) & {
+    color: rgba(255, 255, 255, 0.5);
+    background: rgba(114, 46, 209, 0.08);
+  }
+}
+
+/* ── 工具行 ── */
+.toolInline {
+  padding: 4px 8px;
+  margin: 3px 0;
+  border-radius: 4px;
+  background: rgba(24, 144, 255, 0.04);
+  font-size: 12px;
+
+  &:hover {
+    background: rgba(24, 144, 255, 0.08);
+  }
+
+  :global(.dark-mode) & {
+    background: rgba(24, 144, 255, 0.08);
+
+    &:hover {
+      background: rgba(24, 144, 255, 0.12);
+    }
+  }
+}
+
+.toolInlineHeader {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.toolInlineName {
+  font-weight: 500;
+  color: rgba(0, 0, 0, 0.75);
+  font-size: 12px;
+
+  :global(.dark-mode) & {
+    color: rgba(255, 255, 255, 0.75);
+  }
+}
+
+.toolInlineSummary {
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+  margin-top: 1px;
+  padding-left: 19px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  :global(.dark-mode) & {
+    color: rgba(255, 255, 255, 0.4);
+  }
+}
+
+/* ── 正文区 ── */
+.groupedMessage {
+  padding: 4px 0;
+}
+
+/* ── 错误区 ── */
+.groupedError {
+  padding: 8px 12px;
+  margin: 8px 0;
+  background: #fff2f0;
+  border: 1px solid #ffccc7;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #ff4d4f;
+
+  :global(.dark-mode) & {
+    background: rgba(255, 77, 79, 0.1);
+    border-color: rgba(255, 77, 79, 0.3);
+  }
+}
+
+/* ── Tool Card Compact Styles ── */
+:global {
+  /* Always show the arrow (">详情") on tool call cards */
+  .coapis-operate-card.coapis-operate-card-collapsed
+    .coapis-operate-card-header-arrow,
+  .coapis-operate-card:hover .coapis-operate-card-header-arrow {
+    opacity: 1 !important;
+  }
+
+  /* Make tool call card header more compact: title + arrow on same line */
+  .coapis-operate-card-tool-call .coapis-operate-card-header {
+    height: 24px !important;
+    line-height: 24px !important;
+    padding: 0 8px !important;
+    gap: 4px !important;
+  }
+
+  .coapis-operate-card-tool-call .coapis-operate-card-header-title {
+    font-size: 12px !important;
+    flex: 1 !important;
+  }
+
+  /* Tool input/output block headers: compact */
+  .coapis-operate-card-tool-call-block
+    .coapis-operate-card-tool-call-block-header {
+    padding: 2px 6px !important;
+    min-height: 22px !important;
+  }
+
+  .coapis-operate-card-tool-call-block
+    .coapis-operate-card-tool-call-block-title {
+    font-size: 11px !important;
+  }
+
+  /* Tool input/output content: reduce padding */
+  .coapis-operate-card-tool-call-block
+    .coapis-operate-card-tool-call-block-content {
+    padding: 2px 6px !important;
+    font-size: 11px !important;
+    max-height: 120px !important;
+    overflow-y: auto !important;
+  }
+}
+
+/* ── Mobile adaptations ── */
+@media (max-width: 768px) {
+  .chatMessagesArea {
+    padding: 0 4px;
+  }
+
+  /* Hide chat header border for more space */
+  .chatSessionHeader {
+    border-bottom: none !important;
+    min-height: 36px !important;
+    padding: 4px 8px !important;
+  }
+}
+
+/* ── Welcome avatar size adjustment ── */
+.chatMessagesArea {
+  :global {
+    /* Welcome section avatar - 直接放大图片尺寸 */
+    [class*="welcome-suggestion"] img,
+    [class*="WelcomeSuggestion"] img {
+      width: 50px !important;
+      height: 50px !important;
+      max-width: 50px !important;
+      max-height: 50px !important;
+      object-fit: contain !important;
+    }
+  }
+}
+
+/* ── 会话资源条位置（方案 D4）────────────────────────────────────────────
+   答案气泡是 flex column，实测 DOM 顺序为
+   [header, 工具卡…, markdown, coapis-bubble-footer, 会话资源条]
+   —— 资源条排在「结束标志」之后，问答已结束后才出现，读起来割裂。
+   用 order 把它插回 footer 之前：正文/工具卡保持默认 order 0，
+   资源条 1，footer 2。资源条用显式 data 属性定位（CSS Module 类名带 hash，
+   不可作为选择器依赖）。 */
+:global {
+  [class*="bubble-content-wrapper"] {
+    > [data-coapis-resource-bar] {
+      order: 1;
+
+      /* 批次 C2「资源条对齐」：资源条此前继承气泡内容宽度，实测左缩进
+         210px、右缩进 110px，与消息列左边缘对不齐，像浮在正文里的一块。
+         flex column 里用 stretch + 100% 让它与正文同宽、左边缘齐平。
+
+         v25（小蜜蜂 2026-11-10 第 3 条「宽度」）：上面这条 C2 的优先级
+         （[class*=…]>[data-…] = 0,2,0）**压过**组件里 .bar 的 max-width，
+         实测把条钉成气泡全宽 620px——一行 2~5 个文件时右半屏全是空的。
+         宽度上限收敛到 420px，左边缘仍与正文齐平（stretch 不变）。 */
+      align-self: stretch;
+      width: auto;
+      max-width: min(100%, 420px);
+      box-sizing: border-box;
+    }
+
+    > [class*="bubble-footer"] {
+      order: 2;
+    }
+  }
+}
+
+/* ── 批次 A2「空壳兜底」提示条 ──────────────────────────────────────────
+   .chatContentArea 是 display:flex 的行容器，直接插一个块会把聊天区
+   横向挤窄；聊天区外层 mainAreaRef 已带 position:relative，用绝对定位
+   浮在顶部，不占布局、不改滚动结构。 */
+.sessionMissingTip {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(680px, calc(100% - 32px));
+  padding: 8px 14px;
+  border: 1px solid var(--coapis-border, #ececec);
+  border-radius: 10px;
+  background: var(--coapis-fill, #fbfbfb);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+/* v23（2026-11-09 拍板）：右侧 200px 资源条列整列下线。
+   它与左栏选中会话后的展开面板、气泡末尾的本轮资源条三层同义（同接口、同作用域、
+   同缓存），常驻 200px 还换来「栏盖住输入框与知识库按钮」的窄屏补丁（原 519px/399px
+   两个容器查询随列一起删除）。资源入口收敛为：左栏会话行展开面板 + 气泡本轮条。 */
+
+/* ===== 厂商写死英文标题的显示层本地化（2026-11-12 用户拍板）=====
+   思考卡片的标题是厂商编译期写死的（@agentscope-ai/chat/lib/.../Response/Reasoning.js
+   里 title="Thinking"），options 没有注入口。它只是显示文字，不值得为它动依赖
+   （不引 patch-package、不改 node_modules），所以只在显示层换字：厂商原文压到 0 号字，
+   标题文字由 ::before 用 CSS 变量渲染，变量由 components/vendorLabels.ts 随界面语言
+   写入 —— 切语言立刻跟着变。
+   认卡片的依据是图标（实测 DOM 里没有任何 *thinking* 类名可用，且 spark 图标渲染成
+   单个 class `spark-icon-spark-<name>-line`，不能写成 .spark-memory-line）：思考卡用
+   SparkMemoryLine（完成）/ SparkLoadingLine（运行中），厂商工具卡用别的图标，
+   不会误伤。:has() 不命中的老浏览器退回厂商原文，功能不受影响。 */
+:global(.coapis-operate-card:has([class*="spark-memory-line"])),
+:global(.coapis-operate-card:has([class*="spark-loading-line"])) {
+  :global(.coapis-operate-card-header-title) {
+    /* 厂商样式表里这条是 font-size:12px !important，所以这里必须同样带 !important
+       （同为 !important 时比特异度：本条 0-2-0 > 厂商 0-1-0，本条胜出）。 */
+    font-size: 0 !important;
+    line-height: 0 !important;
+
+    &::before {
+      content: var(--coapis-thinking-label, 'Thinking');
+      font-size: 13px;
+      line-height: 1.5;
+      font-weight: 500;
+    }
+  }
+}

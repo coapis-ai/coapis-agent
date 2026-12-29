@@ -1,0 +1,82 @@
+/* 执行步骤折叠卡 · ResponseStepsFold（2026-12-28）
+ * 摘要头 + 懒挂载步骤列表。测试不锁类名（vitest css:false），只锁行为。 */
+
+.foldCard {
+  margin: 4px 0 10px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+}
+
+.foldHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 20px;
+  color: rgba(0, 0, 0, 0.65);
+  text-align: left;
+  transition: background 0.15s;
+}
+
+.foldHeader:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.foldTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.foldCount {
+  margin-left: auto;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+
+.foldChevron {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.45);
+  transition: transform 0.2s;
+}
+
+.foldChevronOpen {
+  transform: rotate(180deg);
+}
+
+.foldBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 12px calc(12px + 1em);
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+/* 深色模式：跟随系统（与 antd theme 的 dark 算法并存时以类名为准，这里兜底） */
+@media (prefers-color-scheme: dark) {
+  .foldCard {
+    border-color: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .foldHeader {
+    color: rgba(255, 255, 255, 0.75);
+  }
+  .foldHeader:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .foldCount,
+  .foldChevron {
+    color: rgba(255, 255, 255, 0.5);
+  }
+  .foldBody {
+    border-top-color: rgba(255, 255, 255, 0.12);
+  }
+}
