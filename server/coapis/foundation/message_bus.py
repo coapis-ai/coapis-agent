@@ -55,6 +55,9 @@ SOURCE_TYPES = frozenset({
     "channel_send",
     "backup",
     "system",
+    # 2026-12-29 W3 扩词：工作流运行（source_ref=run_id → 运行历史抽屉；
+    # 「前往现场」前端映射由企业版 W4 落地）
+    "workflow",
 })
 
 
