@@ -64,29 +64,22 @@ class MdFileContent(BaseModel):
 
 
 def _get_workspace_dir(request: Request) -> Path:
-    """Get the workspace directory for the current user (not agent)."""
+    """Get the workspace directory for the current user (not agent).
+
+    Strict routing (2026-12-29 audit P1-4): NEVER fall back to a shared
+    workspace (``agents/global_default`` or the first registered agent's
+    dir) — that let one authenticated user read/write another user's files.
+    Without a username → 401; with a username → that user's own directory,
+    created on first use (matches derive_workspace_dir routing).
+    """
     from ...constant import WORKSPACES_DIR
-    
-    # Get username from request state
+
     username = getattr(request.state, 'username', None)
-    
-    # If username available, return user's workspace directory
-    if username:
-        user_workspace = WORKSPACES_DIR / username
-        if user_workspace.exists():
-            return user_workspace
-    
-    # Fallback: use first agent's workspace (backward compatibility)
-    from ...constant import AGENTS_DIR
-    manager = getattr(request.app.state, 'multi_agent_manager', None)
-    if not manager:
-        return AGENTS_DIR / "global_default"
-
-    # Get first agent's workspace (or default)
-    for agent_id, workspace in manager._workspaces.items():
-        return workspace.workspace_dir
-
-    return AGENTS_DIR / "global_default"
+    if not username:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    user_workspace = WORKSPACES_DIR / username
+    user_workspace.mkdir(parents=True, exist_ok=True)
+    return user_workspace
 
 
 # ── Workspace Info ──────────────────────────────────────────────────────

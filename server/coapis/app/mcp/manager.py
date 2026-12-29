@@ -361,6 +361,27 @@ class MCPClientManager:
                 "MCP client '%s' preflight: command %r not found %s",
                 key, command, hint,
             )
+        elif command in ("npx", "npm"):
+            # 包级离线路径（2026-12-29 审计阶段二 #8 / D4）：npx 二进制存在
+            # 不等于包能离线解析。 依序查 shared_runtime/npm 缓存、乙模式
+            # 归档、离线 bundle；全未命中写结构化 preflight_failed（含包名与
+            # deps import 指引），控制台面板可见。 只探测不拦截。
+            args = list(client_config.args or [])
+            pkg = next((a for a in args if not a.startswith("-")), None)
+            if pkg:
+                from ...utils.dep_hub import probe_npm_package
+                from ...utils.dep_hub import record_event as _rec
+
+                if probe_npm_package(pkg) is None:
+                    msg = (
+                        f"npm 包离线不可解析：{pkg}"
+                        "（shared_runtime/npm 缓存 / 离线归档 / 离线 bundle "
+                        "均未命中；请先 coapis deps import，或联网安装后归档）"
+                    )
+                    _rec("mcp", key, "preflight_failed", msg, actor="mcp_manager")
+                    logger.warning(
+                        "MCP client '%s' preflight: %s", key, msg,
+                    )
 
     @staticmethod
     async def _force_cleanup_client(client: Any) -> None:

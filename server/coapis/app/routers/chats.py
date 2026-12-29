@@ -852,6 +852,54 @@ async def create_chat(
     return _normalize_chat_spec(result)
 
 
+def _paginate_history(
+    messages: list,
+    before: Optional[str],
+    limit: int,
+) -> tuple[list, bool, Optional[int]]:
+    """Slice ``messages`` (chronological order) into a page.
+
+    Cursor contract (2026-12-29 audit P1-0 rebuild):
+      * ``before`` is a **stable ordinal** — the ``next_cursor`` value returned
+        by a previous page (index of the oldest message in the current window).
+        It survives request boundaries, unlike message ids.
+      * Legacy clients still send message ids.  ``messages`` holds pydantic
+        ``Message`` models (id regenerated per request by
+        ``agentscope_msg_to_message``), so id matching MUST use attribute
+        access — ``dict.get`` on a model raises AttributeError (the old
+        code's 500-on-load-more bug).  An id cursor therefore only matches
+        within the very page that produced it; that is inherent, not a bug.
+      * Unparseable / unmatched cursor falls back to the newest page.
+
+    Returns ``(page, has_more, next_cursor)`` where ``next_cursor`` is the
+    ordinal to send back for the older page, or ``None`` when the window
+    already reaches the start of history.  ``has_more`` is exactly
+    ``next_cursor is not None``.
+    """
+    total = len(messages)
+    before_idx: Optional[int] = None
+    if before is not None and before != "":
+        try:
+            before_idx = max(0, min(int(before), total))
+        except (TypeError, ValueError):
+            before_idx = None
+        if before_idx is None:
+            # Legacy id cursor: attribute access, never dict access.
+            before_idx = next(
+                (i for i, m in enumerate(messages)
+                 if getattr(m, "id", None) == before),
+                None,
+            )
+    if before_idx is None:
+        window_start = max(0, total - limit)
+    else:
+        window_start = max(0, before_idx - limit)
+    page = messages[window_start:before_idx] if before_idx is not None \
+        else messages[window_start:]
+    next_cursor = window_start if window_start > 0 else None
+    return page, next_cursor is not None, next_cursor
+
+
 @router.get("/chats/{chat_id}")
 @require_permission("chat:history")
 async def get_chat(
@@ -868,7 +916,8 @@ async def get_chat(
 
     Query Parameters:
         limit: Max messages to return (default 50, max 1000)
-        before: Return messages before this message ID (for "load more")
+        before: Stable ordinal cursor returned as ``next_cursor`` by a
+            previous page (legacy message-id values are still accepted).
     """
     username, is_admin = _get_current_user(request)
     resolved_agent_id = request.headers.get("X-Agent-Id", "") or ""
@@ -959,19 +1008,10 @@ async def get_chat(
 
     total_count = len(messages)
 
-    # Apply pagination: take last N messages
-    if before:
-        # Find the message with matching id and return messages before it
-        before_idx = next(
-            (i for i, m in enumerate(messages) if m.get("id") == before),
-            None,
-        )
-        if before_idx is not None:
-            messages = messages[max(0, before_idx - limit):before_idx]
-        else:
-            messages = messages[-limit:]
-    else:
-        messages = messages[-limit:]
+    # Apply pagination with a STABLE ordinal cursor (see _paginate_history).
+    messages, has_more, next_cursor = _paginate_history(
+        messages, before, limit,
+    )
 
     # Ensure browsers never cache chat history responses
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
@@ -1020,7 +1060,8 @@ async def get_chat(
         "status": effective_status,
         "session_missing": session_missing,
         "total_count": total_count,
-        "has_more": total_count > limit or (before is not None),
+        "has_more": has_more,
+        "next_cursor": next_cursor,
     }
 
 

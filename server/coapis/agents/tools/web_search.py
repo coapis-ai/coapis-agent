@@ -17,7 +17,7 @@
 """Built-in web search tool with browser + Baidu/Sogou fallback.
 
 Provides a unified ``web_search`` tool that tries browser (Bing) first
-(no API key needed), then falls back to Baidu, Sogou, DuckDuckGo, Tavily.
+(no API key needed), then falls back to Baidu, Sogou, DuckDuckGo.
 Results are cached in-memory to avoid redundant calls.
 """
 

@@ -324,6 +324,32 @@ def _ensure_shared_on_path() -> None:
 
 
 
+def probe_npm_package(name: str) -> Optional[str]:
+    """只读探针：npm 包当前能否离线拿到（2026-12-29 审计阶段二 #8）。
+
+    返回命中位置：``"installed"``（shared_runtime / 全局 prefix 已装）、
+    ``"archive"``（乙模式离线归档命中）、``"offline_dir"``（离线 bundle 命中）、
+    ``None``（拿不到 → 调用方应记 ``preflight_failed``）。
+    只做目录/glob 检查，不起 npm 子命令（preflight 在启动路径上，必须快）。
+    """
+    if not name:
+        return None
+    shared = shared_runtime_dir()
+    installed_roots = [
+        shared / "node" / "lib" / "node_modules" / name,
+        shared / "npm" / "lib" / "node_modules" / name,
+        Path("/usr/lib/node_modules") / name,
+    ]
+    if any(p.exists() for p in installed_roots):
+        return "installed"
+    if _find_offline_artifact("npm", name, archive_dir()) is not None:
+        return "archive"
+    od = offline_dir()
+    if od is not None and _find_offline_artifact("npm", name, od) is not None:
+        return "offline_dir"
+    return None
+
+
 def is_dist_installed(manager: str, spec: str) -> bool:
     """按分发名探测是否已装（pip 用 importlib.metadata，npm 查 prefix 目录）。"""
     name = dist_name_from_spec(spec)

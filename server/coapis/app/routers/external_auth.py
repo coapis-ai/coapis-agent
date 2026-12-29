@@ -47,6 +47,7 @@ from ..external_login_core import (  # noqa: F401  (re-export：测试与旧调�
     find_binding_by_external,
     load_bindings,
     resolve_secret,
+    LoginSecretNotConfigured,
     save_bindings_atomic,
     sign_hmac,
     verify_signature,
@@ -285,7 +286,12 @@ async def external_login(request: Request):
 
     # 3. 验签（签名串模板可配，默认固定格式保持旧配置兼容：
     #    provider=..&external_id=..&timestamp=..，HMAC-SHA256 hex）
-    secret = resolve_secret(system)
+    try:
+        secret = resolve_secret(system)
+    except LoginSecretNotConfigured:
+        raise HTTPException(
+            status_code=503, detail="External SSO secret not configured",
+        )
     sign_string = callback_cfg.get("sign_string") or ""
     if not sign_string:
         sign_string = f"provider={provider}&external_id={external_id}&timestamp={timestamp}"

@@ -140,7 +140,15 @@ async def perform_login(
 
     provider_id, system = resolve_system(provider)
 
-    secret, secret_source = core.resolve_login_secret(system, "legacy")
+    try:
+        secret, secret_source = core.resolve_login_secret(system, "legacy")
+    except core.LoginSecretNotConfigured:
+        logger.error(
+            "legacy login rejected: SSO secret not configured (fail-closed)",
+        )
+        raise HTTPException(
+            status_code=503, detail="SSO secret not configured",
+        )
     if system is None:
         logger.info(
             "legacy login: 未解析到外部系统，密钥来源=%s user=%s", secret_source, username,

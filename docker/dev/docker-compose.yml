@@ -19,7 +19,7 @@ services:
       target: full
     container_name: coapis-server-dev
     ports:
-      - "4308:8000"
+      - "127.0.0.1:4308:8000"  # 2026-12-29 P2: host-local only; edge is nginx
     volumes:
       # 运行数据（开发环境独立目录：宿主机 /apps/ai/coapis-dev -> 容器内 /apps/ai/coapis）
       - /apps/ai/coapis-dev:/apps/ai/coapis

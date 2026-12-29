@@ -1177,9 +1177,18 @@ class CrossAgentEvolution:
         to_foundation = 0
         if len(self._bucket_a) > self.config.bucket_a_capacity:
             self._bucket_a.sort(key=lambda e: e.confidence, reverse=True)
-            overflow = self._bucket_a[self.config.bucket_a_capacity:]
-            self._bucket_a = self._bucket_a[:self.config.bucket_a_capacity]
-            for exp in overflow:
+            # 方向修正（2026-12-29 审计阶段二 #7）：降序排序后头部才是最高
+            # 置信度切片——旧代码切的是尾部（最低置信度），与文档规则完全
+            # 相反。 同时晋升前过滤 needs_admin_confirm：待管理员确认的条目
+            # 留在 A 桶头部等待，不得静默晋升 Foundation。
+            excess = len(self._bucket_a) - self.config.bucket_a_capacity
+            head, tail = self._bucket_a[:excess], self._bucket_a[excess:]
+            promote_pool = [
+                e for e in head if not e.needs_admin_confirm
+            ]
+            hold_pool = [e for e in head if e.needs_admin_confirm]
+            self._bucket_a = hold_pool + tail
+            for exp in promote_pool:
                 exp.bucket = "foundation"
                 exp.status = "promoted"
                 exp.promoted_at = datetime.now().isoformat()

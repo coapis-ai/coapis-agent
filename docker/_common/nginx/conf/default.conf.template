@@ -28,7 +28,7 @@ server {
         proxy_set_header Host              $host;
         proxy_set_header Authorization     $http_authorization;
         proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For   $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_connect_timeout 60s;
         proxy_send_timeout    60s;
@@ -44,7 +44,7 @@ server {
         proxy_set_header Host              $host;
         proxy_set_header Authorization     $http_authorization;
         proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For   $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Upgrade           $http_upgrade;
         proxy_set_header Connection        $connection_upgrade;
@@ -96,7 +96,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header Authorization $http_authorization;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         
         # WebDAV 请求可能较长，增加超时时间
@@ -132,6 +132,41 @@ server {
         gzip_vary on;
         gzip_types application/javascript text/javascript application/json text/css;
         # 入口与无 hash 的游戏代码包不缓存，保证验证看到的是新构建
+        add_header Cache-Control "no-store";
+    }
+
+    # ═══════════════════════════════════════════════════════
+    # 有只兔子（iwith）游戏服务端代理（2026-12-29 云雀授权挂代理，供外部测试）
+    #  → 宿主机 8790（gamept/server/server.js，纯 API：/health /gen /talk /identity /conf）
+    #  经此代理外部访问：http://8.137.79.164:39887/iwith/<接口>
+    #  客户端 serverBase 应设为 http://8.137.79.164:39887/iwith（不带尾斜杠）
+    #  /gen 可流式（stream:true 走 SSE）→ 关缓冲逐帧透出；在线生成上限 155s，读超时留余量
+    # ═══════════════════════════════════════════════════════
+    location ^~ /iwith/ {
+        proxy_pass http://172.19.0.1:8790/;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # 流式：关缓冲，避免 SSE 被攒整块
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_connect_timeout 10s;
+        proxy_send_timeout    180s;
+        proxy_read_timeout    180s;
+    }
+
+    # ═══════════════════════════════════════════════════════
+    # 有只兔子 H5 体验页（静态，2026-12-29 挂）→ 宿主机 8933 静态服务（gamept/build/rabbit-h5）
+    #  经此代理外部访问：http://8.137.79.164:39887/rabbit/play.html
+    #  页面内 serverBase 已烘成 http://8.137.79.164:39887/iwith（真服务端），打不通才回落内嵌库
+    # ═══════════════════════════════════════════════════════
+    location ^~ /rabbit/ {
+        proxy_pass http://172.16.6.241:8933/;
+        proxy_set_header Host $host;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 60s;
         add_header Cache-Control "no-store";
     }
 }

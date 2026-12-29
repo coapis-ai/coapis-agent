@@ -80,6 +80,7 @@ def get_identity_username() -> Optional[str]:
 # ──────────────────────────────────────────────────────────────────────
 
 from ..constant import SYSTEM_DIR
+from .external_login_core import LoginSecretNotConfigured
 
 # 与 users.json/auth.json 同一运行时数据目录（避免相对路径受 CWD 影响）
 SYSTEMS_CONFIG_FILE = str(SYSTEM_DIR / "external_systems_config.json")
@@ -261,9 +262,18 @@ def find_binding(username: str, provider_id: str) -> Optional[Dict[str, Any]]:
 
 
 def resolve_secret(system: Dict[str, Any]) -> str:
-    """Resolve the shared secret for a system (per-system or global)."""
+    """Resolve the shared secret for a system (per-system or global).
+
+    Fail-closed (2026-12-29 P1-1): 全局密钥仍是社区开发默认值时抛
+    LoginSecretNotConfigured，禁止用公开默认值给入站签名验签。
+    """
     if system.get("shared_secret"):
         return system["shared_secret"]
+    if EXTERNAL_SSO_SECRET == "default_secret_key_community":
+        raise LoginSecretNotConfigured(
+            "external identity secret not configured (set EXTERNAL_SSO_SECRET "
+            "or per-system shared_secret)"
+        )
     return EXTERNAL_SSO_SECRET
 
 
@@ -352,7 +362,10 @@ def resolve_identity(url: str, source: str = "mcp") -> Dict[str, str]:
             f"无法调用。请先在 CoApis 中绑定该外部系统账号。",
         )
 
-    secret = resolve_secret(system)
+    try:
+        secret = resolve_secret(system)
+    except LoginSecretNotConfigured:
+        raise IdentityError("no_secret", "外部系统签名密钥未配置")
     if not secret:
         raise IdentityError("no_secret", "外部系统未配置签名密钥")
 

@@ -821,6 +821,13 @@ class EvolutionEngine:
         每 N 次会话触发一次，使用 LLM 对 MEMORY.md 进行优化。
         不阻塞主流程。集成容量管理：备份版本、容量检查、自动淘汰。
         """
+        if getattr(self, "_dream_in_flight", False):
+            # 重入锁（2026-12-29 审计阶段二 #10b / P3-10）：会话计数触发与
+            # 24h 时间门可能并发 firing；无去重时同一 MEMORY.md 会被并行
+            # 备份+优化两次，产生双份 draft/备份版本。
+            logger.info("Evolution: dream already in flight, skipping re-entry")
+            return
+        self._dream_in_flight = True
         try:
             # 先固化重要事项进 AGENTS.md（D3 自动写入）；失败不影响梦境优化
             self._sediment_agent_md()
@@ -933,6 +940,8 @@ class EvolutionEngine:
                 logger.debug("Dream optimization: LLM returned empty/negligible result")
         except Exception as e:
             logger.warning("Dream optimization failed: %s", e)
+        finally:
+            self._dream_in_flight = False
 
     async def _spawn_skill_review(self) -> None:
         """

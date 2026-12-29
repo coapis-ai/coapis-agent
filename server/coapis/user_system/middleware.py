@@ -115,6 +115,67 @@ _global_rate_limiter = _RateLimiter(window_seconds=60.0, burst_factor=1.3)
 # Per-model global rate limiter (shared across all users for same model)
 _global_model_limiter = _RateLimiter(window_seconds=60.0, burst_factor=1.5)
 
+# ── Auth brute-force guard (2026-12-29 audit P1-2) ───────────────────────
+# login/register sit in SKIP_PATHS (no per-user quota), which left them fully
+# unthrottled per IP.  Guard them with a per-IP attempt budget plus a
+# consecutive-failure lockout.  XFF is trusted only because the edge nginx
+# overwrites it with $remote_addr (same batch, P2); direct :4308 is bound to
+# 127.0.0.1 in the same batch, so the TCP peer path is host-local only.
+AUTH_GUARD_PATHS = frozenset({"/api/auth/login", "/api/auth/register"})
+_AUTH_GUARD_LIMIT_PER_MIN = 10
+_AUTH_LOCKOUT_FAILS = 5
+_AUTH_LOCKOUT_SECONDS = 900.0
+_auth_guard_limiter = _RateLimiter(window_seconds=60.0, burst_factor=1.0)
+_auth_fail_stamps: Dict[str, list] = {}
+_auth_lockouts: Dict[str, float] = {}
+
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    client = getattr(request, "client", None)
+    return getattr(client, "host", None) or "unknown"
+
+
+def _auth_guard_check(request: Request):
+    """Return a 429 response when the IP is throttled/locked, else None."""
+    ip = _client_ip(request)
+    now = time.time()
+    until = _auth_lockouts.get(ip, 0.0)
+    if until > now:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Too many failed login attempts; try again later"},
+            headers={"Retry-After": str(int(until - now))},
+        )
+    if len(_auth_lockouts) > 1000:
+        for k in [k for k, v in _auth_lockouts.items() if v <= now]:
+            _auth_lockouts.pop(k, None)
+    if not _auth_guard_limiter.is_allowed(ip, _AUTH_GUARD_LIMIT_PER_MIN):
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Too many login attempts"},
+            headers={"Retry-After": "60"},
+        )
+    return None
+
+
+def _auth_guard_note_failure(request: Request) -> None:
+    ip = _client_ip(request)
+    now = time.time()
+    stamps = [t for t in _auth_fail_stamps.get(ip, [])
+              if t > now - _AUTH_LOCKOUT_SECONDS]
+    stamps.append(now)
+    _auth_fail_stamps[ip] = stamps
+    if len(stamps) >= _AUTH_LOCKOUT_FAILS:
+        _auth_lockouts[ip] = now + _AUTH_LOCKOUT_SECONDS
+        _auth_fail_stamps[ip] = []
+        logger.warning(
+            "auth guard: locked IP %s for %.0fs after %d failed logins",
+            ip, _AUTH_LOCKOUT_SECONDS, _AUTH_LOCKOUT_FAILS,
+        )
+
 
 # Paths to skip for rate limiting (high-frequency internal endpoints)
 SKIP_PATHS = [
@@ -181,6 +242,17 @@ def install_user_system_middleware(app) -> None:
     @app.middleware("http")
     async def user_system_middleware(request: Request, call_next):
         """Combined user system middleware: quota + rate limiting."""
+        # ── Auth brute-force guard (before the skip check: login/register
+        # are in SKIP_PATHS, so without this they were unthrottled) ──
+        if request.url.path in AUTH_GUARD_PATHS:
+            blocked = _auth_guard_check(request)
+            if blocked is not None:
+                return blocked
+            response = await call_next(request)
+            if response.status_code == 401:
+                _auth_guard_note_failure(request)
+            return response
+
         # Skip non-API paths and internal endpoints
         if _should_skip(request):
             return await call_next(request)

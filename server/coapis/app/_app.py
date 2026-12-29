@@ -934,7 +934,11 @@ if CORS_ORIGINS:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_credentials=True,
+        # 2026-12-29 audit P2: wildcard origins + credentials is the classic
+        # CORS footgun (any site reads authenticated responses).  Auth here
+        # is Bearer-header only (no cookies / set-cookie anywhere), so the
+        # browser never needs credentialed CORS; keep it off.
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
         expose_headers=["Content-Disposition"],

@@ -30,9 +30,12 @@
 from __future__ import annotations
 
 import datetime
+import logging
 import math
 import os
 from typing import Any, Iterable
+
+logger = logging.getLogger(__name__)
 
 # 用户拍板 D1：半衰期 180 天。可用环境变量覆盖，便于灰度调参。
 DEFAULT_HALF_LIFE_DAYS = 180.0
@@ -267,6 +270,9 @@ def filter_by_intent(exps: Iterable[dict], query: str,
 
     两种情况**不会比不过滤更差**：问题没命中任何意图、或收窄后一条不剩，
     都原样返回候选 —— 宁可多注入，不可把该用的经验筛没了。
+
+    截断留痕（2026-12-29 审计阶段二 #10a / P3-9）：任何 ``len > limit``
+    的截断都打 info 日志，不再静默 15→10。
     """
     candidates = [e for e in (exps or []) if isinstance(e, dict)]
     q = str(query or "").lower()
@@ -278,6 +284,11 @@ def filter_by_intent(exps: Iterable[dict], query: str,
         if any(h in q for h in hints):
             matched.update(INTENT_CATEGORIES[intent])
     if not matched:
+        if len(candidates) > limit:
+            logger.info(
+                "[recall] filter_by_intent: 未命中任何意图，截断 %d→%d "
+                "(query=%r)", len(candidates), limit, q[:60],
+            )
         return candidates[:limit], set()
 
     kept = [
@@ -285,5 +296,15 @@ def filter_by_intent(exps: Iterable[dict], query: str,
         if str(e.get("category") or "").strip().lower() in matched
     ]
     if not kept:
+        if len(candidates) > limit:
+            logger.info(
+                "[recall] filter_by_intent: 意图收窄后为空，回落截断 %d→%d",
+                len(candidates), limit,
+            )
         return candidates[:limit], matched
+    if len(kept) > limit:
+        logger.info(
+            "[recall] filter_by_intent: 意图命中 %s，截断 %d→%d",
+            sorted(matched), len(kept), limit,
+        )
     return kept[:limit], matched

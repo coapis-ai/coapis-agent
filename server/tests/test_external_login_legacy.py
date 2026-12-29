@@ -73,6 +73,9 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(auth_mod, "AUTH_FILE", auth_file)
     # 旧契约密钥：生产由 COAPIS_SSO_SECRET 提供（系统未配 shared_secret 时生效）
     monkeypatch.setenv("COAPIS_SSO_SECRET", SECRET)
+    # 模型A 入站需显式全局密钥（fail-closed，2026-12-29 P1-1）：
+    # 测试环境显式提供，等价于生产必须配置 EXTERNAL_SSO_SECRET。
+    monkeypatch.setattr(core, "EXTERNAL_SSO_SECRET", "global-test-secret")
 
     from coapis.foundation.db.base import Base
     from coapis.foundation.db.engine import get_engine, init_engine, reset_engine

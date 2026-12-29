@@ -107,6 +107,81 @@ def _clean_input_path(raw: str) -> str:
     return text.strip()
 
 
+def _allowed_roots() -> list[Path]:
+    """Whitelist roots for document reads (2026-12-29 audit phase-2 #6).
+
+    Own folder reference, current workspace tree and the global media dir.
+    Resolving outside these roots is a cross-boundary read (previously any
+    absolute path was tried verbatim by ``_candidate_paths``).
+    """
+    roots: list[Path] = []
+    try:
+        from ...config.context import (
+            get_current_folder_ref,
+            get_current_workspace_dir,
+        )
+
+        folder_ref = get_current_folder_ref()
+        if folder_ref:
+            roots.append(Path(folder_ref))
+        ws = get_current_workspace_dir()
+        if ws:
+            roots.append(Path(ws))
+    except Exception:
+        pass
+    try:
+        from ...constant import DEFAULT_MEDIA_DIR
+
+        roots.append(Path(DEFAULT_MEDIA_DIR))
+    except Exception:
+        pass
+    out: list[Path] = []
+    for r in roots:
+        try:
+            rp = r.resolve()
+        except OSError:
+            continue
+        if rp.is_dir() and rp not in out:
+            out.append(rp)
+    return out
+
+
+def _user_context_present() -> bool:
+    """是否处于真实用户请求上下文（有工作区/目录引用）。
+
+    白名单闸只在用户上下文在场时执法（2026-12-29 审计阶段二 #6 补丁）：
+    无上下文的调用是服务端内部/单测轨（不跨用户边界），保持 legacy 宽容；
+    有上下文时模型给的绝对路径一律过 roots 白名单——隔离边界正是这里。
+    """
+    try:
+        from ...config.context import (
+            get_current_folder_ref,
+            get_current_workspace_dir,
+        )
+
+        return bool(get_current_folder_ref() or get_current_workspace_dir())
+    except Exception:
+        return False
+
+
+def _within_roots(p: Path) -> bool:
+    try:
+        rp = p.resolve()
+    except OSError:
+        return False
+    return any(rp == r or r in rp.parents for r in _allowed_roots())
+
+
+def _path_denied(raw: str) -> bool:
+    """True when *raw* is an absolute path outside the whitelist roots."""
+    if not _user_context_present():
+        return False
+    text = _clean_input_path(raw)
+    if not text or not os.path.isabs(text):
+        return False
+    return not _within_roots(Path(os.path.abspath(text)))
+
+
 def _candidate_paths(raw: str) -> list[Path]:
     """Build the ordered list of places *raw* could legitimately point to.
 
@@ -173,6 +248,12 @@ def _candidate_paths(raw: str) -> list[Path]:
         pass
     # 5) last resort: process CWD (legacy behaviour, kept for compatibility)
     _add(Path(os.path.join(os.getcwd(), rel)))
+    # Whitelist gate (2026-12-29 audit phase-2 #6): drop anything outside the
+    # allowed roots — arbitrary absolute paths, ``../`` escapes and the CWD
+    # last-resort all fall out here.  仅用户上下文在场时执法（见
+    # _user_context_present 注释）；无上下文=服务端内部轨，保持 legacy。
+    if _user_context_present():
+        out = [c for c in out if _within_roots(c)]
     return out
 
 
@@ -857,6 +938,16 @@ async def _doc_reader_core(
 
     if not file_path.strip() and not content.strip():
         return {"error": "file_path 或 content 不能都为空"}
+
+    if _path_denied(file_path):
+        return {
+            "error": (
+                f"403: 路径越界，拒绝读取: {file_path}"
+                "（仅允许本人工作区 / 目录引用 / 媒体目录内的文件）"
+            ),
+            "permission_denied": True,
+            "code": 403,
+        }
 
     if action == "detect":
         resolved, candidates = _resolve_existing(file_path)

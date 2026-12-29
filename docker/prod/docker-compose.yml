@@ -16,7 +16,7 @@ services:
     image: ${COAPIS_IMAGE:-coapis-agent:latest}
     container_name: coapis-server
     ports:
-      - "${COAPIS_SERVER_PORT:-4208}:8000"
+      - "127.0.0.1:${COAPIS_SERVER_PORT:-4208}:8000"  # 2026-12-29 P2: host-local only; edge is nginx
     volumes:
       - ${COAPIS_WORKING_DIR:-/apps/ai/coapis}:${COAPIS_WORKING_DIR:-/apps/ai/coapis}
       - ../_common/volume/playwright:/app/volume/playwright:ro

@@ -190,6 +190,12 @@ def find_binding_by_external(
 # 密钥 / 模板 / 校验工具
 # ---------------------------------------------------------------------------
 
+class LoginSecretNotConfigured(RuntimeError):
+    """入站登录验签密钥未配置（fail-closed，2026-12-29 P1-1）。
+
+    调用方必须把本异常转成 401/503 类拒绝响应，禁止回退到任何默认密钥。
+    """
+
 def resolve_login_secret(
     system: Optional[Dict[str, Any]] = None,
     scheme: str = "model_a",
@@ -216,12 +222,16 @@ def resolve_login_secret(
             return env_secret, "env_COAPIS_SSO_SECRET"
         if EXTERNAL_SSO_SECRET != "default_secret_key_community":
             return EXTERNAL_SSO_SECRET, "env_global"
-        logger.warning(
-            "使用开发默认 SSO 密钥验签外部登录 —— 生产环境必须设置 COAPIS_SSO_SECRET"
-        )
-        return LEGACY_SSO_DEV_DEFAULT, "dev_default"
+    else:
+        if EXTERNAL_SSO_SECRET != "default_secret_key_community":
+            return EXTERNAL_SSO_SECRET, "env_global"
 
-    return EXTERNAL_SSO_SECRET, "env_global"
+    # Fail-closed (2026-12-29 audit P1-1): 未配置密钥时拒绝入站登录。
+    # 旧行为回退到开发默认密钥（可被任何知道公开默认值的人伪造签名）。
+    raise LoginSecretNotConfigured(
+        "inbound login secret not configured: set system shared_secret, "
+        "COAPIS_SSO_SECRET (legacy) or EXTERNAL_SSO_SECRET"
+    )
 
 
 def resolve_secret(system: Optional[Dict[str, Any]]) -> str:
