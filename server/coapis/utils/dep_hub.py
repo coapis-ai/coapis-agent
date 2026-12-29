@@ -328,8 +328,9 @@ def probe_npm_package(name: str) -> Optional[str]:
     """只读探针：npm 包当前能否离线拿到（2026-12-29 审计阶段二 #8）。
 
     返回命中位置：``"installed"``（shared_runtime / 全局 prefix 已装）、
-    ``"archive"``（乙模式离线归档命中）、``"offline_dir"``（离线 bundle 命中）、
-    ``None``（拿不到 → 调用方应记 ``preflight_failed``）。
+    ``"archive"``（乙模式离线归档命中）、``"image_archive"``（镜像内置
+    离线归档命中，2026-12-29 MCP 内置落地）、``"offline_dir"``（离线 bundle
+    命中）、``None``（拿不到 → 调用方应记 ``preflight_failed``）。
     只做目录/glob 检查，不起 npm 子命令（preflight 在启动路径上，必须快）。
     """
     if not name:
@@ -344,9 +345,53 @@ def probe_npm_package(name: str) -> Optional[str]:
         return "installed"
     if _find_offline_artifact("npm", name, archive_dir()) is not None:
         return "archive"
+    if _find_offline_artifact("npm", name, IMAGE_OFFLINE_ARCHIVE) is not None:
+        return "image_archive"
     od = offline_dir()
     if od is not None and _find_offline_artifact("npm", name, od) is not None:
         return "offline_dir"
+    return None
+
+
+IMAGE_OFFLINE_ARCHIVE = Path("/opt/coapis-offline-archive")
+
+
+def resolve_npm_bin(pkg: str) -> Optional[str]:
+    """把 npm 包的 bin 入口解析成绝对路径（2026-12-29 MCP 内置落地）。
+
+    用途：``npx <pkg>`` 改直启本地 bin，绕开 npx 联网现拉；shared_runtime
+    优先于镜像全局层。未安装或 package.json 无 bin 返回 None。
+    """
+    if not pkg:
+        return None
+    base_name = pkg.rsplit("/", 1)[-1]
+    shared = shared_runtime_dir()
+    bases = [
+        shared / "node" / "lib" / "node_modules" / pkg,
+        shared / "npm" / "lib" / "node_modules" / pkg,
+        Path("/usr/lib/node_modules") / pkg,
+    ]
+    for base in bases:
+        pj = base / "package.json"
+        if not pj.exists():
+            continue
+        try:
+            data = json.loads(pj.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        bin_field = data.get("bin")
+        if isinstance(bin_field, str):
+            bin_field = {base_name: bin_field}
+        if not isinstance(bin_field, dict) or not bin_field:
+            continue
+        rel = (
+            bin_field.get(pkg)
+            or bin_field.get(base_name)
+            or next(iter(bin_field.values()))
+        )
+        cand = base / rel
+        if cand.exists():
+            return str(cand)
     return None
 
 

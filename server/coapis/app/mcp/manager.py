@@ -424,6 +424,34 @@ class MCPClientManager:
                     pass
 
     @staticmethod
+    def _effective_stdio_spec(
+        client_config: "MCPClientConfig",
+    ) -> tuple[str, list[str]]:
+        """npx/npm 直启改写（2026-12-29 MCP 内置落地）。
+
+        包能解析到本地 bin（shared_runtime 或镜像全局层）时，把
+        ``npx <pkg>`` 换成绝对 bin 路径直启，绕开 npx 联网现拉；解析
+        失败保持原配置（preflight 已记 preflight_failed，不静默）。
+        """
+        command = (client_config.command or "").strip()
+        args = list(client_config.args or [])
+        if command not in ("npx", "npm"):
+            return command, args
+        pkg = next((a for a in args if not a.startswith("-")), None)
+        if not pkg:
+            return command, args
+        from ...utils.dep_hub import resolve_npm_bin
+
+        binp = resolve_npm_bin(pkg)
+        if not binp:
+            return command, args
+        rest = [a for a in args if a != pkg and not a.startswith("-")]
+        logger.info(
+            "MCP stdio rewrite: %s %s → %s", command, " ".join(args), binp,
+        )
+        return binp, rest
+
+    @staticmethod
     def _build_client(client_config: "MCPClientConfig", client_key: str) -> Any:
         """Build MCP client instance by configured transport."""
         rebuild_info = {
@@ -439,10 +467,11 @@ class MCPClientManager:
         }
 
         if client_config.transport == "stdio":
+            command, args = MCPClientManager._effective_stdio_spec(client_config)
             client = StdIOStatefulClient(
                 name=client_config.name,
-                command=client_config.command,
-                args=client_config.args,
+                command=command,
+                args=args,
                 env={**os.environ, **(client_config.env or {})},
                 cwd=client_config.cwd or None,
             )

@@ -60,5 +60,59 @@ def test_probe_installed_shared_first(shared):
     assert dep_hub.probe_npm_package("foo-mcp") == "installed"
 
 
+def test_probe_hits_image_archive(shared, monkeypatch):
+    img = shared / "img_archive"
+    img.mkdir()
+    (img / "yxbj-mcp-1.0.1.tgz").write_bytes(b"x")
+    monkeypatch.setattr(dep_hub, "IMAGE_OFFLINE_ARCHIVE", img)
+    assert dep_hub.probe_npm_package("yxbj-mcp") == "image_archive"
+
+
+def test_resolve_npm_bin_from_shared_tree(shared):
+    base = shared / "shared" / "node" / "lib" / "node_modules" / "yxbj-mcp"
+    (base / "dist").mkdir(parents=True)
+    (base / "package.json").write_text(
+        '{"name": "yxbj-mcp", "bin": {"yxbj-mcp": "dist/cli.js"}}',
+        encoding="utf-8",
+    )
+    (base / "dist" / "cli.js").write_text("#!/usr/bin/env node", encoding="utf-8")
+    assert dep_hub.resolve_npm_bin("yxbj-mcp") == str(base / "dist" / "cli.js")
+
+
+def test_resolve_npm_bin_missing_returns_none(shared):
+    assert dep_hub.resolve_npm_bin("no-such-pkg") is None
+
+
+def test_effective_stdio_spec_rewrites_when_resolvable(shared, monkeypatch):
+    from coapis.app.mcp.manager import MCPClientManager
+
+    monkeypatch.setattr(
+        dep_hub, "resolve_npm_bin", lambda p: "/opt/bin/yxbj-mcp",
+    )
+    cfg = MCPClientConfig(name="t", command="npx", args=["-y", "yxbj-mcp"])
+    cmd, args = MCPClientManager._effective_stdio_spec(cfg)
+    assert cmd == "/opt/bin/yxbj-mcp"
+    assert args == []  # -y 与包名都摘掉
+
+
+def test_effective_stdio_spec_keeps_config_when_unresolvable(shared, monkeypatch):
+    from coapis.app.mcp.manager import MCPClientManager
+
+    monkeypatch.setattr(dep_hub, "resolve_npm_bin", lambda p: None)
+    cfg = MCPClientConfig(name="t", command="npx", args=["yxbj-mcp"])
+    cmd, args = MCPClientManager._effective_stdio_spec(cfg)
+    assert cmd == "npx"
+    assert args == ["yxbj-mcp"]
+
+
+def test_effective_stdio_spec_non_npx_untouched(shared):
+    from coapis.app.mcp.manager import MCPClientManager
+
+    cfg = MCPClientConfig(name="t", command="node", args=["server.js"])
+    cmd, args = MCPClientManager._effective_stdio_spec(cfg)
+    assert cmd == "node"
+    assert args == ["server.js"]
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

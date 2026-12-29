@@ -184,6 +184,16 @@ RUN pip install --no-cache-dir "mcp>=2.0.0,<3.0.0" \
     && pip check \
     && echo "✅ mcp 2.x + pip check verified"
 
+# MCP 内置（2026-12-29 定案：yxbj-mcp 唯一内置项；OA 是远程 streamable_http
+# 不占包；mcp-server-time / fxbaogao-mcp 死登记不内置）。预装进镜像全局层，
+# tarball 同时落镜像内离线归档目录，供 coapis deps import 与离线环境复用。
+ARG YXBJ_MCP_VERSION=1.0.1
+RUN npm install -g yxbj-mcp@${YXBJ_MCP_VERSION} \
+    && mkdir -p /opt/coapis-offline-archive \
+    && npm pack yxbj-mcp@${YXBJ_MCP_VERSION} \
+        --pack-destination /opt/coapis-offline-archive \
+    && echo "✅ yxbj-mcp@${YXBJ_MCP_VERSION} built-in + offline tarball archived"
+
 # 懒加载功能依赖（对应 pyproject extras: documents / search / matrix）
 # 之前全仓库无声明，镜像里这些功能在运行时静默不可用
 # ⚠ 镜像依赖 = pyproject 核心依赖 + 这一段显式安装；server/requirements.txt
