@@ -64,17 +64,25 @@ def _sse_pack(data: Any) -> str:
     return f"data: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
 
 
-def _heartbeat_seconds() -> float:
-    """SSE 保活间隔（2026-12-29 审计 #14 / B 案）。
+from coapis.app.sse_keepalive import (  # shared keep-alive pump (wave-2 W2-1)
+    aiter_with_keepalive,
+    heartbeat_payload,
+    heartbeat_seconds,
+)
 
-    默认 15s，远小于 nginx proxy_read_timeout(300s)；env
-    ``COAPIS_SSE_HEARTBEAT_SECONDS`` 可调，非法或 <=0 回退默认。
-    """
-    try:
-        val = float(os.environ.get("COAPIS_SSE_HEARTBEAT_SECONDS", "15"))
-    except (TypeError, ValueError):
-        return 15.0
-    return val if val > 0 else 15.0
+# Legacy names kept: call sites and tests still reference them.
+_heartbeat_seconds = heartbeat_seconds
+_heartbeat_payload = heartbeat_payload
+
+
+async def _sse_with_heartbeat(
+    stream: AsyncIterator[dict],
+    seconds: float,
+) -> AsyncIterator[dict]:
+    """Thin wrapper over the shared pump (``app.sse_keepalive``)."""
+    async for item in aiter_with_keepalive(stream, heartbeat_payload, seconds):
+        yield item
+
 
 
 def _heartbeat_payload() -> Dict[str, Any]:

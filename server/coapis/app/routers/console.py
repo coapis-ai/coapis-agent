@@ -612,7 +612,17 @@ async def console_chat(
     async def event_generator() -> AsyncGenerator[str, None]:
         stream_it = tracker.stream_from_queue(queue, chat.id)
         try:
-            async for event_data in stream_it:
+            from coapis.app.sse_keepalive import (
+                aiter_with_keepalive,
+                heartbeat_seconds as _hb_seconds,
+                heartbeat_sse_line as _hb_line,
+            )
+
+            async for event_data in aiter_with_keepalive(
+                stream_it,
+                _hb_line,
+                _hb_seconds(),
+            ):
                 yield event_data
         except Exception as e:
             logger.exception("Console chat stream error")

@@ -60,6 +60,10 @@ def _resolve_file_path(file_path: str) -> str:
     """
     path = Path(file_path).expanduser()
     if path.is_absolute():
+        from coapis.agents.tools._path_scope import path_denied
+
+        if path_denied(str(path)):
+            raise ValueError(f"路径越界（超出白名单根）: {file_path}")
         return str(path)
     else:
         # 目录引用激活时，相对路径在被引用的目录内解析——这是「目录引用 =
@@ -124,6 +128,10 @@ async def _resolve_write_path(file_path: str) -> str:
     """
     path = Path(file_path).expanduser()
     if path.is_absolute():
+        from coapis.agents.tools._path_scope import path_denied
+
+        if path_denied(str(path)):
+            raise ValueError(f"路径越界（超出白名单根）: {file_path}")
         return str(path)
 
     # 目录引用激活时写入落在被引用的目录内，与读取保持一致，避免读写

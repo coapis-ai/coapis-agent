@@ -57,7 +57,9 @@ def _get_files_dir() -> Path:
 def _resolve(path_str: str) -> Path | None:
     p = Path(path_str.strip())
     if p.is_absolute():
-        return p if p.exists() else None
+        from coapis.agents.tools._path_scope import path_denied
+
+        return p if (p.exists() and not path_denied(str(p))) else None
     ws = _get_workspace()
     resolved = ws / p
     return resolved if resolved.exists() else None

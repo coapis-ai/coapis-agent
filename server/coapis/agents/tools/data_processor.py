@@ -60,7 +60,9 @@ def _resolve(path_str: str) -> Path | None:
     """Resolve a file path within workspace."""
     p = Path(path_str.strip())
     if p.is_absolute():
-        return p if p.exists() and p.is_file() else None
+        from coapis.agents.tools._path_scope import path_denied
+
+        return p if (p.exists() and p.is_file() and not path_denied(str(p))) else None
     ws = _get_workspace()
     resolved = ws / p
     return resolved if resolved.exists() and resolved.is_file() else None

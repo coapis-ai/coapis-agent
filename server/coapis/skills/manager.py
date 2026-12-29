@@ -605,7 +605,22 @@ class SkillManager:
             # use a simple subprocess fallback
             import subprocess as _sp
             async def _shell_fallback(command="", **kw):
-                r = _sp.run(command, shell=True, capture_output=True, text=True, timeout=30)
+                # wave-2 W2-4 配套：回退 shell 钉住工作区 cwd，不再漫游根目录。
+                from coapis.config.context import get_current_workspace_dir
+
+                _ws = None
+                try:
+                    _ws = get_current_workspace_dir()
+                except Exception:
+                    _ws = None
+                r = _sp.run(
+                    command,
+                    shell=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    cwd=str(_ws) if _ws else None,
+                )
                 out = r.stdout + r.stderr
                 return out[:4096] if out else "(no output)"
             self._tool_funcs["execute_shell_command"] = _shell_fallback

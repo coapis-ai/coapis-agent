@@ -32,7 +32,25 @@ from openai import AsyncOpenAI
 logger = logging.getLogger(__name__)
 
 
+# wave-2 W2-4: mutating tool names refused when the tool sandbox is absent.
+_MUTATING_TOOLS = frozenset({"execute_shell_command", "write_file", "edit_file"})
+
+
+def tool_sandbox_refusal(tool_name: str, sandbox_present: bool) -> "str | None":
+    """Return a refusal reason when a mutating tool must not run unguarded."""
+    if sandbox_present:
+        return None
+    if tool_name in _MUTATING_TOOLS:
+        return (
+            "tool sandbox unavailable: refusing mutating tool "
+            f"{tool_name!r} (fail-closed, wave-2 W2-4)"
+        )
+    return None
+
 @dataclass
+
+
+
 class ResponseBlock:
     """Structured output block from stream_chat.
 
@@ -139,6 +157,7 @@ class AgentCore:
         self._ast_sandbox = None
         self._resource_limiter = None
         self._process_isolator = None
+        self._sandbox_init_failed = False
         try:
             from ..security.tool_sandbox import ToolSandbox
             from ..security.ast_sandbox import ASTSandbox
@@ -146,14 +165,23 @@ class AgentCore:
             from ..security.process_isolator import ProcessIsolator
             workspace_dir = config.get("workspace_dir", "")
             username = config.get("username", "")
-            if workspace_dir and username:
-                self._tool_sandbox = ToolSandbox(username, workspace_dir)
+            # wave-2 W2-4：沙箱不再因 username 缺失而静默缺席（全局/场景
+            # 智能体本就无 username）；ToolSandbox 仅以 username 作审计归属，
+            # allowed_dirs 以 workspace 为根。
+            if workspace_dir:
+                self._tool_sandbox = ToolSandbox(username or "", workspace_dir)
                 self._ast_sandbox = ASTSandbox()
                 self._resource_limiter = ResourceLimiter()
                 self._process_isolator = ProcessIsolator(workspace_dir)
-                logger.info("Cross-platform sandbox initialized for user %s", username)
+                logger.info(
+                    "Cross-platform sandbox initialized for user %s",
+                    username or "<global>",
+                )
         except Exception as e:
-            logger.debug(f"Sandbox init skipped: {e}")
+            # wave-2 W2-4：fail-loud——沙箱建不起来时变更类工具被拒
+            # （见 tool_sandbox_refusal），不再裸奔。
+            self._sandbox_init_failed = True
+            logger.error(f"Sandbox init failed; mutating tools will be refused: {e}")
 
         # LLM client (lazy init)
         self._client: Optional[AsyncOpenAI] = None
@@ -345,6 +373,14 @@ class AgentCore:
                 tool_name = tc["function"]["name"]
                 tool_args = json.loads(tc["function"].get("arguments", "{}"))
                 try:
+                    # wave-2 W2-4：fail-closed 闸——沙箱缺席时变更类工具
+                    # 直接拒绝（此前静默放行）。
+                    refusal = tool_sandbox_refusal(
+                        tool_name,
+                        self._tool_sandbox is not None,
+                    )
+                    if refusal:
+                        raise PermissionError(refusal)
                     # Sandbox: validate tool name and arguments
                     if self._tool_sandbox:
                         if tool_name in ("read_file", "write_file", "edit_file"):

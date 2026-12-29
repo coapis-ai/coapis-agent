@@ -205,6 +205,11 @@ async def _run_code_file(file_path: str, args: list[str], timeout: int) -> dict[
     fp = Path(file_path)
     if not fp.is_absolute():
         fp = _get_workspace() / fp
+    if fp.is_absolute():
+        from coapis.agents.tools._path_scope import path_denied
+
+        if path_denied(str(fp)):
+            return {"error": f"路径越界（超出白名单根）: {file_path}"}
     if not fp.exists():
         return {"error": f"文件不存在: {file_path}"}
 

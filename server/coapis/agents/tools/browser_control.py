@@ -220,11 +220,13 @@ def _validate_executable_path(executable_path: str) -> None:
 
 def _resolve_output_path(path: str) -> str:
     """Resolve relative output paths under workspace_dir/files/browser/."""
-    if Path(path).is_absolute():
+    from coapis.agents.tools._path_scope import path_denied
+
+    if Path(path).is_absolute() and not path_denied(path):
         return path
     base_dir = (get_current_workspace_dir() or WORKING_DIR) / "files" / "browser"
     base_dir.mkdir(parents=True, exist_ok=True)
-    return str(base_dir / path)
+    return str(base_dir / Path(path).name)
 
 
 def _safe_download_filename(filename: Any, default: str = "download") -> str:

@@ -293,6 +293,10 @@ async def adapt_stream_to_wire_events(
     reasoning_index: Optional[int] = None
 
     async for item in source_stream:
+        # wave-2 W2-2：保活帧无 msg 语义，直接跳过状态机，防无 id 提升触发
+        # 换段复位、丢掉在途累积。
+        if isinstance(item, dict) and item.get("type") == "heartbeat":
+            continue
         # 真实 query_handler 产出 ``(msg, last)`` 元组（runner.py:3515）。
         # B3 首版漏解包 → 0 帧空壳（2026-12-28 实锤）；二版解包后丢 ``last``
         # → 状态机收不到段尾信号、消息永不 completed。两处都在这补齐。

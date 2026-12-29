@@ -536,6 +536,11 @@ async def _translate_sse(raw, chat_id: str):
             except json.JSONDecodeError:
                 continue
             obj = event.get("object")
+            if obj == "message" and event.get("type") == "heartbeat":
+                # wave-2 W2-1：保活帧以 SSE 注释行透传，防 nginx 300s 读超时
+                # 掐断外部 API 长连接；SSE 客户端按规范忽略注释行。
+                yield ": heartbeat\n\n"
+                continue
             if obj == "message":
                 msg_type_by_id[event.get("id")] = event.get("type") or ""
             elif obj == "content":

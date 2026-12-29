@@ -33,8 +33,11 @@ _MAX_OUTPUT = 8000  # Truncate output beyond this many chars
 def _resolve(path_str: str) -> Path | None:
     """Resolve a file path relative to workspace."""
     p = Path(path_str.strip())
-    if p.is_absolute() and p.exists():
-        return p
+    if p.is_absolute():
+        from coapis.agents.tools._path_scope import path_denied
+
+        if p.exists() and not path_denied(str(p)):
+            return p
     try:
         from ...config.context import get_current_workspace_dir
         ws = get_current_workspace_dir()
