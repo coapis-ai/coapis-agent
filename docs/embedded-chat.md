@@ -1,27 +1,27 @@
-# CoApis 嵌入式聊天集成文档
+# CoApis Embedded Chat Integration Guide
 
-## 概述
+## Overview
 
-CoApis 支持外部系统通过 **iframe 嵌入** 或 **JavaScript SDK** 集成 AI 聊天功能。
+CoApis supports integrating AI chat into external systems via **iframe embedding** or a **JavaScript SDK**.
 
-### 功能特性
+### Features
 
-- ✅ 场景可选（有场景/无场景）
-- ✅ Token 认证
-- ✅ postMessage 双向通信
-- ✅ 可拖拽、可缩放浮窗
-- ✅ 事件回调
+- ✅ Optional scene (with scene / without scene)
+- ✅ Token authentication
+- ✅ postMessage two-way communication
+- ✅ Draggable, resizable floating window
+- ✅ Event callbacks
 
 ---
 
-## 方式一：iframe 嵌入
+## Method 1: iframe Embedding
 
-最简单的集成方式，适合所有支持 iframe 的系统。
+The simplest integration method, suitable for any system that supports iframes.
 
-### 基本用法
+### Basic Usage
 
 ```html
-<!-- 无场景：默认 AI 助手 -->
+<!-- No scene: default AI assistant -->
 <iframe 
   src="https://your-coapis.com/chat/embedded?token=YOUR_TOKEN" 
   width="800" 
@@ -29,7 +29,7 @@ CoApis 支持外部系统通过 **iframe 嵌入** 或 **JavaScript SDK** 集成 
   style="border: none; border-radius: 8px;"
 />
 
-<!-- 有场景：场景智能体 -->
+<!-- With scene: scene agent -->
 <iframe 
   src="https://your-coapis.com/chat/embedded?token=YOUR_TOKEN&scene_id=meeting-minutes&scene_name=会议纪要" 
   width="800" 
@@ -38,36 +38,38 @@ CoApis 支持外部系统通过 **iframe 嵌入** 或 **JavaScript SDK** 集成 
 />
 ```
 
-### URL 参数
+> Note: the sample URL keeps `scene_name=会议纪要` verbatim (`会议纪要` = "Meeting Minutes"); replace it with your own scene name.
 
-| 参数 | 必需 | 说明 |
+### URL Parameters
+
+| Parameter | Required | Description |
 |------|------|------|
-| `token` | ✅ | 认证令牌 |
-| `scene_id` | ❌ | 场景 ID（不传则使用默认智能体） |
-| `scene_name` | ❌ | 场景名称（用于显示） |
+| `token` | ✅ | Authentication token |
+| `scene_id` | ❌ | Scene ID (the default agent is used if omitted) |
+| `scene_name` | ❌ | Scene name (used for display) |
 
-### postMessage 通信
+### postMessage Communication
 
-iframe 加载后，可通过 postMessage 与之通信。
+After the iframe loads, you can communicate with it via postMessage.
 
-#### 入站消息（外部系统 → CoApis）
+#### Inbound Messages (external system → CoApis)
 
 ```javascript
 const iframe = document.querySelector('iframe');
 
-// 发送消息
+// Send a message
 iframe.contentWindow.postMessage({
   type: 'COAPIS_SEND_MESSAGE',
-  payload: { message: '你好' }
+  payload: { message: 'Hello' }
 }, '*');
 
-// 获取状态
+// Get state
 iframe.contentWindow.postMessage({
   type: 'COAPIS_GET_STATE'
 }, '*');
 ```
 
-#### 出站事件（CoApis → 外部系统）
+#### Outbound Events (CoApis → external system)
 
 ```javascript
 window.addEventListener('message', (event) => {
@@ -75,23 +77,23 @@ window.addEventListener('message', (event) => {
   
   switch (type) {
     case 'COAPIS_READY':
-      console.log('聊天页面已就绪');
+      console.log('Chat page is ready');
       break;
       
     case 'COAPIS_MESSAGE_RECEIVED':
-      console.log('AI 回复:', data.message);
+      console.log('AI reply:', data.message);
       break;
       
     case 'COAPIS_MESSAGE_SENT':
-      console.log('用户消息已发送:', data.message);
+      console.log('User message sent:', data.message);
       break;
       
     case 'COAPIS_ERROR':
-      console.error('错误:', data.error);
+      console.error('Error:', data.error);
       break;
       
     case 'COAPIS_STATE_CHANGE':
-      console.log('状态变化:', data.state);
+      console.log('State change:', data.state);
       break;
   }
 });
@@ -99,46 +101,46 @@ window.addEventListener('message', (event) => {
 
 ---
 
-## 方式二：JavaScript SDK
+## Method 2: JavaScript SDK
 
-提供更友好的 API，封装了 iframe 创建和通信逻辑。
+Provides a friendlier API that encapsulates iframe creation and communication logic.
 
-### 引入 SDK
+### Loading the SDK
 
 ```html
 <script src="https://your-coapis.com/sdk/coapis-chat.js"></script>
 ```
 
-### 使用示例
+### Usage Examples
 
-#### 1. 浮动窗口模式
+#### 1. Floating Window Mode
 
 ```javascript
-// 打开浮动聊天窗口
+// Open the floating chat window
 const chat = CoApisChat.open({
   baseUrl: 'https://your-coapis.com',
   token: 'YOUR_TOKEN',
-  sceneId: 'meeting-minutes',  // 可选
-  sceneName: '会议纪要',       // 可选
+  sceneId: 'meeting-minutes',  // optional
+  sceneName: 'Meeting Minutes', // optional
   width: 700,
   height: 500,
-  onReady: () => console.log('聊天已就绪'),
-  onMessage: (msg) => console.log('AI 回复:', msg),
-  onError: (err) => console.error('错误:', err),
-  onClose: () => console.log('窗口已关闭'),
+  onReady: () => console.log('Chat is ready'),
+  onMessage: (msg) => console.log('AI reply:', msg),
+  onError: (err) => console.error('Error:', err),
+  onClose: () => console.log('Window closed'),
 });
 
-// 发送消息
-chat.sendMessage('你好');
+// Send a message
+chat.sendMessage('Hello');
 
-// 关闭窗口
+// Close the window
 chat.close();
 
-// 销毁实例
+// Destroy the instance
 chat.destroy();
 ```
 
-#### 2. 容器嵌入模式
+#### 2. Container Embedding Mode
 
 ```html
 <div id="chat-container" style="width: 800px; height: 600px;"></div>
@@ -148,64 +150,64 @@ const chat = CoApisChat.init({
   baseUrl: 'https://your-coapis.com',
   token: 'YOUR_TOKEN',
   container: document.getElementById('chat-container'),
-  sceneId: 'meeting-minutes',  // 可选
-  onMessage: (msg) => console.log('AI 回复:', msg),
+  sceneId: 'meeting-minutes',  // optional
+  onMessage: (msg) => console.log('AI reply:', msg),
 });
 </script>
 ```
 
-### API 参考
+### API Reference
 
 #### `CoApisChat.init(config)`
 
-初始化聊天窗口。
+Initializes the chat window.
 
-| 参数 | 类型 | 必需 | 说明 |
+| Parameter | Type | Required | Description |
 |------|------|------|------|
-| `baseUrl` | string | ✅ | CoApis 服务地址 |
-| `token` | string | ✅ | 认证令牌 |
-| `sceneId` | string | ❌ | 场景 ID |
-| `sceneName` | string | ❌ | 场景名称 |
-| `container` | HTMLElement | ❌ | 容器元素（不传则创建浮动窗口） |
-| `width` | number/string | ❌ | 宽度（默认 700px） |
-| `height` | number/string | ❌ | 高度（默认 500px） |
-| `position` | { x, y } | ❌ | 浮动窗口位置 |
-| `draggable` | boolean | ❌ | 是否可拖拽（默认 true） |
-| `resizable` | boolean | ❌ | 是否可缩放（默认 true） |
-| `theme` | 'light' \| 'dark' | ❌ | 主题（默认 light） |
-| `onReady` | function | ❌ | 就绪回调 |
-| `onMessage` | function | ❌ | 收到消息回调 |
-| `onMessageSent` | function | ❌ | 消息已发送回调 |
-| `onError` | function | ❌ | 错误回调 |
-| `onClose` | function | ❌ | 关闭回调 |
+| `baseUrl` | string | ✅ | CoApis service address |
+| `token` | string | ✅ | Authentication token |
+| `sceneId` | string | ❌ | Scene ID |
+| `sceneName` | string | ❌ | Scene name |
+| `container` | HTMLElement | ❌ | Container element (a floating window is created if omitted) |
+| `width` | number/string | ❌ | Width (default 700px) |
+| `height` | number/string | ❌ | Height (default 500px) |
+| `position` | { x, y } | ❌ | Floating window position |
+| `draggable` | boolean | ❌ | Whether the window is draggable (default true) |
+| `resizable` | boolean | ❌ | Whether the window is resizable (default true) |
+| `theme` | 'light' \| 'dark' | ❌ | Theme (default light) |
+| `onReady` | function | ❌ | Ready callback |
+| `onMessage` | function | ❌ | Message-received callback |
+| `onMessageSent` | function | ❌ | Message-sent callback |
+| `onError` | function | ❌ | Error callback |
+| `onClose` | function | ❌ | Close callback |
 
 #### `CoApisChat.open(options)`
 
-快速打开浮动聊天窗口（简化版 API）。
+Quickly opens a floating chat window (simplified API).
 
-#### 实例方法
+#### Instance Methods
 
-| 方法 | 说明 |
+| Method | Description |
 |------|------|
-| `sendMessage(message)` | 发送消息 |
-| `getState()` | 获取状态 |
-| `close()` | 关闭窗口 |
-| `destroy()` | 销毁实例 |
+| `sendMessage(message)` | Send a message |
+| `getState()` | Get state |
+| `close()` | Close the window |
+| `destroy()` | Destroy the instance |
 
 ---
 
-## 获取 Token
+## Obtaining a Token
 
-### 方式 1：登录后获取
+### Method 1: Get It After Logging In
 
-用户登录后，从浏览器开发者工具中获取 token：
+After the user logs in, get the token from the browser developer tools:
 
-1. 打开浏览器开发者工具（F12）
-2. 切换到 Application 标签
-3. 找到 Local Storage → your-coapis.com
-4. 复制 `auth_token` 的值
+1. Open browser developer tools (F12)
+2. Switch to the Application tab
+3. Find Local Storage → your-coapis.com
+4. Copy the value of `auth_token`
 
-### 方式 2：API 获取
+### Method 2: Get It via API
 
 ```bash
 curl -X POST https://your-coapis.com/api/auth/login \
@@ -213,7 +215,7 @@ curl -X POST https://your-coapis.com/api/auth/login \
   -d '{"username": "your-username", "password": "your-password"}'
 ```
 
-返回：
+Response:
 ```json
 {
   "token": "eyJhbGciOiJIUzI1NiIs...",
@@ -223,28 +225,28 @@ curl -X POST https://your-coapis.com/api/auth/login \
 
 ---
 
-## 安全注意事项
+## Security Notes
 
-1. **Token 保护**：Token 是敏感信息，不要在客户端代码中硬编码
-2. **HTTPS**：生产环境必须使用 HTTPS
-3. **Token 过期**：Token 有过期时间，需要处理过期重新获取
-4. **跨域**：确保 CoApis 服务器配置了正确的 CORS
+1. **Token protection**: The token is sensitive information; do not hard-code it in client-side code
+2. **HTTPS**: Production environments must use HTTPS
+3. **Token expiry**: Tokens expire; handle expiry by re-acquiring a new token
+4. **Cross-origin**: Make sure the CoApis server is configured with correct CORS
 
 ---
 
-## 示例代码
+## Sample Code
 
-### 完整示例：浮动聊天窗口
+### Complete Example: Floating Chat Window
 
 ```html
 <!DOCTYPE html>
 <html>
 <head>
-  <title>CoApis 聊天演示</title>
+  <title>CoApis Chat Demo</title>
 </head>
 <body>
-  <h1>我的应用</h1>
-  <button id="open-chat">打开聊天</button>
+  <h1>My App</h1>
+  <button id="open-chat">Open Chat</button>
 
   <script src="https://your-coapis.com/sdk/coapis-chat.js"></script>
   <script>
@@ -257,8 +259,8 @@ curl -X POST https://your-coapis.com/api/auth/login \
           baseUrl: 'https://your-coapis.com',
           token: 'YOUR_TOKEN',
           sceneId: 'meeting-minutes',
-          sceneName: '会议纪要助手',
-          onReady: () => console.log('聊天已就绪'),
+          sceneName: 'Meeting Minutes Assistant',
+          onReady: () => console.log('Chat is ready'),
           onMessage: (msg) => console.log('AI:', msg),
         });
       } else {
@@ -272,13 +274,13 @@ curl -X POST https://your-coapis.com/api/auth/login \
 </html>
 ```
 
-### 完整示例：iframe 嵌入
+### Complete Example: iframe Embedding
 
 ```html
 <!DOCTYPE html>
 <html>
 <head>
-  <title>CoApis 聊天演示</title>
+  <title>CoApis Chat Demo</title>
   <style>
     #chat-container {
       width: 800px;
@@ -290,7 +292,7 @@ curl -X POST https://your-coapis.com/api/auth/login \
   </style>
 </head>
 <body>
-  <h1>我的应用</h1>
+  <h1>My App</h1>
   <div id="chat-container">
     <iframe 
       src="https://your-coapis.com/chat/embedded?token=YOUR_TOKEN&scene_id=meeting-minutes" 
@@ -301,10 +303,10 @@ curl -X POST https://your-coapis.com/api/auth/login \
   </div>
 
   <script>
-    // 监听消息
+    // Listen for messages
     window.addEventListener('message', (event) => {
       if (event.data.type === 'COAPIS_MESSAGE_RECEIVED') {
-        console.log('AI 回复:', event.data.data.message);
+        console.log('AI reply:', event.data.data.message);
       }
     });
   </script>
@@ -314,34 +316,34 @@ curl -X POST https://your-coapis.com/api/auth/login \
 
 ---
 
-## 常见问题
+## FAQ
 
-### Q: Token 过期怎么办？
+### Q: What if the token expires?
 
-A: 监听 `COAPIS_ERROR` 事件，检测到 token 过期后重新获取。
+A: Listen for the `COAPIS_ERROR` event; when token expiry is detected, re-acquire the token.
 
 ```javascript
 onError: (err) => {
-  if (err.includes('过期')) {
-    // 重新获取 token
+  if (err.includes('过期')) {  // matches the literal "过期" (expired) in the error message
+    // Re-acquire the token
     refreshToken().then(newToken => {
-      // 重新初始化聊天
+      // Re-initialize the chat
     });
   }
 }
 ```
 
-### Q: 如何自定义样式？
+### Q: How do I customize the style?
 
-A: iframe 内的样式由 CoApis 控制，可通过主题参数切换明暗模式。如需深度定制，请联系我们。
+A: Styles inside the iframe are controlled by CoApis; you can switch between light and dark modes via the theme parameter. For deep customization, please contact us.
 
-### Q: 支持哪些浏览器？
+### Q: Which browsers are supported?
 
-A: 支持所有现代浏览器（Chrome、Firefox、Safari、Edge），不支持 IE。
+A: All modern browsers (Chrome, Firefox, Safari, Edge); IE is not supported.
 
 ---
 
-## 联系我们
+## Contact Us
 
-- 文档：https://your-coapis.com/docs
-- 支持：support@your-coapis.com
+- Docs: https://your-coapis.com/docs
+- Support: support@your-coapis.com

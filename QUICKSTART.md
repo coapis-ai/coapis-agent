@@ -1,156 +1,156 @@
-# CoApis 快速部署指南
+# CoApis Quick Start Guide
 
-> 最后更新：2026-12-18 · 适用版本：v1.3.13+
+> Last updated: 2026-12-18 · Applicable version: v1.3.13+
 
-## 🚀 一键安装（推荐）
+## 🚀 One-Click Installation (Recommended)
 
-### 使用安装脚本
+### Using the Installation Script
 
 ```bash
-# 默认版本（v1.3.13）
+# Default version (v1.3.13)
 curl -fsSL https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/install.sh | bash
 
-# 指定版本
+# Specify a version
 COAPIS_VERSION=v1.3.13 curl -fsSL https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/install.sh | bash
 
-# 源码构建
+# Build from source
 curl -fsSL https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/install.sh | bash -s -- --source
 
-# 包含浏览器服务
+# Include the browser service
 curl -fsSL https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/install.sh | bash -s -- --with-playwright
 ```
 
-### 安装脚本功能
+### Installation Script Features
 
-- ✅ 自动检测并安装 Docker
-- ✅ 自动下载配置文件（docker-compose.yml、.env）
-- ✅ 自动拉取镜像并启动服务
-- ✅ 支持多种模式：标准安装 / 源码构建 / 仅升级 / 卸载
+- ✅ Automatically detects and installs Docker
+- ✅ Automatically downloads configuration files (docker-compose.yml, .env)
+- ✅ Automatically pulls images and starts the services
+- ✅ Supports multiple modes: standard install / source build / update only / uninstall
 
-### 访问服务
+### Access the Service
 
 ```text
-地址：http://localhost:4208
-账号：admin
-密码：admin123
+URL: http://localhost:4208
+Username: admin
+Password: admin123
 
-⚠️ 首次登录后请立即修改密码
+⚠️ Please change the password immediately after your first login
 ```
 
-健康检查：`curl http://localhost:4208/api/health`
+Health check: `curl http://localhost:4208/api/health`
 
 ---
 
-## 📦 手动部署
+## 📦 Manual Deployment
 
-### 查看可用版本
+### View Available Versions
 
-访问：https://github.com/coapis-ai/coapis-agent/pkgs/container/server
+Visit: https://github.com/coapis-ai/coapis-agent/pkgs/container/server
 
-### 部署步骤
+### Deployment Steps
 
 ```bash
-# 1. 设置镜像版本（必填，与 GitHub tag 同步）
+# 1. Set the image version (required, synced with GitHub tags)
 export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13
 
-# 2. 下载 docker-compose.yml 与 .env
+# 2. Download docker-compose.yml and .env
 wget https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/docker-compose.yml
 wget -O .env https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/.env.example
 
-# 3. 启动服务
+# 3. Start the services
 docker compose up -d
 
-# 4. 访问服务
-# 地址：http://localhost:4208
-# 账号：admin / admin123
+# 4. Access the service
+# URL: http://localhost:4208
+# Username: admin / admin123
 ```
 
 ---
 
-## 📌 版本说明
+## 📌 Version Notes
 
-### 正式版本（推荐生产）
+### Release Versions (Recommended for Production)
 
 ```bash
-# 格式：v主版本.次版本.补丁版本，与 GitHub tag 完全同步
+# Format: vMAJOR.MINOR.PATCH, fully synced with GitHub tags
 export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13
 ```
 
-### 开发版本（仅供测试）
+### Development Versions (For Testing Only)
 
 ```bash
-# 格式：dev-YYYYMMDD-{commit_sha}，推送 main 自动构建
+# Format: dev-YYYYMMDD-{commit_sha}, built automatically on push to main
 export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:dev-20261218-abc1234
 ```
 
 ---
 
-## 🔄 升级版本
+## 🔄 Upgrade
 
 ```bash
-# 1. 设置新版本
+# 1. Set the new version
 export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13
 
-# 2. 拉取并重启
+# 2. Pull and restart
 docker compose pull
 docker compose up -d
 ```
 
 ---
 
-## 📌 自动构建规则
+## 📌 Automatic Build Rules
 
-**触发条件**（见 `.github/workflows/`）：
+**Trigger conditions** (see `.github/workflows/`):
 
-- ✅ 推送代码到 `main` 分支 → 自动构建 `dev-YYYYMMDD-{sha}` 镜像
-- ✅ 打 tag（如 `v1.3.13`）→ 自动构建 `v1.3.13` 与 `v1.3` 两个版本镜像
+- ✅ Push code to the `main` branch → automatically builds a `dev-YYYYMMDD-{sha}` image
+- ✅ Create a tag (e.g. `v1.3.13`) → automatically builds both the `v1.3.13` and `v1.3` images
 
-**镜像地址**：`ghcr.io/coapis-ai/coapis-agent/server`
+**Image registry**: `ghcr.io/coapis-ai/coapis-agent/server`
 
 ---
 
-## ⚙️ 完整配置（可选）
+## ⚙️ Full Configuration (Optional)
 
 ```bash
-# 下载配置文件
+# Download the configuration files
 wget -O .env https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/.env.example
 
-# 编辑配置
+# Edit the configuration
 nano .env
 
-# 启动
+# Start
 docker compose up -d
 ```
 
-关键变量说明见 [DEPLOYMENT.md](./DEPLOYMENT.md)。
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for descriptions of the key variables.
 
 ---
 
-## 🆘 常见问题
+## 🆘 FAQ
 
-### 未设置镜像版本
+### Image Version Not Set
 
 ```bash
-# 错误信息：ERROR: required variable COAPIS_IMAGE is missing a value
-# 解决方法：
+# Error message: ERROR: required variable COAPIS_IMAGE is missing a value
+# Solution:
 export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13
 docker compose up -d
 ```
 
-### 端口被占用
+### Port Already in Use
 
 ```bash
 export COAPIS_SERVER_PORT=8080
 docker compose up -d
 ```
 
-### 查看日志
+### View Logs
 
 ```bash
 docker compose logs -f server
 ```
 
-### 停止服务
+### Stop the Services
 
 ```bash
 docker compose down
@@ -158,4 +158,4 @@ docker compose down
 
 ---
 
-**完整文档**：[DEPLOYMENT.md](./DEPLOYMENT.md) · [README](./README_zh.md)
+**Full documentation**: [DEPLOYMENT.md](./DEPLOYMENT.md) · [README](./README_zh.md)

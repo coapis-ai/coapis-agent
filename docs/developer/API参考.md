@@ -1,20 +1,20 @@
-# CoApis API 参考
+# CoApis API Reference
 
-> CoApis RESTful API 和 SSE 流式接口文档。
+> CoApis RESTful API and SSE streaming interface documentation.
 >
-> **对外系统对接请看 [CoApis API v1 外部对接手册](../coapis-api-v1.md)**
-> （`X-API-Key` 认证、OpenAI 兼容聊天/文件/用量、错误码全表、限流配额说明）。
-> 本文档面向平台内部/控制台链路（JWT Bearer 认证）。
+> **For external system integration, see the [CoApis API v1 External Integration Manual](../coapis-api-v1.md)**
+> (`X-API-Key` authentication, OpenAI-compatible chat/files/usage, full error-code table, rate-limit and quota notes).
+> This document covers the platform-internal / console path (JWT Bearer authentication).
 
 ---
 
-## 基础信息
+## Basics
 
 - **Base URL**: `http://<host>:4200/api/`
-- **认证**: JWT Token（Bearer）
+- **Authentication**: JWT token (Bearer)
 - **Content-Type**: `application/json`
 
-### 获取 Token
+### Get Token
 ```
 POST /api/auth/login
 {
@@ -22,7 +22,7 @@ POST /api/auth/login
   "password": "admin123"
 }
 ```
-响应：
+Response:
 ```json
 {
   "token": "eyJhbGciOiJIUzI1NiIs...",
@@ -34,28 +34,28 @@ POST /api/auth/login
 
 ---
 
-## 认证 API
+## Auth API
 
-| 方法 | 端点 | 说明 |
+| Method | Endpoint | Description |
 |------|------|------|
-| POST | `/api/auth/login` | 登录 |
-| POST | `/api/auth/register` | 注册 |
-| POST | `/api/auth/refresh` | 刷新 Token |
-| GET | `/api/auth/me` | 获取当前用户信息 |
+| POST | `/api/auth/login` | Log in |
+| POST | `/api/auth/register` | Register |
+| POST | `/api/auth/refresh` | Refresh token |
+| GET | `/api/auth/me` | Get current user info |
 
 ---
 
-## 聊天 API
+## Chat API
 
-| 方法 | 端点 | 说明 |
+| Method | Endpoint | Description |
 |------|------|------|
-| POST | `/api/chat` | 发送消息（SSE 流式响应） |
-| GET | `/api/chat/sessions` | 获取会话列表 |
-| GET | `/api/chat/sessions/{id}` | 获取会话详情 |
-| DELETE | `/api/chat/sessions/{id}` | 删除会话 |
-| GET | `/api/chat/sessions/{id}/messages` | 获取消息历史 |
+| POST | `/api/chat` | Send a message (SSE streaming response) |
+| GET | `/api/chat/sessions` | Get session list |
+| GET | `/api/chat/sessions/{id}` | Get session details |
+| DELETE | `/api/chat/sessions/{id}` | Delete session |
+| GET | `/api/chat/sessions/{id}/messages` | Get message history |
 
-### 发送消息
+### Send Message
 ```
 POST /api/chat
 Content-Type: application/json
@@ -63,92 +63,92 @@ Authorization: Bearer <token>
 
 {
   "session_id": "xxx",
-  "message": "帮我分析一下这份数据",
+  "message": "Help me analyze this data",
   "agent_id": "default",
   "files": ["file_id_1", "file_id_2"]
 }
 ```
-响应：SSE 流式输出
+Response: SSE streaming output
 
 ---
 
 ## Agent API
 
-| 方法 | 端点 | 说明 |
+| Method | Endpoint | Description |
 |------|------|------|
-| GET | `/api/agents` | 获取 Agent 列表 |
-| POST | `/api/agents` | 创建 Agent |
-| GET | `/api/agents/{id}` | 获取 Agent 详情 |
-| PUT | `/api/agents/{id}` | 更新 Agent |
-| DELETE | `/api/agents/{id}` | 删除 Agent |
+| GET | `/api/agents` | Get agent list |
+| POST | `/api/agents` | Create agent |
+| GET | `/api/agents/{id}` | Get agent details |
+| PUT | `/api/agents/{id}` | Update agent |
+| DELETE | `/api/agents/{id}` | Delete agent |
 
 ---
 
-## 文件 API
+## Files API
 
-| 方法 | 端点 | 说明 |
+| Method | Endpoint | Description |
 |------|------|------|
-| POST | `/api/files/upload` | 上传文件 |
-| GET | `/api/files` | 获取文件列表 |
-| GET | `/api/files/{id}` | 下载文件 |
-| DELETE | `/api/files/{id}` | 删除文件 |
-| PUT | `/api/files/{id}/rename` | 重命名文件 |
+| POST | `/api/files/upload` | Upload file |
+| GET | `/api/files` | Get file list |
+| GET | `/api/files/{id}` | Download file |
+| DELETE | `/api/files/{id}` | Delete file |
+| PUT | `/api/files/{id}/rename` | Rename file |
 
 ---
 
-## 技能 API
+## Skills API
 
-| 方法 | 端点 | 说明 |
+| Method | Endpoint | Description |
 |------|------|------|
-| GET | `/api/skills` | 获取技能列表 |
-| POST | `/api/skills/install` | 安装技能 |
-| DELETE | `/api/skills/{id}` | 卸载技能 |
-| PUT | `/api/skills/{id}/enable` | 启用技能 |
-| PUT | `/api/skills/{id}/disable` | 禁用技能 |
+| GET | `/api/skills` | Get skill list |
+| POST | `/api/skills/install` | Install skill |
+| DELETE | `/api/skills/{id}` | Uninstall skill |
+| PUT | `/api/skills/{id}/enable` | Enable skill |
+| PUT | `/api/skills/{id}/disable` | Disable skill |
 
 ---
 
-## 频道 API
+## Channels API
 
-| 方法 | 端点 | 说明 |
+| Method | Endpoint | Description |
 |------|------|------|
-| GET | `/api/channels` | 获取频道列表 |
-| POST | `/api/channels` | 创建频道 |
-| PUT | `/api/channels/{id}` | 更新频道 |
-| DELETE | `/api/channels/{id}` | 删除频道 |
-| POST | `/api/channels/{id}/test` | 测试频道连接 |
+| GET | `/api/channels` | Get channel list |
+| POST | `/api/channels` | Create channel |
+| PUT | `/api/channels/{id}` | Update channel |
+| DELETE | `/api/channels/{id}` | Delete channel |
+| POST | `/api/channels/{id}/test` | Test channel connection |
 
 ---
 
-## 定时任务 API
+## Scheduled Tasks (Cron) API
 
-| 方法 | 端点 | 说明 |
+| Method | Endpoint | Description |
 |------|------|------|
-| GET | `/api/cron` | 获取任务列表 |
-| POST | `/api/cron` | 创建任务 |
-| PUT | `/api/cron/{id}` | 更新任务 |
-| DELETE | `/api/cron/{id}` | 删除任务 |
-| POST | `/api/cron/{id}/run` | 手动执行任务 |
-| POST | `/api/cron/{id}/pause` | 暂停任务 |
-| POST | `/api/cron/{id}/resume` | 恢复任务 |
+| GET | `/api/cron` | Get task list |
+| POST | `/api/cron` | Create task |
+| PUT | `/api/cron/{id}` | Update task |
+| DELETE | `/api/cron/{id}` | Delete task |
+| POST | `/api/cron/{id}/run` | Run task manually |
+| POST | `/api/cron/{id}/pause` | Pause task |
+| POST | `/api/cron/{id}/resume` | Resume task |
 
 ---
 
-## 管理 API
+## Admin API
 
-| 方法 | 端点 | 说明 |
+| Method | Endpoint | Description |
 |------|------|------|
-| GET | `/api/admin/users` | 获取用户列表 |
-| POST | `/api/admin/users` | 创建用户 |
-| PUT | `/api/admin/users/{id}` | 更新用户 |
-| DELETE | `/api/admin/users/{id}` | 删除用户 |
-| POST | `/api/admin/users/reset-password` | 重置密码 |
-| GET | `/api/admin/stats` | 系统统计 |
-| GET | `/api/audit/logs` | 审计日志 |
+| GET | `/api/admin/users` | Get user list |
+| POST | `/api/admin/users` | Create user |
+| PUT | `/api/admin/users/{id}` | Update user |
+| DELETE | `/api/admin/users/{id}` | Delete user |
+| POST | `/api/admin/users/reset-password` | Reset password |
+| GET | `/api/admin/stats` | System statistics |
+| GET | `/api/audit/logs` | Audit logs |
 
 ---
 
-## 健康检查
+## Health Check
 
 ```
 GET /api/health
@@ -163,9 +163,9 @@ Response:
 
 ---
 
-## SSE 流式响应
+## SSE Streaming Response
 
-聊天接口使用 Server-Sent Events 流式返回：
+The chat endpoint streams responses via Server-Sent Events:
 
 ```
 POST /api/chat
@@ -181,23 +181,25 @@ event: done
 data: {"session_id": "xxx", "total_tokens": 150}
 ```
 
+> Note: the sample keeps the streamed token chunks verbatim — `你` + `好` are the two characters of `你好` ("Hello"), demonstrating one chunk per token.
+
 ---
 
-## 错误响应
+## Error Response
 
 ```json
 {
-  "detail": "错误描述",
+  "detail": "Error description",
   "code": "ERROR_CODE"
 }
 ```
 
-常见错误码：
-| 状态码 | 说明 |
+Common error codes:
+| Status Code | Description |
 |--------|------|
-| 400 | 请求参数错误 |
-| 401 | 未认证 |
-| 403 | 无权限 |
-| 404 | 资源不存在 |
-| 429 | 请求过于频繁 |
-| 500 | 服务器内部错误 |
+| 400 | Invalid request parameters |
+| 401 | Unauthenticated |
+| 403 | Permission denied |
+| 404 | Resource not found |
+| 429 | Too many requests |
+| 500 | Internal server error |

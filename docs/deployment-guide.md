@@ -1,139 +1,139 @@
-# CoApis 部署指南
+# CoApis Deployment Guide
 
-> 本文档记录 CoApis 的部署配置和操作规范
+> This document records CoApis deployment configuration and operating procedures
 
 ---
 
-## 📁 目录结构
+## 📁 Directory Structure
 
-### 项目目录
+### Project Directory
 
 ```
 coapis-agent/
-├── client/                    # 前端 React 应用
-├── server/coapis/            # 后端 Python 应用
-├── docker/                    # Docker 配置 ⚠️
-│   ├── docker-compose.yml     # 生产环境配置 ⚠️
-│   ├── docker-compose.dev.yaml # 开发环境配置
-│   ├── docker-compose.build.yml # 构建镜像
-│   └── .env                   # 环境变量
-├── docs/                      # 用户文档
-├── tech_docs/                 # 技术文档
-└── tests/                     # 测试代码
+├── client/                    # Frontend React application
+├── server/coapis/            # Backend Python application
+├── docker/                    # Docker configuration ⚠️
+│   ├── docker-compose.yml     # Production configuration ⚠️
+│   ├── docker-compose.dev.yaml # Development configuration
+│   ├── docker-compose.build.yml # Build images
+│   └── .env                   # Environment variables
+├── docs/                      # User documentation
+├── tech_docs/                 # Technical documentation
+└── tests/                     # Test code
 ```
 
-### 数据目录
+### Data Directory
 
 ```
-/apps/ai/coapis/              # 生产数据目录
-├── workspaces/               # 用户工作空间
-│   ├── admin/               # 用户 admin 的空间
-│   ├── test88/              # 用户 test88 的空间
+/apps/ai/coapis/              # Production data directory
+├── workspaces/               # User workspaces
+│   ├── admin/               # Workspace for user admin
+│   ├── test88/              # Workspace for user test88
 │   └── ...
-├── system/                   # 系统配置
-├── agents/                   # 智能体配置
-├── skill_pool/               # 共享技能池
-└── coapis.log               # 日志文件
+├── system/                   # System configuration
+├── agents/                   # Agent configuration
+├── skill_pool/               # Shared skill pool
+└── coapis.log               # Log file
 ```
 
 ---
 
-## 🚀 部署环境
+## 🚀 Deployment Environments
 
-### 开发环境
+### Development Environment
 
-**特点**：源码挂载，代码修改后自动重启，方便调试
+**Characteristics**: source code is mounted; the service restarts automatically after code changes, convenient for debugging
 
-**配置文件**：`docker/docker-compose.dev.yaml`
+**Configuration file**: `docker/docker-compose.dev.yaml`
 
-**启动命令**：
+**Start command**:
 ```bash
 cd /apps/ai/tool-dev/dev-coapis/coapis-agent/docker
 docker compose -f docker-compose.dev.yaml up -d
 ```
 
-**端口**：
-- 前端：5173（Vite 开发服务器）
-- 后端：4208
-- 浏览器：4201
+**Ports**:
+- Frontend: 5173 (Vite dev server)
+- Backend: 4208
+- Browser: 4201
 
-**容器名**：
+**Container names**:
 - `coapis-server-dev`
 - `coapis-nginx-dev`
 - `coapis-playwright-dev`
 
-### 生产环境
+### Production Environment
 
-**特点**：使用镜像，数据持久化，稳定可靠
+**Characteristics**: uses images, persistent data, stable and reliable
 
-**配置文件**：`docker/docker-compose.yml` ⚠️ **重要！**
+**Configuration file**: `docker/docker-compose.yml` ⚠️ **Important!**
 
-**启动命令**：
+**Start command**:
 ```bash
 cd /apps/ai/tool-dev/dev-coapis/coapis-agent/docker
 docker compose up -d
 ```
 
-**端口**：
-- 前端：4200（Nginx）
-- 后端：4208
-- 浏览器：4201
+**Ports**:
+- Frontend: 4200 (Nginx)
+- Backend: 4208
+- Browser: 4201
 
-**容器名**：
+**Container names**:
 - `coapis-server`
 - `coapis-nginx`
 - `coapis-playwright`
 
-**⚠️ 重要提醒**：
-1. **必须 cd 到 docker 目录**再执行 docker compose 命令
-2. **使用 `docker-compose.yml`**，不要使用 pubs 目录
-3. **数据在 `/apps/ai/coapis/`**，bind mount 持久化
+**⚠️ Important reminders**:
+1. **You must cd into the docker directory** before running docker compose commands
+2. **Use `docker-compose.yml`**; do not use the pubs directory
+3. **Data lives in `/apps/ai/coapis/`**, persisted via bind mount
 
 ---
 
-## 🔧 部署流程
+## 🔧 Deployment Procedures
 
-### 开发环境部署
+### Development Environment Deployment
 
-**重启后端**：
+**Restart the backend**:
 ```bash
 cd /apps/ai/tool-dev/dev-coapis/coapis-agent/docker
 docker compose -f docker-compose.dev.yaml restart server
 ```
 
-**查看日志**：
+**View logs**:
 ```bash
 docker logs -f coapis-server-dev
 ```
 
-### 生产环境部署
+### Production Environment Deployment
 
-**完整流程**：
+**Full procedure**:
 ```bash
-# 1. 构建镜像
+# 1. Build the image
 cd /apps/ai/tool-dev/dev-coapis/coapis-agent/docker
 docker compose -f docker-compose.build.yml build server
 
-# 2. 构建前端
+# 2. Build the frontend
 cd /apps/ai/tool-dev/dev-coapis/coapis-agent/client
 npm run build
 
-# 3. 停止旧服务
+# 3. Stop the old services
 cd /apps/ai/tool-dev/dev-coapis/coapis-agent/docker
 docker compose down
 
-# 4. 启动新服务
+# 4. Start the new services
 docker compose up -d
 
-# 5. 验证服务状态
+# 5. Verify service status
 docker compose ps
 
-# 6. 健康检查
+# 6. Health check
 curl http://localhost:4208/api/health
 curl -I http://localhost:4200/
 ```
 
-**快速重启**（不重新构建）：
+**Quick restart** (without rebuilding):
 ```bash
 cd /apps/ai/tool-dev/dev-coapis/coapis-agent/docker
 docker compose restart
@@ -141,16 +141,16 @@ docker compose restart
 
 ---
 
-## 📊 服务管理
+## 📊 Service Management
 
-### 查看服务状态
+### Check Service Status
 
 ```bash
 cd /apps/ai/tool-dev/dev-coapis/coapis-agent/docker
 docker compose ps
 ```
 
-**预期输出**：
+**Expected output**:
 ```
 NAME                IMAGE                       STATUS
 coapis-nginx        nginx:alpine                Up (healthy)
@@ -158,30 +158,30 @@ coapis-playwright   browserless/chrome:latest   Up (healthy)
 coapis-server       coapis-server:latest        Up (healthy)
 ```
 
-### 查看日志
+### View Logs
 
-**实时日志**：
+**Real-time logs**:
 ```bash
-# 开发环境
+# Development environment
 docker logs -f coapis-server-dev
 
-# 生产环境
+# Production environment
 docker logs -f coapis-server
 ```
 
-**最近日志**：
+**Recent logs**:
 ```bash
 docker logs --tail 100 coapis-server
 ```
 
-### 健康检查
+### Health Checks
 
-**后端 API**：
+**Backend API**:
 ```bash
 curl http://localhost:4208/api/health
 ```
 
-**预期返回**：
+**Expected response**:
 ```json
 {
   "status": "ready",
@@ -191,121 +191,121 @@ curl http://localhost:4208/api/health
 }
 ```
 
-**前端访问**：
+**Frontend access**:
 ```bash
 curl -I http://localhost:4200/
 ```
 
-**预期返回**：
+**Expected response**:
 ```
 HTTP/1.1 200 OK
 ```
 
 ---
 
-## ⚙️ 环境配置
+## ⚙️ Environment Configuration
 
-### .env 文件
+### .env File
 
-**位置**：`docker/.env`
+**Location**: `docker/.env`
 
-**关键配置**：
+**Key configuration**:
 ```bash
-# 版本号
+# Version number
 COAPIS_VERSION=0.9.13
 
-# 镜像名称
+# Image name
 COAPIS_IMAGE=coapis-server:latest
 
-# 端口
+# Ports
 COAPIS_WEB_PORT=4200
 COAPIS_SERVER_PORT=4208
 COAPIS_PLAYWRIGHT_PORT=4201
 
-# 数据目录
+# Data directory
 COAPIS_WORKING_DIR=/apps/ai/coapis
 COAPIS_WORKSPACES_DIR=${COAPIS_WORKING_DIR}/workspaces
 ```
 
-### 环境区分对照表
+### Environment Comparison Table
 
-| 项目 | 开发环境 | 生产环境 |
+| Item | Development | Production |
 |------|----------|----------|
-| 配置文件 | `docker-compose.dev.yaml` | `docker-compose.yml` ⚠️ |
-| 容器名后缀 | `-dev` | 无 |
-| 镜像 | `coapis-server:dev` | `coapis-server:latest` |
-| 数据目录 | `/apps/ai/coapis` | `/apps/ai/coapis` |
-| 前端端口 | 5173 (Vite) | 4200 (Nginx) |
-| 后端端口 | 4208 | 4208 |
-| 浏览器端口 | 4201 | 4201 |
-| 挂载方式 | bind mount | bind mount |
+| Configuration file | `docker-compose.dev.yaml` | `docker-compose.yml` ⚠️ |
+| Container name suffix | `-dev` | none |
+| Image | `coapis-server:dev` | `coapis-server:latest` |
+| Data directory | `/apps/ai/coapis` | `/apps/ai/coapis` |
+| Frontend port | 5173 (Vite) | 4200 (Nginx) |
+| Backend port | 4208 | 4208 |
+| Browser port | 4201 | 4201 |
+| Mount method | bind mount | bind mount |
 
 ---
 
-## ⚠️ 重要注意事项
+## ⚠️ Important Notes
 
-### Docker 操作铁律
+### Docker Operation Rules
 
-1. **必须 cd 到 docker 目录**再执行 docker compose 命令
+1. **You must cd into the docker directory** before running docker compose commands
    ```bash
-   # ✅ 正确
+   # ✅ Correct
    cd /apps/ai/tool-dev/dev-coapis/coapis-agent/docker
    docker compose up -d
    
-   # ❌ 错误
+   # ❌ Wrong
    cd /apps/ai/tool-dev/dev-coapis/coapis-agent
    docker compose -f docker/docker-compose.yml up -d
    ```
 
-2. **生产环境使用 `docker-compose.yml`**，不要使用 pubs 目录
-   - pubs 是归档目录，不是运行目录
-   - 使用源码目录的配置文件
+2. **Production uses `docker-compose.yml`**; do not use the pubs directory
+   - pubs is an archive directory, not a runtime directory
+   - Use the configuration file from the source directory
 
-3. **数据持久化**
-   - 数据在 `/apps/ai/coapis/`
-   - 使用 bind mount，不是 volume
-   - 容器删除后数据不会丢失
+3. **Data persistence**
+   - Data lives in `/apps/ai/coapis/`
+   - Uses bind mount, not volume
+   - Data is not lost when containers are removed
 
-4. **重建后端后必须重启 nginx**
+4. **You must restart nginx after rebuilding the backend**
    ```bash
    cd /apps/ai/tool-dev/dev-coapis/coapis-agent/docker
    docker compose restart nginx
    ```
 
-### 常见错误
+### Common Errors
 
-**错误1：找不到配置文件**
+**Error 1: Configuration file not found**
 ```
-原因：不在 docker 目录执行命令
-解决：cd 到 docker 目录再执行
-```
-
-**错误2：数据丢失**
-```
-原因：使用了错误的配置文件
-解决：使用 docker/docker-compose.yml，不要使用 pubs
+Cause: the command was not run from the docker directory
+Fix: cd into the docker directory, then run it again
 ```
 
-**错误3：403 Forbidden**
+**Error 2: Data loss**
 ```
-原因：前端构建产物未正确复制
-解决：
+Cause: the wrong configuration file was used
+Fix: use docker/docker-compose.yml, do not use pubs
+```
+
+**Error 3: 403 Forbidden**
+```
+Cause: frontend build artifacts were not copied correctly
+Fix:
 cd /apps/ai/tool-dev/dev-coapis/coapis-agent/client
 npm run build
-# 前端文件会自动挂载到容器
+# Frontend files are mounted into the container automatically
 ```
 
 ---
 
-## 📚 相关文档
+## 📚 Related Documents
 
-- **架构设计**：`/apps/ai/tool-dev/dev-coapis/coapis-archive/architecture/架构设计.md`
-- **技术总结**：`/apps/ai/tool-dev/dev-coapis/coapis-archive/COAPIS_TECHNICAL_SUMMARY.md`
-- **技术文档**：`tech_docs/`
-- **用户文档**：`docs/`
+- **Architecture Design**: `/apps/ai/tool-dev/dev-coapis/coapis-archive/architecture/架构设计.md`
+- **Technical Summary**: `/apps/ai/tool-dev/dev-coapis/coapis-archive/COAPIS_TECHNICAL_SUMMARY.md`
+- **Technical documentation**: `tech_docs/`
+- **User documentation**: `docs/`
 
 ---
 
-## 📝 更新记录
+## 📝 Update History
 
-- 2026-07-15: 初始版本，记录部署规范和注意事项
+- 2026-07-15: Initial version; records deployment procedures and notes

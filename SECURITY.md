@@ -1,6 +1,6 @@
-# Security Policy / 安全说明
+# Security Policy
 
-## Supported Versions / 受支持版本
+## Supported Versions
 
 | Version | Supported          |
 |---------|-------------------|
@@ -8,26 +8,20 @@
 | 0.8.x   | ✅ Active         |
 | < 0.8   | ❌ Not supported  |
 
-## Reporting a Vulnerability / 报告安全漏洞
+## Reporting a Vulnerability
 
 We take security vulnerabilities seriously. If you discover a security issue, please report it responsibly.
 
-我们非常重视安全问题。如果您发现安全漏洞，请负责任地报告。
-
-### How to Report / 如何报告
+### How to Report
 
 **Please DO NOT open a public GitHub Issue for security vulnerabilities.**
 
-**请勿通过公开 GitHub Issue 报告安全漏洞。**
-
 Instead, please use one of the following methods:
-
-请使用以下方式之一报告：
 
 1. **Email**: Send details to the project maintainers privately
 2. **Private Security Advisory**: Use GitHub's Security tab to report privately
 
-### What to Include / 报告内容
+### What to Include
 
 Please include the following information in your report:
 
@@ -40,7 +34,7 @@ Please include the following information in your report:
   - OS version
   - Any relevant configuration
 
-### Response Timeline / 响应时间
+### Response Timeline
 
 | Stage | Timeline |
 |-------|----------|
@@ -49,7 +43,7 @@ Please include the following information in your report:
 | Fix Development | Within 2-4 weeks (depending on severity) |
 | Public Disclosure | After fix is released |
 
-## Security Features / 安全特性
+## Security Features
 
 CoApis includes several built-in security features:
 
@@ -77,7 +71,7 @@ CoApis includes several built-in security features:
 - **Token Usage Tracking**: Per-user token consumption monitoring
 - **Shell Command Whitelist**: Role-based command execution controls
 
-## Security Best Practices / 安全最佳实践
+## Security Best Practices
 
 ### Deployment
 
@@ -99,13 +93,13 @@ CoApis includes several built-in security features:
 2. **Monitor token usage**: Track consumption via `/api/users/me`
 3. **Watch for anomalies**: Alert on unusual request patterns
 
-## Known Limitations / 已知限制
+## Known Limitations
 
 - Local deployment only — no built-in multi-node clustering
 - SQLite backend — suitable for small to medium deployments
 - No built-in encryption at rest (use disk-level encryption if needed)
 
-## References / 参考
+## References
 
 - [OWASP Top 10](https://owasp.org/www-project-top-ten/)
 - [FastAPI Security](https://fastapi.tiangolo.com/tutorial/security/)

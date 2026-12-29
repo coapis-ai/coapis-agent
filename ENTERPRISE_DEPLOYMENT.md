@@ -1,57 +1,57 @@
-# CoApis 企业版部署文档
+# CoApis Enterprise Deployment Guide
 
-## 部署步骤
+## Deployment Steps
 
-### 1. 构建Docker镜像
+### 1. Build the Docker Image
 
-企业版代码需要打包到Docker镜像中。
+The enterprise code needs to be packaged into a Docker image.
 
-#### 方法1：复制到容器内（测试用）
+#### Method 1: Copy Into the Container (For Testing)
 
 ```bash
-# 复制企业版代码到容器
+# Copy the enterprise code into the container
 docker cp /apps/ai/tool-dev/dev-coapis/coapis-agent/coapis/enterprise \
   coapis-ent-server-dev:/tmp/coapis_enterprise/
 
-# 创建.pth文件使Python能找到
+# Create a .pth file so Python can find it
 docker exec coapis-ent-server-dev bash -c \
   "echo '/tmp' > /usr/local/lib/python3.11/site-packages/coapis-enterprise.pth"
 
-# 重启容器
+# Restart the container
 docker restart coapis-ent-server-dev
 ```
 
-#### 方法2：构建新镜像（推荐）
+#### Method 2: Build a New Image (Recommended)
 
-创建 Dockerfile：
+Create a Dockerfile:
 
 ```dockerfile
 FROM coapis-server:latest
 
-# 安装asyncpg依赖
+# Install the asyncpg dependency
 RUN pip install asyncpg
 
-# 复制企业版代码
+# Copy the enterprise code
 COPY coapis/enterprise /tmp/coapis_enterprise/
 
-# 创建.pth文件
+# Create the .pth file
 RUN echo "/tmp" > /usr/local/lib/python3.11/site-packages/coapis-enterprise.pth
 
-# 复制数据库初始化脚本
+# Copy the database initialization script
 COPY docker/init/postgres/03_missing_p0_p2_tables.sql /docker-entrypoint-initdb.d/
 ```
 
-构建命令：
+Build command:
 ```bash
 docker build -t coapis-enterprise-server:latest .
 ```
 
-### 2. 数据库配置
+### 2. Database Configuration
 
-企业版需要数据库连接池。在应用启动时初始化：
+The enterprise edition requires a database connection pool. Initialize it when the application starts:
 
 ```python
-# 在 _app.py 的 lifespan 中添加
+# Add to the lifespan in _app.py
 from coapis_enterprise.database import DatabasePool
 
 @asynccontextmanager
@@ -71,72 +71,72 @@ async def lifespan(app: FastAPI):
     await DatabasePool.close()
 ```
 
-### 3. 认证中间件
+### 3. Authentication Middleware
 
-企业版API需要认证，确保请求头包含：
+The enterprise API requires authentication. Make sure the request header contains:
 
 ```
 Authorization: Bearer {token}
 ```
 
-认证流程：
-1. 登录获取token：POST /api/auth/login
-2. 使用token访问企业版API
+Authentication flow:
+1. Log in to get a token: POST /api/auth/login
+2. Use the token to access the enterprise API
 
-### 4. 多租户配置
+### 4. Multi-Tenancy Configuration
 
-每个用户需要关联到租户：
-- 用户表有 tenant_id 字段
-- 请求头中的token包含 tenant_id 信息
+Each user must be associated with a tenant:
+- The user table has a tenant_id field
+- The token in the request header carries tenant_id information
 
-### 5. 权限控制
+### 5. Permission Control
 
-企业版API支持两种权限模式：
-- 普通用户：只能访问自己的数据
-- 管理员：可以访问租户内所有数据
+The enterprise API supports two permission modes:
+- Regular users: can only access their own data
+- Administrators: can access all data within the tenant
 
-### 6. 测试验证
+### 6. Test and Verify
 
 ```bash
-# 运行测试脚本
+# Run the test script
 python /apps/ai/projects/test_chat_api.py
 ```
 
-## 目录结构
+## Directory Structure
 
 ```
 coapis/enterprise/
-├── __init__.py          # 导出get_routers, register_plugin
-├── plugin.py            # 插件实现
-├── database.py          # 数据库连接池
+├── __init__.py          # Exports get_routers, register_plugin
+├── plugin.py            # Plugin implementation
+├── database.py          # Database connection pool
 └── api/
     ├── __init__.py
-    └── chat.py          # 聊天API（会话+消息）
+    └── chat.py          # Chat API (sessions + messages)
 ```
 
-## API端点
+## API Endpoints
 
-### 会话管理
+### Session Management
 
-- `GET /api/chat/sessions` - 列出会话
-- `POST /api/chat/sessions` - 创建会话
-- `GET /api/chat/sessions/{session_id}` - 获取会话详情
-- `PATCH /api/chat/sessions/{session_id}` - 更新会话
-- `DELETE /api/chat/sessions/{session_id}` - 删除会话
+- `GET /api/chat/sessions` - List sessions
+- `POST /api/chat/sessions` - Create a session
+- `GET /api/chat/sessions/{session_id}` - Get session details
+- `PATCH /api/chat/sessions/{session_id}` - Update a session
+- `DELETE /api/chat/sessions/{session_id}` - Delete a session
 
-### 消息管理
+### Message Management
 
-- `GET /api/chat/sessions/{session_id}/messages` - 获取消息列表
-- `POST /api/chat/sessions/{session_id}/messages` - 创建消息
+- `GET /api/chat/sessions/{session_id}/messages` - Get the message list
+- `POST /api/chat/sessions/{session_id}/messages` - Create a message
 
-### 搜索
+### Search
 
-- `GET /api/chat/search` - 全文搜索消息
+- `GET /api/chat/search` - Full-text search across messages
 
-## 注意事项
+## Notes
 
-1. **包名**: 必须使用 `coapis_enterprise`（下划线），因为社区版硬编码了这个导入路径
-2. **路径**: 通过 .pth 文件将 `/tmp` 添加到 Python 路径
-3. **兼容性**: API完全兼容社区版的 ChatSpec 和 Message 模型
-4. **隔离性**: 多租户隔离通过 tenant_id 实现
-5. **审计**: 所有操作记录到 audit_logs 表
+1. **Package name**: You must use `coapis_enterprise` (with an underscore), because the community edition hardcodes this import path
+2. **Path**: A .pth file adds `/tmp` to the Python path
+3. **Compatibility**: The API is fully compatible with the community edition's ChatSpec and Message models
+4. **Isolation**: Multi-tenant isolation is implemented via tenant_id
+5. **Auditing**: All operations are recorded in the audit_logs table

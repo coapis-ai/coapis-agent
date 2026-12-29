@@ -1,33 +1,33 @@
-# 审批功能问题调试指南
+# Approval Feature Debugging Guide
 
-## 问题描述
+## Problem Description
 
-用户报告：
-1. AI 提示"等待审批"，但页面没有弹出审批框
-2. 输入框无法发送（按钮处于暂停状态）
+User reports:
+1. The AI shows "waiting for approval", but no approval dialog pops up on the page
+2. The input box cannot send (the button is in a paused state)
 
-## 已添加的调试日志
+## Debug Logs Added
 
-已在 `server/coapis/app/routers/console.py` 中添加详细日志：
+Detailed logs have been added in `server/coapis/app/routers/console.py`:
 
 ```python
-# 查看 /console/push-messages API 的日志输出
+# View the log output of the /console/push-messages API
 [PUSH MESSAGES] Total pending approvals: X
 [PUSH MESSAGES] list_pending_by_session(session_id) returned Y results
 [PUSH MESSAGES] get_pending_by_root_session(session_id) returned Z results
 ```
 
-## 调试步骤
+## Debugging Steps
 
-### 1. 检查后端日志
+### 1. Check Backend Logs
 
-执行命令后，查看后端日志：
+After running the command, check the backend logs:
 
 ```bash
 docker logs coapis-server 2>&1 | grep "PUSH MESSAGES\|Tool.*requires approval"
 ```
 
-**期望输出**：
+**Expected output**:
 ```
 Tool 'execute_bash' requires approval... Creating pending approval...
 [PUSH MESSAGES] Total pending approvals: 1
@@ -35,109 +35,109 @@ Tool 'execute_bash' requires approval... Creating pending approval...
 [PUSH MESSAGES] get_pending_by_root_session(550e8400...) returned 1 results
 ```
 
-### 2. 检查前端轮询
+### 2. Check Frontend Polling
 
-打开浏览器控制台，查看：
+Open the browser console and check:
 
 ```javascript
-// 检查 window.currentSessionId
+// Check window.currentSessionId
 console.log("window.currentSessionId:", window.currentSessionId);
 
-// 检查 approvals 状态
+// Check approvals state
 console.log("approvals:", approvals);
 ```
 
-### 3. 手动测试 API
+### 3. Manually Test the API
 
 ```bash
-# 替换 SESSION_ID 为实际的 session ID
+# Replace SESSION_ID with the actual session ID
 curl "http://localhost:4208/api/console/push-messages?session_id=SESSION_ID"
 ```
 
-## 可能的问题原因
+## Possible Causes
 
-### 原因 1：Session ID 不匹配
+### Cause 1: Session ID Mismatch
 
-**症状**：
+**Symptoms**:
 ```
 [PUSH MESSAGES] list_pending_by_session(console:admin) returned 0 results
 [PUSH MESSAGES] get_pending_by_root_session(console:admin) returned 0 results
 ```
 
-**原因**：前端传递的 session_id 与后端创建审批时使用的 ID 不一致。
+**Cause**: The session_id passed by the frontend does not match the ID used by the backend when creating the approval.
 
-**解决方案**：检查 `window.currentSessionId` 是否正确设置。
+**Solution**: Check whether `window.currentSessionId` is set correctly.
 
-### 原因 2：审批创建失败
+### Cause 2: Approval Creation Failed
 
-**症状**：
+**Symptoms**:
 ```
 Tool 'execute_bash' requires approval...
-# 但没有后续日志
+# but no subsequent log lines
 ```
 
-**原因**：ApprovalService 未正确初始化或创建审批失败。
+**Cause**: The ApprovalService was not initialized correctly, or approval creation failed.
 
-### 原因 3：前端未正确轮询
+### Cause 3: Frontend Not Polling Correctly
 
-**症状**：后端日志显示有 pending approvals，但前端没有显示。
+**Symptoms**: Backend logs show pending approvals, but the frontend does not display them.
 
-**原因**：`ConsolePollService` 未启动或轮询间隔过长。
+**Cause**: `ConsolePollService` was not started, or the polling interval is too long.
 
-## 临时解决方案
+## Temporary Solutions
 
-### 方案 1：降低工具审批级别
+### Option 1: Lower the Tool Approval Level
 
-修改 `system/tool_guard.json`：
+Modify `system/tool_guard.json`:
 
 ```json
 {
-  "execution_level": "guard",  // 从 "approve" 改为 "guard"
+  "execution_level": "guard",  // changed from "approve" to "guard"
   "rules": {
     "shell": {
-      "severity": "medium",  // 从 "high" 改为 "medium"
+      "severity": "medium",  // changed from "high" to "medium"
       "patterns": []
     }
   }
 }
 ```
 
-### 方案 2：禁用工具审批（仅测试）
+### Option 2: Disable Tool Approval (Testing Only)
 
-修改 `system/tool_guard.json`：
+Modify `system/tool_guard.json`:
 
 ```json
 {
-  "execution_level": "off"  // 完全禁用审批
+  "execution_level": "off"  // disable approval entirely
 }
 ```
 
-### 方案 3：手动批准命令
+### Option 3: Manually Approve Commands
 
-在聊天中输入：
+Type in the chat:
 
 ```
 /approve
 ```
 
-## 技能命令优化建议
+## Suggestions for Skill Command Optimization
 
-### 问题：技能命令也需要审批
+### Problem: Skill Commands Also Require Approval
 
-当前所有命令都需要审批，包括来自技能的预定义命令。
+Currently all commands require approval, including predefined commands coming from skills.
 
-### 建议方案：
+### Suggested Solutions:
 
-**1. 添加技能命令白名单**
+**1. Add a Skill Command Whitelist**
 
-在 `server/coapis/agents/tool_guard_mixin.py` 中：
+In `server/coapis/agents/tool_guard_mixin.py`:
 
 ```python
-# 检查是否来自可信技能
+# Check whether the command comes from a trusted skill
 tool_input = tool_call.get("input", {})
 command = tool_input.get("command", "")
 
-# 技能安装依赖的命令可以自动批准
+# Commands that install skill dependencies can be auto-approved
 SKILL_WHITELIST_COMMANDS = [
     "pip install",
     "pip3 install",
@@ -146,33 +146,33 @@ SKILL_WHITELIST_COMMANDS = [
 ]
 
 if any(cmd in command for cmd in SKILL_WHITELIST_COMMANDS):
-    # 自动批准
+    # Auto-approve
     return None
 ```
 
-**2. 添加技能标记**
+**2. Add Skill Markers**
 
-在技能调用工具时添加元数据：
+Add metadata when a skill invokes a tool:
 
 ```python
 tool_input = {
     "command": "pip install python-docx",
-    "_skill_source": "document_writer",  # 技能来源
-    "_trusted": True,  # 标记为可信
+    "_skill_source": "document_writer",  # skill source
+    "_trusted": True,  # mark as trusted
 }
 ```
 
-## 下一步
+## Next Steps
 
-1. **收集日志**：重现问题，查看后端日志输出
-2. **验证 Session ID**：检查前端和后端的 session_id 是否一致
-3. **测试 API**：手动调用 API 验证返回数据
-4. **提交 Issue**：附上完整日志提交 Issue
+1. **Collect logs**: reproduce the problem and check the backend log output
+2. **Verify Session ID**: check whether the frontend and backend session_id match
+3. **Test the API**: manually call the API and verify the returned data
+4. **Submit an Issue**: attach the complete logs and submit an Issue
 
 ---
 
-**创建日期**：2026-07-13
-**相关文件**：
+**Created**: 2026-07-13
+**Related files**:
 - `server/coapis/app/routers/console.py`
 - `server/coapis/agents/tool_guard_mixin.py`
 - `client/src/components/ApprovalCard/ApprovalCard.tsx`

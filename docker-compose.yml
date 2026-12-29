@@ -1,17 +1,17 @@
 # ═══════════════════════════════════════════════════════════════════
-# CoApis 生产环境 Docker Compose（使用 GitHub Container Registry 镜像）
-# 用法: 
+# CoApis production Docker Compose (image from GitHub Container Registry)
+# Usage:
 #   curl -fsSL https://get.coapis.com | bash
-#   或
+#   or
 #   docker compose up -d
 # ═══════════════════════════════════════════════════════════════════
 
 name: coapis-prod
 
 services:
-  # ── 后端 API 服务 ──
+  # ── Backend API service ──
   server:
-    image: "${COAPIS_IMAGE:?请设置COAPIS_IMAGE环境变量，例如: export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13}"
+    image: "${COAPIS_IMAGE:?Please set the COAPIS_IMAGE environment variable, e.g.: export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13}"
     container_name: coapis-server
     ports:
       - "${COAPIS_SERVER_PORT:-4208}:8000"

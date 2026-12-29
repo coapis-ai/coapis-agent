@@ -1,138 +1,138 @@
-# 版本管理策略
+# Version Management Strategy
 
-## 📌 核心原则
+## 📌 Core Principle
 
-**不使用 `latest` 标签，所有版本必须明确指定**
-
----
-
-## 🏷️ 版本标签格式
-
-### 正式版本（推荐生产使用）
-
-```
-v主版本.次版本.补丁版本
-```
-
-**示例**：
-- `v0.9.11` - 正式发布版本
-- `v1.0.0` - 重大版本更新
-- `v0.9.12` - Bug 修复版本
-
-**特点**：
-- ✅ 与 GitHub tag 完全同步
-- ✅ 经过测试的稳定版本
-- ✅ 永久可用，不会改变
-- ✅ 生产环境推荐使用
+**Do not use the `latest` tag; every version must be specified explicitly**
 
 ---
 
-### 开发版本（仅供测试）
+## 🏷️ Version Tag Format
+
+### Release Versions (Recommended for Production Use)
+
+```
+v<major>.<minor>.<patch>
+```
+
+**Examples**:
+- `v0.9.11` - Official release version
+- `v1.0.0` - Major version update
+- `v0.9.12` - Bug fix version
+
+**Characteristics**:
+- ✅ Fully synchronized with GitHub tags
+- ✅ Tested stable versions
+- ✅ Permanently available and never changing
+- ✅ Recommended for production environments
+
+---
+
+### Development Versions (For Testing Only)
 
 ```
 dev-YYYYMMDD-{commit_sha}
 ```
 
-**示例**：
-- `dev-20260713-abc1234` - 2026年7月13日构建
-- `dev-20260714-def5678` - 2026年7月14日构建
+**Examples**:
+- `dev-20260713-abc1234` - Built on July 13, 2026
+- `dev-20260714-def5678` - Built on July 14, 2026
 
-**特点**：
-- ✅ 每次推送到 `main` 自动构建
-- ✅ 包含最新功能和修复
-- ⚠️ 可能不稳定，仅供测试
-- ⚠️ 不保证长期可用
+**Characteristics**:
+- ✅ Automatically built on every push to `main`
+- ✅ Contains the latest features and fixes
+- ⚠️ May be unstable; for testing only
+- ⚠️ Long-term availability is not guaranteed
 
 ---
 
-## 🚀 自动构建规则
+## 🚀 Automatic Build Rules
 
-### 推送到 main 分支
+### Pushing to the main Branch
 
-**触发条件**：`git push origin main`
+**Trigger**: `git push origin main`
 
-**构建结果**：
+**Build result**:
 ```
 ghcr.io/coapis-ai/coapis-agent/server:dev-20260713-abc1234
 ```
 
-**说明**：
-- 自动生成基于日期和 commit SHA 的标签
-- 便于追踪具体是哪个 commit 的构建
-- 适合测试最新功能
+**Notes**:
+- A tag based on date and commit SHA is generated automatically
+- Makes it easy to trace which commit a build came from
+- Suitable for testing the latest features
 
 ---
 
-### 打 tag（正式发布）
+### Tagging (Official Release)
 
-**触发条件**：`git tag v0.9.11 && git push --tags`
+**Trigger**: `git tag v0.9.11 && git push --tags`
 
-**构建结果**：
+**Build result**:
 ```
 ghcr.io/coapis-ai/coapis-agent/server:v0.9.11
 ghcr.io/coapis-ai/coapis-agent/server:v0.9
 ```
 
-**说明**：
-- 使用语义化版本号
-- 同时生成 `v0.9.11` 和 `v0.9` 两个标签
-- 与 GitHub Release 同步
+**Notes**:
+- Uses semantic version numbers
+- Generates both the `v0.9.11` and `v0.9` tags
+- Synchronized with GitHub Release
 
 ---
 
-## 📦 使用方式
+## 📦 Usage
 
-### 查看可用版本
+### View Available Versions
 
-访问 GitHub Packages：
+Visit GitHub Packages:
 ```
 https://github.com/coapis-ai/coapis-agent/pkgs/container/server
 ```
 
 ---
 
-### 部署指定版本
+### Deploy a Specific Version
 
-**方式1：使用环境变量**
+**Option 1: Use an environment variable**
 
 ```bash
 export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v0.9.11
 docker compose up -d
 ```
 
-**方式2：使用 .env 文件**
+**Option 2: Use a .env file**
 
 ```bash
 # .env
 COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v0.9.11
 ```
 
-**方式3：使用安装脚本**
+**Option 3: Use the install script**
 
 ```bash
-# 默认版本（v0.9.11）
+# Default version (v0.9.11)
 curl -fsSL https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/install.sh | bash
 
-# 指定版本
+# Specify a version
 COAPIS_VERSION=v1.0.0 curl -fsSL https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/install.sh | bash
 ```
 
 ---
 
-## ⚠️ 注意事项
+## ⚠️ Notes
 
-### 1. 必须指定版本
+### 1. A Version Must Be Specified
 
-**错误示例**：
+**Wrong example**:
 ```bash
-# 不设置 COAPIS_IMAGE
+# COAPIS_IMAGE not set
 docker compose up -d
 
-# 错误信息
+# Error message
 ERROR: required variable COAPIS_IMAGE is missing a value
 ```
 
-**正确做法**：
+**Correct approach**:
 ```bash
 export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v0.9.11
 docker compose up -d
@@ -140,116 +140,116 @@ docker compose up -d
 
 ---
 
-### 2. 没有 latest 标签
+### 2. There Is No latest Tag
 
-**旧方式（已废弃）**：
+**Old way (deprecated)**:
 ```bash
-# ❌ 不再支持
+# ❌ No longer supported
 COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:latest
 ```
 
-**新方式**：
+**New way**:
 ```bash
-# ✅ 使用具体版本号
+# ✅ Use a concrete version number
 COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v0.9.11
 ```
 
 ---
 
-### 3. 版本升级
+### 3. Version Upgrades
 
-**升级前**：
+**Before upgrading**:
 ```bash
-# 当前运行 v0.9.11
+# Currently running v0.9.11
 export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v0.9.11
 ```
 
-**升级到新版本**：
+**Upgrading to a new version**:
 ```bash
-# 1. 设置新版本
+# 1. Set the new version
 export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v0.9.12
 
-# 2. 拉取并重启
+# 2. Pull and restart
 docker compose pull
 docker compose up -d
 ```
 
 ---
 
-## 🔄 版本发布流程
+## 🔄 Release Process
 
-### 开发阶段
+### Development Phase
 
 ```bash
-# 1. 开发新功能
+# 1. Develop a new feature
 git add .
 git commit -m "feat: add new feature"
 git push origin main
 
-# 2. 自动构建开发版本
+# 2. A development version is built automatically
 # ghcr.io/coapis-ai/coapis-agent/server:dev-20260713-abc1234
 ```
 
 ---
 
-### 发布阶段
+### Release Phase
 
 ```bash
-# 1. 更新版本号
+# 1. Update version numbers
 # CHANGELOG.md, package.json, etc.
 
-# 2. 打 tag
+# 2. Tag the release
 git tag v0.9.12
 git push origin v0.9.12
 
-# 3. 自动构建正式版本
+# 3. The release version is built automatically
 # ghcr.io/coapis-ai/coapis-agent/server:v0.9.12
 # ghcr.io/coapis-ai/coapis-agent/server:v0.9
 
-# 4. GitHub 自动创建 Release
+# 4. GitHub automatically creates a Release
 ```
 
 ---
 
-## 📊 版本对应关系
+## 📊 Version Mapping
 
-| 代码分支 | GitHub Tag | Docker 镜像标签 | 用途 |
+| Code branch | GitHub tag | Docker image tag | Purpose |
 |---------|-----------|----------------|------|
-| main | 无 | `dev-YYYYMMDD-{sha}` | 开发测试 |
-| main | `v0.9.11` | `v0.9.11`, `v0.9` | 正式发布 |
-| main | `v1.0.0` | `v1.0.0`, `v1.0`, `v1` | 重大版本 |
+| main | None | `dev-YYYYMMDD-{sha}` | Development testing |
+| main | `v0.9.11` | `v0.9.11`, `v0.9` | Official release |
+| main | `v1.0.0` | `v1.0.0`, `v1.0`, `v1` | Major version |
 
 ---
 
-## 🎯 最佳实践
+## 🎯 Best Practices
 
-### 生产环境
+### Production
 
 ```bash
-# ✅ 使用稳定的正式版本
+# ✅ Use a stable release version
 export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v0.9.11
 ```
 
-### 测试环境
+### Testing
 
 ```bash
-# ✅ 使用最新的开发版本
-# 查看最新开发版本：https://github.com/coapis-ai/coapis-agent/pkgs/container/server
+# ✅ Use the latest development version
+# View the latest development version: https://github.com/coapis-ai/coapis-agent/pkgs/container/server
 export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:dev-20260713-abc1234
 ```
 
-### 版本锁定
+### Version Pinning
 
 ```bash
-# ✅ 在 .env 文件中锁定版本
+# ✅ Pin the version in the .env file
 echo "COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v0.9.11" >> .env
 ```
 
 ---
 
-## 🔗 相关文档
+## 🔗 Related Documents
 
-- [README.md](./README.md) - 快速开始
-- [QUICKSTART.md](./QUICKSTART.md) - 快速部署指南
-- [DEPLOYMENT.md](./DEPLOYMENT.md) - 完整部署文档
-- [GitHub Packages](https://github.com/coapis-ai/coapis-agent/pkgs/container/server) - 查看所有镜像版本
+- [README.md](./README.md) - Quick start
+- [QUICKSTART.md](./QUICKSTART.md) - Quick deployment guide
+- [DEPLOYMENT.md](./DEPLOYMENT.md) - Complete deployment documentation
+- [GitHub Packages](https://github.com/coapis-ai/coapis-agent/pkgs/container/server) - View all image versions

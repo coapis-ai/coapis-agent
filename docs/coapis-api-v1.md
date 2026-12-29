@@ -1,67 +1,67 @@
-# CoApis API v1 — 外部对接手册
+# CoApis API v1 — External Integration Manual
 
-> 面向外部系统开发者的完整 API 文档与对接说明。
-> 适用版本：main 分支当前代码（本 API 尚未随任何 tag 发布，v1.3.13 及更早的 tag 版本均不包含）。
-> 本文所有示例均在 dev 环境实测通过（2026-12-18 首测；2026-12-27 复测：全部端点在籍、401 契约与错误文案逐条对账一致）。
-
----
-
-## 目录
-
-1. [概述](#1-概述)
-2. [快速开始](#2-快速开始)
-3. [认证与密钥](#3-认证与密钥)
-4. [密钥管理 API（管理端）](#4-密钥管理-api管理端)
-5. [对外端点详解](#5-对外端点详解)
-6. [错误码全表](#6-错误码全表)
-7. [限流、配额与安全闸门](#7-限流配额与安全闸门)
-8. [限制与规格](#8-限制与规格)
-9. [对接示例](#9-对接示例)
-10. [对接检查清单与 FAQ](#10-对接检查清单与-faq)
+> Complete API reference and integration guide for external system developers.
+> Applicable version: current code on the main branch (this API has not shipped in any tag yet; v1.3.13 and earlier tags do not include it).
+> Every example below was verified live against the dev environment (first verified 2026-12-18; re-verified 2026-12-27: all endpoints in service, 401 contracts and error strings reconciled one by one).
 
 ---
 
-## 1. 概述
+## Table of contents
 
-CoApis API v1 是一套 **OpenAI 兼容形态** 的对外 HTTP API，允许外部系统以
-API Key 方式调用 CoApis 的场景智能体能力：
+1. [Overview](#1-overview)
+2. [Quick start](#2-quick-start)
+3. [Authentication and keys](#3-authentication-and-keys)
+4. [Key management API (admin side)](#4-key-management-api-admin-side)
+5. [External endpoints in detail](#5-external-endpoints-in-detail)
+6. [Full error-code table](#6-full-error-code-table)
+7. [Rate limits, quotas, and security gates](#7-rate-limits-quotas-and-security-gates)
+8. [Limits and specifications](#8-limits-and-specifications)
+9. [Integration examples](#9-integration-examples)
+10. [Integration checklist and FAQ](#10-integration-checklist-and-faq)
 
-- **聊天补全**：`POST /api/coapisapi/v1/chat/completions`（流式 SSE / 非流式聚合）
-- **中断任务**：`POST /api/coapisapi/v1/chat/stop`
-- **用量查询**：`GET /api/coapisapi/v1/usage`
-- **文件上传 / 列表**：`POST /api/coapisapi/v1/files`、`GET /api/coapisapi/v1/files/list`
-- **密钥与场景信息**：`GET /api/coapisapi/v1/scene`
+---
 
-设计要点（对接前必读）：
+## 1. Overview
 
-| 特性 | 说明 |
+CoApis API v1 is an **OpenAI-compatible** external HTTP API that lets external
+systems call CoApis scene-agent capabilities with an API key:
+
+- **Chat completion**: `POST /api/coapisapi/v1/chat/completions` (streaming SSE / aggregated non-streaming)
+- **Interrupt a task**: `POST /api/coapisapi/v1/chat/stop`
+- **Usage query**: `GET /api/coapisapi/v1/usage`
+- **File upload / listing**: `POST /api/coapisapi/v1/files`, `GET /api/coapisapi/v1/files/list`
+- **Key and scene info**: `GET /api/coapisapi/v1/scene`
+
+Design points (read before integrating):
+
+| Property | Description |
 |---|---|
-| 认证 | 请求头 `X-API-Key: cak-…`（**不是** `Authorization: Bearer`） |
-| 场景锁定 | 每个密钥绑定一个场景（scene），请求方**无法**切换场景或智能体 |
-| 模型字段 | `model` 字段可忽略，实际模型由场景配置决定 |
-| 身份模式 | 模式 A（密钥属主账号）/ 模式 B（`map_users` 终端用户映射） |
-| 会话续接 | 响应回传 `session_id` / `chat_id`；续接时服务端自动注入历史轮次 |
-| 错误形态 | 统一 OpenAI 风格 `{"error": {"code", "message", "type"}}` |
-| 推理内容 | 流式只透出最终回答文本，reasoning / 工具事件**不出网** |
+| Auth | Request header `X-API-Key: cak-…` (**not** `Authorization: Bearer`) |
+| Scene lock | Each key binds one scene; callers **cannot** switch scene or agent |
+| Model field | The `model` field is ignored; the actual model comes from the scene config |
+| Identity modes | Mode A (key owner account) / Mode B (`map_users` end-user mapping) |
+| Session resume | Responses return `session_id` / `chat_id`; on resume the server injects history automatically |
+| Error shape | Uniform OpenAI-style `{"error": {"code", "message", "type"}}` |
+| Reasoning content | Streams expose only final answer text; reasoning / tool events **never leave the server** |
 
 ---
 
-## 2. 快速开始
+## 2. Quick start
 
-### 2.1 创建密钥
+### 2.1 Create a key
 
-管理员登录 CoApis → 打开 **管理后台（`/admin`）→ 「API 密钥」tab → 新建**，
-填写：密钥名称、绑定场景、属主用户（模式 A 必填）。
-创建成功后明文密钥**仅展示一次**（形如 `cak-xxxxxxxx…`，共 47 字符），
-请立即妥善保存；系统只存 SHA-256 哈希，**遗失只能轮换**。
+Admin signs in to CoApis → open **Admin console (`/admin`) → "API Keys" tab → Create**,
+and fill in: key name, bound scene, owner user (required in mode A).
+The plaintext key is shown **exactly once** after creation (shaped like `cak-xxxxxxxx…`, 47 characters total);
+save it immediately and safely. The system stores only a SHA-256 hash — **if lost, the only remedy is rotation**.
 
-也可用管理端 API 创建（见 [§4](#4-密钥管理-api管理端)）。
+You can also create keys via the admin API (see [§4](#4-key-management-api-admin-side)).
 
-### 2.2 第一次调用
+### 2.2 First call
 
 ```bash
 curl -s -X POST "https://your-coapis.example.com/api/coapisapi/v1/chat/completions" \
-  -H "X-API-Key: cak-你的密钥" \
+  -H "X-API-Key: cak-your-key" \
   -H "Content-Type: application/json" \
   -d '{
     "messages": [{"role": "user", "content": "你好，介绍一下你自己"}],
@@ -69,7 +69,7 @@ curl -s -X POST "https://your-coapis.example.com/api/coapisapi/v1/chat/completio
   }'
 ```
 
-成功响应（非流式）：
+Successful response (non-streaming):
 
 ```json
 {
@@ -95,104 +95,104 @@ curl -s -X POST "https://your-coapis.example.com/api/coapisapi/v1/chat/completio
 }
 ```
 
-> `session_id` / `chat_id` 用于续接会话，见 [§5.2.4](#524-会话语义续接与历史)。
+> `session_id` / `chat_id` are used to resume sessions; see [§5.2.4](#524-session-semantics-resume-and-history).
 
 ---
 
-## 3. 认证与密钥
+## 3. Authentication and keys
 
-### 3.1 认证方式
+### 3.1 Auth method
 
-所有对外端点（`/api/coapisapi/v1/*`）都要求请求头：
+All external endpoints (`/api/coapisapi/v1/*`) require the request header:
 
 ```
-X-API-Key: cak-<43 位随机串>
+X-API-Key: cak-<43-char random string>
 ```
 
-- 缺失 → `401 invalid_api_key`（message: `Missing API key`）
-- 错误 → `401 invalid_api_key`（`Invalid API key`）
-- 已停用 → `401 invalid_api_key`（`API key disabled`）
-- 已过期 → `401 invalid_api_key`（`API key expired`）
+- Missing → `401 invalid_api_key` (message: `Missing API key`)
+- Wrong → `401 invalid_api_key` (`Invalid API key`)
+- Disabled → `401 invalid_api_key` (`API key disabled`)
+- Expired → `401 invalid_api_key` (`API key expired`)
 
-### 3.2 两种身份模式
+### 3.2 Two identity modes
 
-| | 模式 A（默认） | 模式 B（`map_users=true`） |
+| | Mode A (default) | Mode B (`map_users=true`) |
 |---|---|---|
-| 密钥属性 | `owner_user` 必填 | `owner_user` 可空 |
-| 请求 `user` 字段 | **禁止传**（传了 → 400） | **必填**（不传 → 400） |
-| 执行身份 | 密钥属主账号 | 终端用户标识映射到独立 CoApis 账号（`coapisapi_<标识>`），首次自动建号 |
-| 会话默认值 | `openapi:<key_id>` | `openapi:<key_id>:<username>` |
-| 用量/配额口径 | 属主账号当月累计 | 各终端用户分别累计 |
+| Key attribute | `owner_user` required | `owner_user` optional |
+| Request `user` field | **must not be sent** (sending → 400) | **required** (missing → 400) |
+| Execution identity | Key owner account | End-user identifier maps to an isolated CoApis account (`coapisapi_<identifier>`), auto-created on first use |
+| Default session | `openapi:<key_id>` | `openapi:<key_id>:<username>` |
+| Usage / quota scope | Owner account, accumulated per month | Each end user accumulated separately |
 
-模式 B 适合"一个密钥服务多个终端用户"的 SaaS 场景：不同终端用户的文件空间、
-会话、用量彼此隔离。
+Mode B suits SaaS scenarios where "one key serves many end users": file
+spaces, sessions, and usage of different end users stay isolated from each other.
 
-### 3.3 密钥安全属性
+### 3.3 Key security properties
 
-- 明文仅创建 / 轮换时返回一次；列表与详情只回 `key_prefix + "…"`。
-- 落库为 SHA-256 哈希 + 前 8 位前缀，服务端不可逆推出明文。
-- 支持：启用/停用、有效期（`expires_at`，Unix 秒）、IP 白名单、Origin 白名单、
-  每分钟限流、月度 token 配额。
+- The plaintext is returned once at creation / rotation only; list and detail views return `key_prefix + "…"` only.
+- Stored as a SHA-256 hash plus the first-8-character prefix; the server cannot reverse it to plaintext.
+- Supported: enable/disable, expiry (`expires_at`, Unix seconds), IP whitelist, Origin whitelist,
+  per-minute rate limit, monthly token quota.
 
 ---
 
-## 4. 密钥管理 API（管理端）
+## 4. Key management API (admin side)
 
-管理端走 CoApis 登录态（`Authorization: Bearer <jwt>`）+ `admin:admin` 权限，
-与对外 `X-API-Key` 体系互不干扰。错误形态为框架默认 `{"detail": …}`。
+The admin side uses CoApis login state (`Authorization: Bearer <jwt>`) plus the `admin:admin` permission;
+it is fully separate from the external `X-API-Key` scheme. Errors use the framework default `{"detail": …}` shape.
 
-UI 入口：**管理后台（`/admin`）→ 「API 密钥」**。
+UI entry: **Admin console (`/admin`) → "API Keys"**.
 
-### 4.1 列表
+### 4.1 List
 
 ```
-GET /api/admin/open-keys?scene_id=<可选>&include_disabled=<bool，默认 false>
+GET /api/admin/open-keys?scene_id=<optional>&include_disabled=<bool, default false>
 ```
 
-返回：`{"keys": [ …密钥对象… ], "total": N}`。
-密钥对象字段：`id, name, scene_id, owner_user, key_prefix, map_users,
+Returns: `{"keys": [ …key objects… ], "total": N}`.
+Key object fields: `id, name, scene_id, owner_user, key_prefix, map_users,
 provider_id, rate_limit_per_min, token_quota_monthly, ip_whitelist,
-origin_whitelist, enabled, expires_at, created_by, created_at, last_used_at`。
+origin_whitelist, enabled, expires_at, created_by, created_at, last_used_at`.
 
-### 4.2 创建
+### 4.2 Create
 
 ```
 POST /api/admin/open-keys
 {
-  "name": "订单系统对接",
+  "name": "Order-system integration",
   "scene_id": "agricultural-quality-certification",
-  "owner_user": "admin",          // map_users=false 时必填
+  "owner_user": "admin",          // required when map_users=false
   "map_users": false,
-  "rate_limit_per_min": 60,       // 可选
-  "token_quota_monthly": 1000000, // 可选
-  "ip_whitelist": "10.0.0.0/8, 1.2.3.4",   // 可选，空=不限
-  "origin_whitelist": "https://oa.example.com", // 可选，空=不限
-  "expires_at": 1798205573        // 可选，Unix 秒
+  "rate_limit_per_min": 60,       // optional
+  "token_quota_monthly": 1000000, // optional
+  "ip_whitelist": "10.0.0.0/8, 1.2.3.4",   // optional, empty = unrestricted
+  "origin_whitelist": "https://oa.example.com", // optional, empty = unrestricted
+  "expires_at": 1798205573        // optional, Unix seconds
 }
 ```
 
-返回：`{"api_key": "cak-…", "key_prefix": "cak-xxxx", "warning": "Show once; cannot be retrieved later"}`。
+Returns: `{"api_key": "cak-…", "key_prefix": "cak-xxxx", "warning": "Show once; cannot be retrieved later"}`.
 
-错误：`400 {"detail": "owner_user is required when map_users is false (mode A)"}`
-（模式 A 未填属主——否则该密钥聊天时恒 500，故创建即拦截）。
+Error: `400 {"detail": "owner_user is required when map_users is false (mode A)"}`
+(mode A without an owner — otherwise that key would 500 on every chat, so creation blocks it).
 
-### 4.3 部分更新 / 轮换 / 删除
+### 4.3 Partial update / rotate / delete
 
 ```
-PATCH  /api/admin/open-keys/{id}     # name/map_users/限额/白名单/enabled/expires_at 任意子集
-POST   /api/admin/open-keys/{id}/rotate   # 生成新明文，旧明文即刻失效
+PATCH  /api/admin/open-keys/{id}     # any subset of name/map_users/limits/whitelists/enabled/expires_at
+POST   /api/admin/open-keys/{id}/rotate   # generate a new plaintext; the old one dies immediately
 DELETE /api/admin/open-keys/{id}
 ```
 
-轮换返回同创建形态（`api_key` 明文仅此次可见）。不存在 → `404 {"detail": "Key not found"}`。
+Rotation returns the same shape as creation (`api_key` plaintext visible this once only). Not found → `404 {"detail": "Key not found"}`.
 
 ---
 
-## 5. 对外端点详解
+## 5. External endpoints in detail
 
-基础路径：`{host}/api/coapisapi/v1`。以下示例密钥均为占位。
+Base path: `{host}/api/coapisapi/v1`. All keys in the examples below are placeholders.
 
-### 5.1 GET `/scene` — 密钥与场景信息
+### 5.1 GET `/scene` — key and scene info
 
 ```
 GET /api/coapisapi/v1/scene
@@ -217,41 +217,41 @@ X-API-Key: cak-…
 }
 ```
 
-- `status`：`active` / `disabled`（场景被停用）/ `missing`（绑定的场景已删除）。
-- 用途：对接前自检密钥有效性、确认绑定场景、确认场景是否可用。
+- `status`: `active` / `disabled` (scene disabled) / `missing` (bound scene deleted).
+- Purpose: pre-integration self-check of key validity, bound scene, and scene availability.
 
-### 5.2 POST `/chat/completions` — 聊天补全（核心）
+### 5.2 POST `/chat/completions` — chat completion (core)
 
-#### 5.2.1 请求体
+#### 5.2.1 Request body
 
-| 字段 | 类型 | 必填 | 说明 |
+| Field | Type | Required | Description |
 |---|---|---|---|
-| `messages` | array | ✅ | 对话数组，见下方规则 |
-| `stream` | bool | 否，默认 `true` | `true`=SSE 流式；`false`=聚合 JSON |
-| `user` | string | 模式 B 必填 | 终端用户标识 |
-| `session_id` | string | 否 | 续接会话；缺省按 key 新建会话 |
-| `context` | array | 否 | 外部上下文（唯一外部输入通道），≤32KB |
-| `files` | array | 否 | 文件引用列表（`/files` 返回的 `file_ref`） |
-| `model` | string | 否 | **忽略**，模型由场景锁定 |
+| `messages` | array | ✅ | Conversation array; see rules below |
+| `stream` | bool | no, default `true` | `true`=SSE streaming; `false`=aggregated JSON |
+| `user` | string | required in mode B | End-user identifier |
+| `session_id` | string | no | Resume a session; default creates a new session per key |
+| `context` | array | no | External context (the only external input channel), ≤32KB |
+| `files` | array | no | File references (`file_ref` returned by `/files`) |
+| `model` | string | no | **ignored**; the model is locked by the scene |
 
-`messages` 规则：
+`messages` rules:
 
-- 角色仅支持 `system` / `user` / `assistant`，其他角色 → 400。
-- **最后一条必须是 `role=user` 且内容非空**，否则 400。
-- `content` 支持字符串，或 `[{"type":"text","text":"…"}]` 数组（取 text 部分）。
-- 多条 `system` 消息会合并为前缀注入（console 链路无独立 system 语义）。
-- `context` 非空时以 `[外部上下文 External Context]` 分隔块前插在最后一条
-  user 消息前，作为模型可见的外部知识通道。
+- Roles support `system` / `user` / `assistant` only; other roles → 400.
+- **The last message must be `role=user` with non-empty content**, otherwise 400.
+- `content` accepts a string, or a `[{"type":"text","text":"…"}]` array (the text parts are used).
+- Multiple `system` messages are merged and injected as a prefix (the console chain has no separate system semantics).
+- When `context` is non-empty it is prepended before the last user message as a
+  `[外部上下文 External Context]` separator block — the model-visible external knowledge channel.
 
-#### 5.2.2 非流式响应（`stream=false`）
+#### 5.2.2 Non-streaming response (`stream=false`)
 
-形态见 [§2.2](#22-第一次调用)。额外字段：`session_id`、`chat_id`。
+Shape as in [§2.2](#22-first-call). Extra fields: `session_id`, `chat_id`.
 
-#### 5.2.3 流式响应（`stream=true`，默认）
+#### 5.2.3 Streaming response (`stream=true`, default)
 
-响应头含 `X-CoApis-Session-Id` 与 `X-CoApis-Chat-Id`（续接用，**请先读取再消费流**）。
+Response headers carry `X-CoApis-Session-Id` and `X-CoApis-Chat-Id` (for resume; **read them before consuming the stream**).
 
-SSE 事件为 OpenAI chunk 形态，仅含回答文本增量：
+SSE events are OpenAI chunk-shaped and carry answer-text deltas only:
 
 ```
 data: {"id": "chatcmpl-3ff105ea…", "object": "chat.completion.chunk", "created": 1797601036, "model": "coapis-scene", "choices": [{"index": 0, "delta": {"content": "收到"}, "finish_reason": null}]}
@@ -261,38 +261,38 @@ data: {"id": "chatcmpl-3ff105ea…", "object": "chat.completion.chunk", "created
 data: [DONE]
 ```
 
-拼接规则：按到达顺序追加 `choices[0].delta.content`；`finish_reason="stop"`
-与 `[DONE]` 为结束标志。reasoning、工具调用、审批等内部事件**不会**出现在流中。
+Concatenation rule: append `choices[0].delta.content` in arrival order; `finish_reason="stop"`
+and `[DONE]` mark the end. Reasoning, tool calls, approval events and other internals **never** appear in the stream.
 
-#### 5.2.4 会话语义（续接与历史）
+#### 5.2.4 Session semantics (resume and history)
 
-- 每次成功调用都会产生（或复用）一个会话；响应回传 `session_id`。
-- **续接**：下次请求带 `"session_id": "<上次返回值>"`，**只需发送新消息**——
-  服务端会自动把该会话最近 ≤20 轮 user/assistant 文本历史注入上下文。
-- 会话归属校验：续接**别人 / 别的密钥 / 控制台**的会话一律 `404 not_found`
-  （不泄漏存在性）。
-- 若你在续接时仍自行重发全量历史，也可工作，但历史会重复，不建议。
-- 中断进行中任务：见 [§5.3](#53-post-chatstop--中断任务)。
+- Every successful call creates (or reuses) a session; the response returns `session_id`.
+- **Resume**: send `"session_id": "<previous value>"` in the next request and **send only the new message** —
+  the server automatically injects the session's most recent ≤20 rounds of user/assistant text history.
+- Session ownership check: resuming a session of **another user / another key / the console** always returns `404 not_found`
+  (existence is not leaked).
+- Re-sending full history yourself on resume also works, but history would be duplicated; not recommended.
+- Interrupt an in-flight task: see [§5.3](#53-post-chatstop--interrupt-a-task).
 
-### 5.3 POST `/chat/stop` — 中断任务
+### 5.3 POST `/chat/stop` — interrupt a task
 
 ```
 POST /api/coapisapi/v1/chat/stop
-{"chat_id": "", "user": ""}     // 均可缺省；body 可整体省略
+{"chat_id": "", "user": ""}     // both optional; the body may be omitted entirely
 ```
 
-| 入参 | 语义 |
+| Input | Semantics |
 |---|---|
-| `chat_id` 空 | 停止该执行者（当前身份）名下**全部**活跃任务 |
-| `chat_id` 非空 | 只停该会话；会话须属本密钥，否则 404 |
-| `user` | 模式 B 时指定终端用户 |
+| `chat_id` empty | Stop **all** active tasks under the current identity (executor) |
+| `chat_id` non-empty | Stop only that session; the session must belong to this key, otherwise 404 |
+| `user` | In mode B, specifies the end user |
 
-返回：`{"ok": true, "message": "Chat stopped" | "Stopped N active task(s)" | "No active task found"}`。
+Returns: `{"ok": true, "message": "Chat stopped" | "Stopped N active task(s)" | "No active task found"}`.
 
-### 5.4 GET `/usage` — 当月用量
+### 5.4 GET `/usage` — current-month usage
 
 ```
-GET /api/coapisapi/v1/usage?user=<模式 B 必填>
+GET /api/coapisapi/v1/usage?user=<required in mode B>
 ```
 
 ```json
@@ -307,18 +307,18 @@ GET /api/coapisapi/v1/usage?user=<模式 B 必填>
 }
 ```
 
-口径：当月（UTC 自然月）累计；`quota_monthly` 为密钥配置的配额（null=不限）。
+Scope: accumulated in the current month (UTC calendar month); `quota_monthly` is the quota configured on the key (null = unlimited).
 
-### 5.5 POST `/files` — 上传文件
+### 5.5 POST `/files` — upload a file
 
-`multipart/form-data`：
+`multipart/form-data`:
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Description |
 |---|---|---|
-| `file` | ✅ | 文件本体，≤64MB |
-| `path` | 否，默认 `/` | 目标目录（执行者自己的文件空间） |
-| `category` | 否，默认 `files` | 分类 |
-| `user` | 否 | 模式 B 终端用户 |
+| `file` | ✅ | The file body, ≤64MB |
+| `path` | no, default `/` | Target directory (inside the executor's own file space) |
+| `category` | no, default `files` | Category |
+| `user` | no | Mode B end user |
 
 ```bash
 curl -X POST https://host/api/coapisapi/v1/files \
@@ -330,15 +330,15 @@ curl -X POST https://host/api/coapisapi/v1/files \
 {"file_ref": "media/e2e_red.png", "name": "e2e_red.png", "size": 178}
 ```
 
-- `file_ref` 用于聊天引用：`/chat/completions` 的 `files: ["media/e2e_red.png"]`。
-- **同路径同名覆盖写**（`overwrite=True`），不同名才新建。
-- 文件落在执行者（属主 / 映射用户）自己的文件空间，请求方无法读写他人文件。
-- 超限 → 400 `invalid_request`（`File exceeds 64MB limit`）。
+- `file_ref` is used to reference the file in chat: `"files": ["media/e2e_red.png"]` in `/chat/completions`.
+- **Same path + same name overwrites** (`overwrite=True`); a different name creates a new file.
+- Files land in the executor's (owner / mapped user) own file space; callers cannot read or write others' files.
+- Over limit → 400 `invalid_request` (`File exceeds 64MB limit`).
 
-### 5.6 GET `/files/list` — 列出文件
+### 5.6 GET `/files/list` — list files
 
 ```
-GET /api/coapisapi/v1/files/list?path=/&category=files&user=<模式 B>
+GET /api/coapisapi/v1/files/list?path=/&category=files&user=<mode B>
 ```
 
 ```json
@@ -354,79 +354,79 @@ GET /api/coapisapi/v1/files/list?path=/&category=files&user=<模式 B>
 
 ---
 
-## 6. 错误码全表
+## 6. Full error-code table
 
-对外端点统一错误形态：
+External endpoints share one error shape:
 
 ```json
 {"error": {"code": "<code>", "message": "<message>", "type": "<code>"}}
 ```
 
-| HTTP | code | message（实测原文） | 触发条件 |
+| HTTP | code | message (verbatim from live responses) | Trigger |
 |---|---|---|---|
-| 400 | `invalid_request` | `map_users API key requires the 'user' field` | 模式 B 密钥未传 `user` |
-| 400 | `invalid_request` | `This API key does not enable map_users; remove the 'user' field` | 模式 A 密钥传了 `user` |
-| 400 | `invalid_request` | `'messages' must not be empty` | `messages` 为空 |
-| 400 | `invalid_request` | `Unsupported role: '<role>'` | 非法角色（非 system/user/assistant） |
-| 400 | `invalid_request` | `The last message must be role='user' with non-empty content` | 末条非 user 或空内容 |
-| 400 | `invalid_request` | `'context' must be JSON-serializable` | `context` 含不可序列化对象 |
-| 400 | `invalid_request` | `'context' exceeds 32768 bytes` | 上下文超 32KB |
-| 400 | `invalid_request` | `File exceeds 64MB limit` | 上传超限 |
-| 400 | `invalid_request` | `Upload failed: <原因>` | 存储写入失败 |
-| 401 | `invalid_api_key` | `Missing API key` | 未带 `X-API-Key` |
-| 401 | `invalid_api_key` | `Invalid API key` | 密钥不存在 / 已删除 |
-| 401 | `invalid_api_key` | `API key disabled` | 密钥被停用 |
-| 401 | `invalid_api_key` | `API key expired` | 超过 `expires_at` |
-| 402 | `quota_exceeded` | `Monthly token quota <N> exceeded` | 当月用量超配额 |
-| 403 | `ip_not_whitelisted` | `Client IP is not in the key whitelist` | IP 不在白名单（取 XFF 首段或连接 IP） |
-| 403 | `origin_not_whitelisted` | `Origin is not in the key whitelist` | Origin/Referer 不在白名单 |
-| 403 | `scene_disabled` | `Scene is disabled: <scene_id>` | 绑定场景被停用 |
-| 404 | `not_found` | `Session not found for this API key` | 续接 / stop 的会话不属本密钥 |
-| 404 | `not_found` | `Scene not found for this API key: <id>` | 绑定场景被删除 |
-| 429 | `rate_limit_exceeded` | `Too many requests` | 超每分钟限流（带 `Retry-After` 头，单位秒） |
-| 500 | `server_error` | `API key has no owner_user configured` | 模式 A 无属主（创建时已拦截，存量密钥可能触发） |
-| 500 | `server_error` | `Failed to provision user <u>` | 自动建号失败 |
-| 500 | `server_error` | `Upstream chat did not stream` / `…returned no body` | 上游链路异常 |
-| 503 | `server_error` | `Service temporarily unavailable` / `Chat manager not available` | 服务未就绪 |
+| 400 | `invalid_request` | `map_users API key requires the 'user' field` | Mode B key without `user` |
+| 400 | `invalid_request` | `This API key does not enable map_users; remove the 'user' field` | Mode A key sent `user` |
+| 400 | `invalid_request` | `'messages' must not be empty` | Empty `messages` |
+| 400 | `invalid_request` | `Unsupported role: '<role>'` | Invalid role (not system/user/assistant) |
+| 400 | `invalid_request` | `The last message must be role='user' with non-empty content` | Last message not user or empty |
+| 400 | `invalid_request` | `'context' must be JSON-serializable` | `context` contains a non-serializable object |
+| 400 | `invalid_request` | `'context' exceeds 32768 bytes` | Context over 32KB |
+| 400 | `invalid_request` | `File exceeds 64MB limit` | Upload over limit |
+| 400 | `invalid_request` | `Upload failed: <reason>` | Storage write failure |
+| 401 | `invalid_api_key` | `Missing API key` | No `X-API-Key` header |
+| 401 | `invalid_api_key` | `Invalid API key` | Key unknown / deleted |
+| 401 | `invalid_api_key` | `API key disabled` | Key disabled |
+| 401 | `invalid_api_key` | `API key expired` | Past `expires_at` |
+| 402 | `quota_exceeded` | `Monthly token quota <N> exceeded` | Monthly usage over quota |
+| 403 | `ip_not_whitelisted` | `Client IP is not in the key whitelist` | IP not whitelisted (first XFF hop or connection IP) |
+| 403 | `origin_not_whitelisted` | `Origin is not in the key whitelist` | Origin/Referer not whitelisted |
+| 403 | `scene_disabled` | `Scene is disabled: <scene_id>` | Bound scene disabled |
+| 404 | `not_found` | `Session not found for this API key` | Resume / stop session not owned by this key |
+| 404 | `not_found` | `Scene not found for this API key: <id>` | Bound scene deleted |
+| 429 | `rate_limit_exceeded` | `Too many requests` | Over per-minute limit (with `Retry-After` header, in seconds) |
+| 500 | `server_error` | `API key has no owner_user configured` | Mode A without owner (blocked at creation; legacy keys may still hit it) |
+| 500 | `server_error` | `Failed to provision user <u>` | Auto user provisioning failed |
+| 500 | `server_error` | `Upstream chat did not stream` / `…returned no body` | Upstream chain failure |
+| 503 | `server_error` | `Service temporarily unavailable` / `Chat manager not available` | Service not ready |
 
-管理端端点（`/api/admin/open-keys*`）错误为 `{"detail": …}` 形态：
-`400 owner_user is required…`、`404 Key not found`、登录态缺失/过期走平台
-统一认证错误（如 `{"detail": "Missing authentication token"}`）。
+Admin-side endpoints (`/api/admin/open-keys*`) use the `{"detail": …}` shape:
+`400 owner_user is required…`, `404 Key not found`; missing/expired login state goes through the
+platform's unified auth error (e.g. `{"detail": "Missing authentication token"}`).
 
 ---
 
-## 7. 限流、配额与安全闸门
+## 7. Rate limits, quotas, and security gates
 
-| 机制 | 口径 | 行为 |
+| Mechanism | Scope | Behavior |
 |---|---|---|
-| 限流 `rate_limit_per_min` | **每密钥**、60s 滑动窗口、**覆盖全部对外端点**（含 /scene、/files、/usage、/stop） | 超限 429 + `Retry-After: <秒>` |
-| 配额 `token_quota_monthly` | 每**执行身份**（模式 A=属主，模式 B=各映射用户）、UTC 自然月 | 超限 402 |
-| IP 白名单 `ip_whitelist` | 逗号/空格分隔；支持单 IP 与 CIDR；空=不限；取 X-Forwarded-For 首段 | 不匹配 403 |
-| Origin 白名单 `origin_whitelist` | `scheme://host[:port]` 或裸 `host[:port]`；Origin 缺失回退 Referer | 不匹配 403 |
-| 有效期 `expires_at` | Unix 秒 | 过期 401 |
+| Rate limit `rate_limit_per_min` | **Per key**, 60s sliding window, **covers all external endpoints** (including /scene, /files, /usage, /stop) | Over limit → 429 + `Retry-After: <seconds>` |
+| Quota `token_quota_monthly` | Per **execution identity** (mode A = owner, mode B = each mapped user), UTC calendar month | Over quota → 402 |
+| IP whitelist `ip_whitelist` | Comma/space separated; single IPs and CIDR; empty = unrestricted; first X-Forwarded-For hop used | Mismatch → 403 |
+| Origin whitelist `origin_whitelist` | `scheme://host[:port]` or bare `host[:port]`; falls back to Referer when Origin is absent | Mismatch → 403 |
+| Expiry `expires_at` | Unix seconds | Expired → 401 |
 
-> 部署提示：限流为**单实例进程内**计数。多副本部署时各副本独立计数，
-> 实际总放行量 ≈ 副本数 × 限额；需要全局精确限流请在网关层叠加。
+> Deployment note: rate limiting is counted **in-process per instance**. With multiple replicas each replica counts independently,
+> so actual total throughput ≈ replicas × limit; add gateway-level global limiting when precise global control is needed.
 
 ---
 
-## 8. 限制与规格
+## 8. Limits and specifications
 
-| 项 | 值 |
+| Item | Value |
 |---|---|
-| 密钥明文长度 | `cak-` + 43 字符 |
-| 单次上传 | ≤64MB |
-| `context` 上限 | 32KB（UTF-8） |
-| 续接历史注入 | 最近 20 轮 user/assistant 纯文本 |
-| 流式增量粒度 | 服务端 token 级增量，客户端自行拼接 |
-| `messages` 角色 | system / user / assistant（无 tools / function 语义） |
-| 场景 | 一密钥一场景，不可切换 |
+| Key plaintext length | `cak-` + 43 characters |
+| Single upload | ≤64MB |
+| `context` cap | 32KB (UTF-8) |
+| Resume history injection | Most recent 20 rounds of user/assistant plain text |
+| Streaming delta granularity | Server-side token-level deltas; clients concatenate |
+| `messages` roles | system / user / assistant (no tools / function semantics) |
+| Scene | One key, one scene; not switchable |
 
 ---
 
-## 9. 对接示例
+## 9. Integration examples
 
-### 9.1 curl（流式）
+### 9.1 curl (streaming)
 
 ```bash
 curl -N -X POST "https://host/api/coapisapi/v1/chat/completions" \
@@ -434,7 +434,7 @@ curl -N -X POST "https://host/api/coapisapi/v1/chat/completions" \
   -d '{"messages":[{"role":"user","content":"写一封请假邮件"}],"stream":true}'
 ```
 
-### 9.2 Python（requests，流式 + 续接）
+### 9.2 Python (requests, streaming + resume)
 
 ```python
 import requests
@@ -454,34 +454,33 @@ def chat(messages, session_id=None, user=None):
     return d["choices"][0]["message"]["content"], d["session_id"]
 
 text, sess = chat([{"role": "user", "content": "记住暗号是香蕉"}])
-text2, _ = chat([{"role": "user", "content": "暗号是什么？"}], session_id=sess)  # 历史自动注入
+text2, _ = chat([{"role": "user", "content": "暗号是什么？"}], session_id=sess)  # history injected automatically
 ```
 
-### 9.3 Python（OpenAI 官方 SDK）
+### 9.3 Python (official OpenAI SDK)
 
-接口形态 OpenAI 兼容，但认证头是 `X-API-Key`，需用 `default_headers` 注入：
+The wire format is OpenAI-compatible, but auth uses the `X-API-Key` header, injected via `default_headers`:
 
 ```python
 from openai import OpenAI
 
 client = OpenAI(
     base_url="https://host/api/coapisapi/v1",
-    api_key="not-used",                      # 占位即可
+    api_key="not-used",                      # placeholder is fine
     default_headers={"X-API-Key": "cak-…"},
 )
 resp = client.chat.completions.create(
-    model="coapis-scene",                    # 实际被忽略
+    model="coapis-scene",                    # actually ignored
     messages=[{"role": "user", "content": "你好"}],
     stream=False,
 )
 print(resp.choices[0].message.content)
 ```
 
-> 注意：SDK 不会回传 `session_id` 扩展字段（响应体含多余键，SDK 解析
-> 可能忽略）；需要续接时建议直接用 9.2 的裸 HTTP 写法，或读取 SSE
-> 响应头 `X-CoApis-Session-Id`。
+> Note: the SDK does not surface the `session_id` extension field (the response body carries extra keys the SDK parser may ignore);
+> for resume, prefer the raw-HTTP style of 9.2, or read the SSE response header `X-CoApis-Session-Id`.
 
-### 9.4 Node.js（fetch，流式）
+### 9.4 Node.js (fetch, streaming)
 
 ```js
 const res = await fetch("https://host/api/coapisapi/v1/chat/completions", {
@@ -514,52 +513,52 @@ while (true) {
 
 ---
 
-## 10. 对接检查清单与 FAQ
+## 10. Integration checklist and FAQ
 
-### 检查清单
+### Checklist
 
-- [ ] 密钥由管理员在「API 密钥」tab 创建，模式 A 已填属主 / 模式 B 已开 `map_users`
-- [ ] 请求头用 `X-API-Key`（不是 Bearer）
-- [ ] 模式 B 每次请求带 `user`
-- [ ] `messages` 末条为 `user` 且非空
-- [ ] 流式客户端先读 `X-CoApis-Session-Id` 再消费流
-- [ ] 续接只发新消息（历史由服务端注入）
-- [ ] 处理 429（读 `Retry-After`）与 402（配额）分支
-- [ ] 上传 ≤64MB；`context` ≤32KB
-- [ ] 网关层（如部署多副本）叠加全局限流
+- [ ] Key created by an admin in the "API Keys" tab; mode A has an owner / mode B has `map_users` enabled
+- [ ] Request header uses `X-API-Key` (not Bearer)
+- [ ] Mode B sends `user` on every request
+- [ ] Last `messages` entry is `user` and non-empty
+- [ ] Streaming clients read `X-CoApis-Session-Id` before consuming the stream
+- [ ] Resume sends only new messages (history is injected server-side)
+- [ ] Handle the 429 (read `Retry-After`) and 402 (quota) branches
+- [ ] Uploads ≤64MB; `context` ≤32KB
+- [ ] Gateway-level global limiting added when deploying multiple replicas
 
 ### FAQ
 
-**Q：401 和 403 怎么区分排查？**
-401 = 密钥本身问题（缺失/错/停用/过期）；403 = 密钥有效但被安全闸门
-（IP/Origin 白名单、场景停用）拦截。看 `error.code` 即可定位。
+**Q: How do I tell 401 from 403 when troubleshooting?**
+401 = problem with the key itself (missing/wrong/disabled/expired); 403 = key is valid but blocked by a
+security gate (IP/Origin whitelist, disabled scene). Check `error.code` to locate it.
 
-**Q：为什么我传了 `model` 没效果？**
-设计如此：模型由密钥绑定的场景决定，请求方不可切换。`model` 仅为
-OpenAI 兼容占位。
+**Q: Why does my `model` field have no effect?**
+By design: the model is decided by the scene bound to the key; callers cannot switch it. `model` exists
+only as an OpenAI-compatibility placeholder.
 
-**Q：续接后会话"失忆"？**
-确认：① `session_id` 是上次响应回传的值；② 会话属同一密钥
-（跨密钥/控制台会话一律 404）；③ 历史注入只含纯文本轮次（工具结果
-与系统提示不注入）。
+**Q: The session "forgets" after resuming?**
+Check: ① `session_id` is the value returned by the previous response; ② the session belongs to the same key
+(cross-key / console sessions always 404); ③ history injection carries plain-text rounds only (tool results
+and system prompts are not injected).
 
-**Q：上传后怎么让模型看文件？**
-把 `/files` 返回的 `file_ref` 放进聊天请求的 `files` 数组：
-`{"messages":[…],"files":["media/a.png"]}`。
+**Q: How do I let the model see a file after uploading?**
+Put the `file_ref` returned by `/files` into the `files` array of the chat request:
+`{"messages":[…],"files":["media/a.png"]}`.
 
-**Q：同一个密钥两个目录上传同名文件会怎样？**
-同 `path` 同名**覆盖**；不同目录互不影响。
+**Q: What happens if two directories upload files with the same name under one key?**
+Same `path` + same name **overwrites**; different directories do not affect each other.
 
-**Q：用量和配额按什么口径算？**
-按执行身份的 UTC 自然月 token 累计（input+output）。模式 B 下每个
-终端用户单独算。
+**Q: How are usage and quota computed?**
+Per execution identity, accumulated per UTC calendar month (input+output). In mode B each
+end user is counted separately.
 
-**Q：流式里为什么没有思考过程/工具调用？**
-对外只透出最终回答文本；reasoning、工具、审批事件不出网。
+**Q: Why is there no thinking process / tool calls in the stream?**
+Externally only the final answer text is exposed; reasoning, tool, and approval events never leave the server.
 
-**Q：服务重启后密钥还在吗？**
-在。密钥存于平台数据库，重启不影响；但进行中的任务会被中断。
+**Q: Do keys survive a service restart?**
+Yes. Keys live in the platform database and are unaffected by restarts; in-flight tasks are interrupted, though.
 
 ---
 
-*文档版本：2026-12-27。如与实现不符，以源码实测为准：对外端点见 `server/coapis/app/coapis_api/`，密钥管理见 `server/coapis/app/routers/admin/admin_open_keys.py`。*
+*Document version: 2026-12-27. If this document disagrees with the implementation, the source of truth is the code: external endpoints in `server/coapis/app/coapis_api/`, key management in `server/coapis/app/routers/admin/admin_open_keys.py`.*

@@ -5,7 +5,7 @@
 **Enterprise-grade platform for orchestrating, governing, and evolving AI agents**
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-v1.3.13-green.svg)](https://github.com/coapis-ai/coapis-agent/releases)
+[![Version](https://img.shields.io/badge/Version-v1.5.0-green.svg)](https://github.com/coapis-ai/coapis-agent/releases)
 [![Python](https://img.shields.io/badge/Python-3.11%20--%203.13-blue.svg?logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg?logo=docker&logoColor=white)](https://github.com/coapis-ai/coapis-agent/pkgs/container/server)
 [![GitHub Stars](https://img.shields.io/github/stars/coapis-ai/coapis-agent?style=social)](https://github.com/coapis-ai/coapis-agent)
@@ -22,39 +22,57 @@
 
 ## What is CoApis?
 
-CoApis is a **self-hosted, multi-user AI agent platform** for enterprises and teams. Instead of handing everyone a separate chatbot account, CoApis gives your organization one AI capability hub that you own and operate:
+CoApis is a **self-hosted, enterprise-grade, multi-user AI agent platform**. Instead of handing everyone a separate chatbot account, CoApis gives your organization **one deployment that your whole team shares** — and that keeps getting smarter the more it is used: agents remember context, accumulate governed experience, and crystallize reusable skills over time. All state lives on your own servers.
 
-- **One platform, many agents** — manage, orchestrate, and govern multiple agents, with shared experience and isolated private workspaces.
-- **Private by default** — conversations, files, and memory stay on your own servers.
-- **It grows with your team** — agents remember context, accumulate experience, and crystallize reusable skills over time.
+## Why CoApis? Six pillars
 
-## Core capabilities
+### 🏢 Enterprise-grade agent intelligence
 
-### 🎭 Orchestration
+- Plan-driven task execution with **live progress cards** in chat, not blind one-shot answers
+- Tool guard with content-level risk grading, command whitelists, and **approval flows** before anything mutating runs
+- An optional decision-model layer for advice and ranking — **never a hard dependency**: every core path has a rule-based fallback and keeps working when it is unavailable
+- Full audit trail, token-usage accounting, and an admin console to govern what every agent may do
 
-- Scene agents and personal user agents; each scene can bind its own knowledge base, MCP servers, and models
-- Plan-driven task execution with live progress cards in chat
-- 47 built-in scene playbooks covering common business workflows
-- Multi-agent collaboration and sub-agent dispatch
+### 👥 Multi-user by design
 
-### 🧰 Tools & skills
+- **Per-user isolated workspaces**: files, sessions, uploads, and memory never cross user boundaries
+- Scene agents (shared knowledge, isolated memory) plus personal user agents per member
+- Role-based access control and trust levels; one console to manage users, agents, and quotas
+- Shared experience pool with intent-filtered, freshness-aware recall — the organization learns, individuals stay private
 
-- Extensible tool ecosystem with **MCP (Model Context Protocol)** support
+### 🚀 One deployment, many users
+
+- A single Docker Compose stack serves the entire team: **web console, 15+ chat channels, and an OpenAI-compatible API** from the same agent core
+- **Shared runtime pool** for extensions: skills, MCP servers, tools, and dependencies install once and serve everyone
+- Model providers (OpenAI, Qwen, Claude, Ollama, any OpenAI-compatible endpoint) configured once in the admin console
+- All state on your server — nothing phones home, nothing is per-seat
+
+### 🔒 Security isolation
+
+- Tool-layer **path-scope whitelist**: absolute paths outside a user's own roots are refused at the tool boundary
+- **Fail-closed tool sandbox**: when the sandbox cannot be initialized, mutating tools are rejected outright instead of silently running unguarded
+- AST sandbox for code execution, secret separation, and per-workspace resource limits
+- CoApis API key governance: IP/Origin allowlists, quotas, and rate limits
+
+### 🧬 Multi-level evolution
+
+- Layered memory: session context → working notes → long-term knowledge
+- Experience distillation from sessions, with **freshness-aware decay** so stale knowledge fades on its own
+- Important decisions **solidify into agent instruction files** over time
+- Reusable skills crystallize from repeated workflows — the platform compounds in value
+
+### 🤝 Collaborative intelligence
+
+- Multi-agent collaboration and **sub-agent dispatch** inside a single task
+- Scene playbooks (47 built-in) bind knowledge bases, MCP servers, and models per business scene
+- Chat channels where several agents and humans cooperate in one thread
+- External system integration: approval handoffs, OpenID binding, and an integration manual for your own stack
+
+## Core capabilities at a glance
+
+- Extensible tool ecosystem with **MCP (Model Context Protocol)** support and a governed dependency installer (online + offline)
 - Built-in domain skill library: legal, finance, medical, government, education, engineering, office work, and more
 - Browser automation, document processing (Word / Excel / PPT / PDF), web search, and governed code execution
-
-### 🧠 Evolution & memory
-
-- Multi-layer memory with freshness-aware recall and intent filtering
-- Session experiences are automatically distilled into reusable knowledge
-- Agent instructions solidify over time — the platform gets smarter the more your team uses it
-
-### 🛡️ Governance & security
-
-- Role-based access control with per-user isolated workspaces
-- Tool guard with content-level risk grading and command whitelists
-- Approval flows, full audit trail, and token-usage accounting
-- CoApis API key governance: IP/Origin allowlists, quotas, and rate limits
 
 ## Multi-channel access
 
@@ -72,7 +90,7 @@ CoApis exposes an **OpenAI-compatible API** so your own systems can plug into th
 - File upload, usage query, and scene info endpoints
 - `X-API-Key` authentication with allowlists, quotas, and rate limits
 
-> Landed on `main`; ships with the release after v1.3.13. Full manual: [docs/coapis-api-v1.md](./docs/coapis-api-v1.md)
+> Shipped with the v1.5.0 source release. Full manual: [docs/coapis-api-v1.md](./docs/coapis-api-v1.md)
 
 ## Screenshots
 
@@ -100,8 +118,9 @@ The installer detects and installs Docker, downloads the compose and env files, 
 ### Manual (Docker Compose)
 
 ```bash
-# 1. Pick a release (all versions: https://github.com/coapis-ai/coapis-agent/pkgs/container/server)
-export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13
+# 1. Pick the image tag. Pinned release tags appear on the Releases page
+#    once published; "latest" tracks the most recent published image.
+export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:latest
 
 # 2. Fetch the compose and env files
 wget https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/docker-compose.yml
@@ -128,7 +147,7 @@ Then open **http://localhost:4208** and sign in with `admin / admin123`.
 | Build from source | [docs/SOURCE_INSTALL_MANUAL.md](./docs/SOURCE_INSTALL_MANUAL.md) |
 | Integrate the CoApis API | [docs/coapis-api-v1.md](./docs/coapis-api-v1.md) |
 | Embed chat into my site | [docs/embedded-chat.md](./docs/embedded-chat.md) |
-| Extend or hack the platform | [二次开发指南](./docs/developer/二次开发指南.md) · [API reference](./docs/developer/API参考.md) |
+| Extend or hack the platform | [Developer guides](./docs/developer/) |
 | End-user help | [Help Center](./docs/help-html/index.html) |
 | Product overview | [docs/marketing/](./docs/marketing/) · [coapis.cn](https://coapis.cn) |
 | What changed | [CHANGELOG.md](./CHANGELOG.md) |
@@ -139,7 +158,7 @@ Copy `.env.example` (repo root) to `.env` next to `docker-compose.yml`. Key vari
 
 | Variable | Default | Description |
 |---|---|---|
-| `COAPIS_IMAGE` | *(required)* | Server image, e.g. `ghcr.io/coapis-ai/coapis-agent/server:v1.3.13` |
+| `COAPIS_IMAGE` | *(required)* | Server image, e.g. `ghcr.io/coapis-ai/coapis-agent/server:latest` |
 | `COAPIS_SERVER_PORT` | `4208` | Host port for the web console and API |
 | `COAPIS_WORKING_DIR` | `/apps/ai/coapis` | Data directory (workspaces, sessions, uploads) |
 
@@ -175,5 +194,3 @@ Chat UI components are based on the open-source [AgentScope](https://github.com/
 **Why "CoApis"?** — **Co** (collaboration) + **Apis** (Latin for *bee*): a swarm working together to build an enterprise-grade agent platform.
 
 **If CoApis helps your team, give us a ⭐ on [GitHub](https://github.com/coapis-ai/coapis-agent)!**
-
-</div>

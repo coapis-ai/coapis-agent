@@ -1,110 +1,110 @@
-# Contributing to CoApis / 贡献指南
+# Contributing to CoApis
 
-感谢你对 CoApis 项目的关注！我们欢迎各种形式的贡献，包括代码、文档、Bug 报告、功能建议等。
+Thank you for your interest in the CoApis project! We welcome contributions of all kinds, including code, documentation, bug reports, feature suggestions, and more.
 
-## 贡献方式
+## How to Contribute
 
-### 1. 报告 Bug
+### 1. Report Bugs
 
-如果你发现了 Bug，请创建一个 Issue，包含以下信息：
+If you find a bug, please create an Issue with the following information:
 
-- **问题描述**：清晰描述遇到的问题
-- **复现步骤**：详细的操作步骤
-- **预期行为**：你认为应该发生什么
-- **实际行为**：实际发生了什么
-- **环境信息**：
-  - OS 版本
-  - Docker 版本
-  - LLM 服务版本（如 Ollama、OpenAI 等）
-  - CoApis 版本
+- **Problem description**: A clear description of the problem
+- **Reproduction steps**: Detailed steps to reproduce
+- **Expected behavior**: What you think should happen
+- **Actual behavior**: What actually happened
+- **Environment information**:
+  - OS version
+  - Docker version
+  - LLM service version (e.g. Ollama, OpenAI, etc.)
+  - CoApis version
 
-### 2. 提出功能建议
+### 2. Suggest Features
 
-如果你有好的想法，请创建一个 Issue，标签为 `feature`，包含：
+If you have a good idea, please create an Issue labeled `feature` with:
 
-- **功能描述**：你想实现什么
-- **使用场景**：什么情况下需要这个功能
-- **替代方案**：有没有其他方式达到类似效果
+- **Feature description**: What you want to achieve
+- **Use case**: When you would need this feature
+- **Alternatives**: Are there other ways to achieve a similar effect?
 
-### 3. 提交代码
+### 3. Submit Code
 
-#### 开发环境设置
+#### Development Environment Setup
 
 ```bash
-# 1. Fork 项目并克隆
+# 1. Fork the project and clone it
 git clone https://github.com/<your-username>/coapis-agent.git
 cd coapis-agent
 
-# 2. 创建开发分支
+# 2. Create a development branch
 git checkout -b feature/your-feature-name
 
-# 3. 安装后端依赖
+# 3. Install backend dependencies
 cd server
 pip install -r requirements.txt
 cd ..
 
-# 4. 安装前端依赖
+# 4. Install frontend dependencies
 cd client
 npm install
 cd ..
 
-# 5. 启动开发环境
+# 5. Start the development environment
 cd docker
 docker compose up -d
 ```
 
-#### 本地调试
+#### Local Debugging
 
 ```bash
-# 后端调试（自动读取 docker/.env）
+# Backend debugging (automatically reads docker/.env)
 python start_backend.py
 
-# 前端热更新
+# Frontend hot reload
 cd client && npm run dev
 ```
 
-#### 代码规范
+#### Code Standards
 
-**Python 后端：**
+**Python backend:**
 
-- 遵循 [PEP 8](https://peps.python.org/pep-0008/) 风格指南
-- 使用类型注解（Type Hints）
-- 所有 Python 文件需包含 AGPL-3.0 License Header
-- 使用 `black` 格式化代码
-- 使用 `ruff` 进行 linting
+- Follow the [PEP 8](https://peps.python.org/pep-0008/) style guide
+- Use type hints
+- All Python files must include the AGPL-3.0 license header
+- Format code with `black`
+- Lint with `ruff`
 
 ```bash
-# 格式化
+# Format
 black server/coapis/
 
 # Lint
 ruff check server/coapis/
 ```
 
-**TypeScript 前端：**
+**TypeScript frontend:**
 
-- 遵循 [TypeScript 官方风格指南](https://typescriptlang.org/docs/handbook/declaration-files/do-s-donts.html)
-- 使用 ESLint + Prettier
-- 组件使用函数式组件 + Hooks
-- 所有 API 调用通过 `@/api/index` 的 `api` 对象
+- Follow the [official TypeScript style guide](https://typescriptlang.org/docs/handbook/declaration-files/do-s-donts.html)
+- Use ESLint + Prettier
+- Use functional components + Hooks
+- All API calls go through the `api` object from `@/api/index`
 
 ```bash
-# 进入前端目录
+# Enter the frontend directory
 cd client
 
-# 安装依赖
+# Install dependencies
 npm install
 
 # Lint
 npm run lint
 
-# 格式化
+# Format
 npx prettier --write src/
 ```
 
-#### 提交规范
+#### Commit Message Convention
 
-使用 [Conventional Commits](https://www.conventionalcommits.org/) 格式：
+Use the [Conventional Commits](https://www.conventionalcommits.org/) format:
 
 ```
 <type>(<scope>): <description>
@@ -114,20 +114,20 @@ npx prettier --write src/
 [optional footer]
 ```
 
-**Type 类型：**
+**Types:**
 
-| Type | 说明 |
+| Type | Description |
 |------|------|
-| `feat` | 新功能 |
-| `fix` | Bug 修复 |
-| `docs` | 文档更新 |
-| `style` | 代码格式（不影响功能） |
-| `refactor` | 重构（不改变功能） |
-| `perf` | 性能优化 |
-| `test` | 测试相关 |
-| `chore` | 构建/工具/依赖 |
+| `feat` | New feature |
+| `fix` | Bug fix |
+| `docs` | Documentation update |
+| `style` | Code formatting (no functional change) |
+| `refactor` | Refactoring (no behavior change) |
+| `perf` | Performance improvement |
+| `test` | Testing related |
+| `chore` | Build/tooling/dependencies |
 
-**示例：**
+**Examples:**
 
 ```
 feat(agent): add on-demand skill loading based on query matching
@@ -142,56 +142,56 @@ fix(console): resolve SSE stream timeout issue
 - Ensure proper cleanup on connection close
 ```
 
-#### 分支策略
+#### Branch Strategy
 
-| 分支 | 用途 |
+| Branch | Purpose |
 |------|------|
-| `main` | 生产版本，稳定发布 |
-| `develop` | 开发版本，功能集成 |
-| `feature/*` | 新功能开发 |
-| `fix/*` | Bug 修复 |
-| `release/*` | 发布准备 |
+| `main` | Production versions, stable releases |
+| `develop` | Development versions, feature integration |
+| `feature/*` | New feature development |
+| `fix/*` | Bug fixes |
+| `release/*` | Release preparation |
 
-### 4. 改进文档
+### 4. Improve Documentation
 
-文档同样重要！你可以：
+Documentation matters just as much! You can:
 
-- 修正拼写/语法错误
-- 补充缺失的说明
-- 添加使用示例
-- 翻译文档
+- Fix spelling/grammar errors
+- Fill in missing explanations
+- Add usage examples
+- Translate documentation
 
-## 代码审查流程
+## Code Review Process
 
-1. Fork 项目并创建功能分支
-2. 提交变更到功能分支
-3. 创建 Pull Request 到 `develop` 分支
-4. 等待维护者审查
-5. 根据反馈修改代码
-6. 审查通过后合并
+1. Fork the project and create a feature branch
+2. Commit your changes to the feature branch
+3. Create a Pull Request against the `develop` branch
+4. Wait for a maintainer to review
+5. Revise the code based on feedback
+6. Merge after the review passes
 
-## PR 要求
+## PR Requirements
 
-- [ ] 代码通过 lint 检查
-- [ ] 包含必要的测试
-- [ ] 更新相关文档
-- [ ] 遵循 Conventional Commits 规范
-- [ ] 描述清楚变更内容和原因
+- [ ] Code passes lint checks
+- [ ] Includes the necessary tests
+- [ ] Updates the relevant documentation
+- [ ] Follows the Conventional Commits convention
+- [ ] Clearly describes what changed and why
 
-## 社区行为准则
+## Community Code of Conduct
 
-- 尊重每一位贡献者
-- 使用包容性的语言
-- 接受建设性的反馈
-- 聚焦于对社区最好的事情
+- Respect every contributor
+- Use inclusive language
+- Accept constructive feedback gracefully
+- Focus on what is best for the community
 
-## 问题
+## Questions
 
-如果你有任何问题，请通过以下方式联系：
+If you have any questions, please reach out via:
 
 - GitHub Issues
-- 项目讨论区
+- The project discussion board
 
 ---
 
-再次感谢你的贡献！🎉
+Thanks again for your contribution! 🎉
