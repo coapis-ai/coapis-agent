@@ -1,0 +1,27 @@
+#!/bin/sh
+# commit-msg hook: enforce English-only commit messages.
+# Rejects any message containing CJK Unified Ideographs.
+# Enable with:  git config core.hooksPath .githooks
+# Bypass (use sparingly):  git commit --no-verify
+python3 - "$1" <<'PYEOF'
+import sys
+
+path = sys.argv[1]
+try:
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        text = fh.read()
+except OSError as exc:
+    sys.exit("[commit-msg] cannot read message file: %s" % exc)
+
+ranges = ((0x4E00, 0x9FFF), (0x3400, 0x4DBF))
+bad = [ch for ch in text if any(lo <= ord(ch) <= hi for lo, hi in ranges)]
+if bad:
+    sys.stderr.write(
+        "[commit-msg] Commit messages must be written in English; "
+        "found %d CJK character(s), e.g. %r.\n"
+        "Rewrite the message in English, or bypass with: "
+        "git commit --no-verify\n" % (len(bad), bad[0])
+    )
+    sys.exit(1)
+sys.exit(0)
+PYEOF

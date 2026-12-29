@@ -114,6 +114,12 @@ Use the [Conventional Commits](https://www.conventionalcommits.org/) format:
 [optional footer]
 ```
 
+**Language:** All commit messages (subject and body) must be written in English. The repository ships a `commit-msg` hook (`.githooks/commit-msg`) that rejects messages containing Chinese characters; enable it locally with:
+
+```bash
+git config core.hooksPath .githooks
+```
+
 **Types:**
 
 | Type | Description |
