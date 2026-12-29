@@ -4,10 +4,10 @@
  * 钉住小蜜蜂 2026-12-28 拍板的四件事：
  *  1. **分组**：mergeToolMessages 之后，工具调用/思考进折叠卡，正文常驻，
  *     error/审批钉在卡外，heartbeat/未知跳过；
- *  2. **何时折**：回答已完成（maybeDone）且至少一个步骤才折；流式中或纯文本
- *     回答走 fallback 原样渲染；
- *  3. **折叠卡交互**：摘要头显示「执行过程 · N 步」，默认收起，点击展开才
- *     挂载步骤内容（懒挂载），再点收起；
+ *  2. **何时折**：至少一个步骤就折（2026-12-29 小蜜蜂新拍板：流式中也折，
+ *     卡片一开始就显示、步骤在卡内依次追加）；纯文本回答走 fallback 原样渲染；
+ *  3. **折叠卡交互**：摘要头显示「执行过程 · N 步」，默认展开，点击收起
+ *     卸载步骤内容（懒挂载），再点展开；
  *  4. **深导入存在性**：Message/Tool/Reasoning/Error/Actions/Builder 都是
  *     SDK 内部组件，深导入路径变了即红（SDK 升级哨兵）。
  *
@@ -80,8 +80,31 @@ describe("groupResponseMessages 分组", () => {
       msg("h1", AgentScopeRuntimeMessageType.HEARTBEAT),
     ]);
     expect(groups.steps.map((m) => m.id)).toEqual(["t1", "t1o", "r1"]);
+    expect(groups.foldItems.map((m) => m.id)).toEqual(["t1", "t1o", "r1"]);
     expect(groups.texts.map((m) => m.id)).toEqual(["m1"]);
     expect(groups.pinned.map((m) => m.id)).toEqual(["e1", "a1"]);
+  });
+
+  it("过程正文与步骤交错时按原序进折叠卡，收尾正文常驻（2026-12-29 拍板）", () => {
+    const groups = groupResponseMessages([
+      msg("m1", AgentScopeRuntimeMessageType.MESSAGE),
+      msg("t1", AgentScopeRuntimeMessageType.PLUGIN_CALL),
+      msg("m2", AgentScopeRuntimeMessageType.MESSAGE),
+      msg("t2", AgentScopeRuntimeMessageType.REASONING),
+      msg("m3", AgentScopeRuntimeMessageType.MESSAGE),
+    ]);
+    expect(groups.foldItems.map((m) => m.id)).toEqual(["m1", "t1", "m2", "t2"]);
+    expect(groups.texts.map((m) => m.id)).toEqual(["m3"]);
+    expect(groups.steps.map((m) => m.id)).toEqual(["t1", "t2"]);
+  });
+
+  it("最后一步之后无正文 → 折叠卡承载全部正文，常驻区为空", () => {
+    const groups = groupResponseMessages([
+      msg("m1", AgentScopeRuntimeMessageType.MESSAGE),
+      msg("t1", AgentScopeRuntimeMessageType.PLUGIN_CALL),
+    ]);
+    expect(groups.foldItems.map((m) => m.id)).toEqual(["m1", "t1"]);
+    expect(groups.texts).toHaveLength(0);
   });
 
   it("mcp_call / tool_call 及其 output 都进步骤组", () => {
@@ -92,6 +115,7 @@ describe("groupResponseMessages 分组", () => {
       msg("c2o", AgentScopeRuntimeMessageType.TOOL_CALL_OUTPUT),
     ]);
     expect(groups.steps).toHaveLength(4);
+    expect(groups.foldItems).toHaveLength(4);
     expect(groups.texts).toHaveLength(0);
     expect(groups.pinned).toHaveLength(0);
   });
@@ -106,7 +130,7 @@ describe("groupResponseMessages 分组", () => {
 
 describe("shouldFoldResponse 折叠判定", () => {
   const steps = [msg("t1", AgentScopeRuntimeMessageType.PLUGIN_CALL)];
-  const groups = { steps, texts: [], pinned: [] };
+  const groups = { steps, foldItems: steps, texts: [], pinned: [] };
 
   it("已完成 + 有步骤 → 折", () => {
     expect(
@@ -117,20 +141,20 @@ describe("shouldFoldResponse 折叠判定", () => {
     ).toBe(true);
   });
 
-  it("流式中（in_progress）+ 有步骤 → 不折", () => {
+  it("流式中（in_progress）+ 有步骤 → 也折（卡片一开始就显示，2026-12-29 新拍板）", () => {
     expect(
       shouldFoldResponse(
         { status: AgentScopeRuntimeRunStatus.InProgress },
         groups,
       ),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("已完成 + 无步骤（纯文本回答）→ 不折", () => {
     expect(
       shouldFoldResponse(
         { status: AgentScopeRuntimeRunStatus.Completed },
-        { steps: [], texts: [], pinned: [] },
+        { steps: [], foldItems: [], texts: [], pinned: [] },
       ),
     ).toBe(false);
   });
@@ -172,10 +196,55 @@ describe("renderCoApisResponse 入口", () => {
     expect(screen.getByTestId("message-msg-1")).toBeInTheDocument();
   });
 
-  it("流式中 → 调 fallback 原样渲染", () => {
+  it("过程正文展开才挂载、收尾正文常驻（正文不离卡）", () => {
+    const data = {
+      id: "run-2",
+      status: AgentScopeRuntimeRunStatus.Completed,
+      output: [
+        {
+          id: "m-pre",
+          type: AgentScopeRuntimeMessageType.MESSAGE,
+          content: [{ type: "text", text: "过程正文" }],
+        },
+        {
+          id: "call-2",
+          type: AgentScopeRuntimeMessageType.PLUGIN_CALL,
+          content: [
+            { type: "data", data: { call_id: "call-2", name: "web_search", arguments: "" } },
+          ],
+        },
+        {
+          id: "m-post",
+          type: AgentScopeRuntimeMessageType.MESSAGE,
+          content: [{ type: "text", text: "收尾正文" }],
+        },
+      ],
+    };
+    render(
+      <>{renderCoApisResponse({ data, fallback: () => <div>fallback</div> })}</>,
+    );
+    // 默认展开：过程正文立即挂载、收尾正文常驻
+    expect(screen.getByTestId("message-m-pre")).toBeInTheDocument();
+    expect(screen.getByTestId("message-m-post")).toBeInTheDocument();
+    // 点收起：过程正文卸载，收尾正文仍常驻
+    fireEvent.click(screen.getByTestId("steps-fold-header"));
+    expect(screen.queryByTestId("message-m-pre")).not.toBeInTheDocument();
+    expect(screen.getByTestId("message-m-post")).toBeInTheDocument();
+  });
+
+  it("流式中 + 有步骤 → 也走折叠布局（卡片一开始就显示，2026-12-29 新拍板）", () => {
     const fallback = vi.fn(() => <div>fallback</div>);
     render(
       <>{renderCoApisResponse({ data: { ...completedData, status: AgentScopeRuntimeRunStatus.InProgress }, fallback })}</>,
+    );
+    expect(fallback).not.toHaveBeenCalled();
+    expect(screen.getByTestId("steps-fold-card")).toBeInTheDocument();
+  });
+
+  it("流式中 + 无步骤（纯文本）→ 调 fallback 原样渲染", () => {
+    const fallback = vi.fn(() => <div>fallback</div>);
+    render(
+      <>{renderCoApisResponse({ data: { id: "r2", status: AgentScopeRuntimeRunStatus.InProgress, output: [{ id: "m", type: AgentScopeRuntimeMessageType.MESSAGE, content: [{ type: "text", text: "hi" }] }] }, fallback })}</>,
     );
     expect(fallback).toHaveBeenCalledTimes(1);
     expect(screen.getByText("fallback")).toBeInTheDocument();
@@ -198,27 +267,38 @@ describe("StepsFoldCard 折叠交互", () => {
       msg("t1", AgentScopeRuntimeMessageType.PLUGIN_CALL),
       msg("r1", AgentScopeRuntimeMessageType.REASONING),
     ];
-    render(<StepsFoldCard steps={steps} />);
+    render(<StepsFoldCard items={steps} stepCount={steps.length} />);
 
     // 摘要头：标题 + 计数
     expect(screen.getByTestId("steps-fold-card")).toBeInTheDocument();
     expect(screen.getByText("执行过程")).toBeInTheDocument();
     expect(screen.getByText("2 步")).toBeInTheDocument();
 
-    // 默认收起：步骤内容未挂载（懒挂载）
-    expect(screen.queryByTestId("steps-fold-body")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("tool-t1")).not.toBeInTheDocument();
-
-    // 点击展开
-    fireEvent.click(screen.getByTestId("steps-fold-header"));
+    // 默认展开（2026-12-29 新拍板）：步骤内容立即挂载
     expect(screen.getByTestId("steps-fold-body")).toBeInTheDocument();
     expect(screen.getByTestId("tool-t1")).toBeInTheDocument();
     expect(screen.getByTestId("reasoning-r1")).toBeInTheDocument();
 
-    // 再点收起
+    // 点击收起
     fireEvent.click(screen.getByTestId("steps-fold-header"));
     expect(screen.queryByTestId("steps-fold-body")).not.toBeInTheDocument();
     expect(screen.queryByTestId("tool-t1")).not.toBeInTheDocument();
+
+    // 再点展开
+    fireEvent.click(screen.getByTestId("steps-fold-header"));
+    expect(screen.getByTestId("steps-fold-body")).toBeInTheDocument();
+  });
+
+  it("过程正文（MESSAGE）在折叠卡内渲染 Message，计数仍按步骤口径", async () => {
+    const { default: StepsFoldCard } = await import("../ResponseStepsFold");
+    const items = [
+      msg("m1", AgentScopeRuntimeMessageType.MESSAGE),
+      msg("t1", AgentScopeRuntimeMessageType.PLUGIN_CALL),
+    ];
+    render(<StepsFoldCard items={items} stepCount={1} />);
+    expect(screen.getByTestId("message-m1")).toBeInTheDocument();
+    expect(screen.getByTestId("tool-t1")).toBeInTheDocument();
+    expect(screen.getByText("1 步")).toBeInTheDocument();
   });
 });
 

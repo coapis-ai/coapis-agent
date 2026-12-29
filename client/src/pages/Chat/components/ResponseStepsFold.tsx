@@ -56,9 +56,11 @@ type MergedMessage = { id?: string; type?: string; [k: string]: unknown };
 type SdkMessageData = IAgentScopeRuntimeMessage;
 
 export interface ResponseMessageGroup {
-  /** 进折叠卡的步骤（工具调用 + 思考）。 */
+  /** 进折叠卡的步骤（工具调用 + 思考），计数与折叠判定用。 */
   steps: MergedMessage[];
-  /** 常驻正文（文本/媒体）。 */
+  /** 折叠卡内容（原序）：步骤 + 最后一步之前的过程正文（2026-12-29 小蜜蜂拍板：过程正文不离卡）。 */
+  foldItems: MergedMessage[];
+  /** 常驻收尾正文（最后一步之后的 MESSAGE）；无步骤时全部正文在此。 */
   texts: MergedMessage[];
   /** 钉在卡外的 error / 审批。 */
   pinned: MergedMessage[];
@@ -94,16 +96,30 @@ export function groupResponseMessages(
   messages: MergedMessage[],
 ): ResponseMessageGroup {
   const steps: MergedMessage[] = [];
+  const foldItems: MergedMessage[] = [];
   const texts: MergedMessage[] = [];
   const pinned: MergedMessage[] = [];
-  for (const m of messages) {
-    const t = m?.type;
-    if (STEP_TYPES.has(t as string)) steps.push(m);
-    else if (PINNED_TYPES.has(t as string)) pinned.push(m);
-    else if (t === AgentScopeRuntimeMessageType.MESSAGE) texts.push(m);
-    // heartbeat / mcp_approval_response / 未知 → 跳过（与 Card.js default 分支一致）
+  // 切分点 = 最后一个步骤（工具/思考）的下标：它之前的正文是过程叙述，
+  // 之后的正文是收尾答案。旧版按类型分组会把交错的过程正文整体甩到
+  // 收尾区、卡内只剩工具卡（2026-12-29 小蜜蜂指出的症状），故按原序切。
+  let lastStepIdx = -1;
+  for (let i = 0; i < messages.length; i += 1) {
+    if (STEP_TYPES.has(messages[i]?.type as string)) lastStepIdx = i;
   }
-  return { steps, texts, pinned };
+  messages.forEach((m, i) => {
+    const t = m?.type;
+    if (PINNED_TYPES.has(t as string)) {
+      pinned.push(m);
+    } else if (STEP_TYPES.has(t as string)) {
+      steps.push(m);
+      foldItems.push(m);
+    } else if (t === AgentScopeRuntimeMessageType.MESSAGE) {
+      if (lastStepIdx >= 0 && i <= lastStepIdx) foldItems.push(m);
+      else texts.push(m);
+    }
+    // heartbeat / mcp_approval_response / 未知 → 跳过（与 Card.js default 分支一致）
+  });
+  return { steps, foldItems, texts, pinned };
 }
 
 /**
@@ -111,20 +127,25 @@ export function groupResponseMessages(
  * 流式中或纯文本回答 → false（走 fallback 原样渲染）。
  */
 export function shouldFoldResponse(
-  data: { output?: unknown; status?: string },
+  _data: { output?: unknown; status?: string },
   groups: ResponseMessageGroup,
 ): boolean {
-  if (!AgentScopeRuntimeResponseBuilder.maybeDone(data as never)) return false;
+  // 2026-12-29 小蜜蜂新拍板：流式中也折——卡片一开始就显示，
+  // 执行步骤在卡内依次追加，不再等 maybeDone。
+  // 纯文本回答（无步骤）仍走 fallback 原样渲染。
   if (groups.steps.length === 0) return false;
   return true;
 }
 
 /** 折叠卡：摘要头 + 懒挂载的步骤列表。 */
-const StepsFoldCard: React.FC<{ steps: MergedMessage[] }> = ({ steps }) => {
-  const [open, setOpen] = useState(false);
+const StepsFoldCard: React.FC<{ items: MergedMessage[]; stepCount: number }> = ({
+  items,
+  stepCount,
+}) => {
+  const [open, setOpen] = useState(true);
   const { t } = useTranslation();
   return (
-    <div className={styles.foldCard} data-testid="steps-fold-card">
+    <div className={styles.foldCard} data-testid="steps-fold-card" data-fold-card="">
       <button
         type="button"
         className={styles.foldHeader}
@@ -137,7 +158,7 @@ const StepsFoldCard: React.FC<{ steps: MergedMessage[] }> = ({ steps }) => {
           {t("chat.stepsFold.title", "执行过程")}
         </span>
         <span className={styles.foldCount}>
-          {t("chat.stepsFold.count", "{{count}} 步", { count: steps.length })}
+          {t("chat.stepsFold.count", "{{count}} 步", { count: stepCount })}
         </span>
         <span
           className={`${styles.foldChevron} ${open ? styles.foldChevronOpen : ""}`}
@@ -148,9 +169,11 @@ const StepsFoldCard: React.FC<{ steps: MergedMessage[] }> = ({ steps }) => {
       </button>
       {open && (
         <div className={styles.foldBody} data-testid="steps-fold-body">
-          {steps.map((m) =>
+          {items.map((m) =>
             m?.type === AgentScopeRuntimeMessageType.REASONING ? (
               <Reasoning data={m as unknown as SdkMessageData} key={m.id} />
+            ) : m?.type === AgentScopeRuntimeMessageType.MESSAGE ? (
+              <Message data={m as unknown as SdkMessageData} key={m.id} />
             ) : (
               <Tool data={m as unknown as SdkMessageData} key={m.id} />
             ),
@@ -185,7 +208,7 @@ const CoApisFoldedResponse: React.FC<{
           {nickText ? <span>{nickText}</span> : null}
         </Flex>
       ) : null}
-      <StepsFoldCard steps={groups.steps} />
+      <StepsFoldCard items={groups.foldItems} stepCount={groups.steps.length} />
       {groups.texts.map((m) => (
         <Message data={m as unknown as SdkMessageData} key={m.id} />
       ))}

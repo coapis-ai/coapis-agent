@@ -1127,3 +1127,12 @@ html.dark-mode .coapis-locate-flash {
     box-shadow: 0 0 0 0 rgba(105, 177, 255, 0);
   }
 }
+
+/* 2026-12-29 小蜜蜂：「执行步骤」卡片执行过程中直接按最大宽度显示，
+   消除流式宽度抖动。SDK 气泡内容层是 flex column + align-items:flex-start
+   （子元素按内容收缩宽度），这里用 :has() 只把直接包含折叠卡
+   （data-fold-card 锚点）的那层 -bubble-content 拉满整行；
+   用户气泡与纯文本回答不受影响。 */
+[class*="-bubble-content"]:has(> [data-fold-card]) {
+  align-self: stretch;
+}
