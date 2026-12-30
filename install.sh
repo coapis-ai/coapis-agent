@@ -3,7 +3,7 @@
 # CoApis one-click installer (enhanced edition)
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/install.sh | bash
-#   COAPIS_VERSION=v1.3.13 bash install.sh                       # pin a version
+#   COAPIS_VERSION=v2.0.0 bash install.sh                        # pin a version
 #   bash install.sh --source                                     # build from source
 #   bash install.sh --with-playwright                            # include browser service
 #   bash install.sh --update                                     # update only
@@ -19,9 +19,9 @@ ENV_EXAMPLE_URL="https://raw.githubusercontent.com/${REPO}/main/.env.example"
 
 # ── Image version configuration ───────────────────────────────────
 # Available versions: https://github.com/coapis-ai/coapis-agent/pkgs/container/server
-DEFAULT_VERSION="v1.3.13"
+DEFAULT_VERSION="v2.0.0"
 COAPIS_VERSION="${COAPIS_VERSION:-$DEFAULT_VERSION}"
-COAPIS_IMAGE="ghcr.io/${REPO}/server:${COAPIS_VERSION}"
+COAPIS_IMAGE="ghcr.io/${REPO}/server:${COAPIS_VERSION#v}"
 
 # ── Default options ───────────────────────────────────────────────
 MODE="standard"         # standard | source | dev
@@ -258,7 +258,7 @@ do_update() {
         cd client && npm ci && npm run build && cd ..
         
         info "Rebuilding and starting services..."
-        docker compose -f docker-compose.build.yml up -d --build
+        docker compose -f docker/prod/docker-compose.build.yml up -d --build
         
         ok "Update complete"
         exit 0
@@ -331,6 +331,11 @@ configure() {
 # ── Core paths ──
 COAPIS_WORKING_DIR=/data
 COAPIS_PORT=${PORT}
+COAPIS_SERVER_PORT=${PORT}
+
+# -- Image & version --
+COAPIS_IMAGE=${COAPIS_IMAGE}
+COAPIS_VERSION=${COAPIS_VERSION#v}
 
 # ── LLM configuration ──
 ENVEOF
@@ -428,7 +433,7 @@ install_source() {
     
     # Build and start
     info "Building Docker image and starting services..."
-    docker compose -f docker/docker-compose.build.yml up -d --build
+    docker compose -f docker/prod/docker-compose.build.yml up -d --build
     
     # Wait for readiness
     wait_for_ready

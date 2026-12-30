@@ -11,7 +11,7 @@ name: coapis-prod
 services:
   # ── Backend API service ──
   server:
-    image: "${COAPIS_IMAGE:?Please set the COAPIS_IMAGE environment variable, e.g.: export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:v1.3.13}"
+    image: "${COAPIS_IMAGE:?Please set the COAPIS_IMAGE environment variable, e.g.: export COAPIS_IMAGE=ghcr.io/coapis-ai/coapis-agent/server:2.0.0}"
     container_name: coapis-server
     ports:
       - "${COAPIS_SERVER_PORT:-4208}:8000"
@@ -22,6 +22,7 @@ services:
     environment:
       - COAPIS_WORKING_DIR=${COAPIS_WORKING_DIR:-/apps/ai/coapis}
       - COAPIS_WORKSPACES_DIR=${COAPIS_WORKSPACES_DIR:-${COAPIS_WORKING_DIR}/workspaces}
+      - COAPIS_VERSION=${COAPIS_VERSION:-2.0.0}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:8000/api/health"]
