@@ -50,7 +50,10 @@ jobs:
           python -m pip install --upgrade pip
           # -c 应用 CVE 安全约束（server/constraints.txt，2026-05-08 pip-audit）
           # greenlet 由 sqlalchemy[asyncio] 带入，tqdm 已在 pyproject 核心声明
-          pip install -c server/constraints.txt -e "./server[dev]"
+          # [dev,documents]：doc_reader/转换栈（python-docx、PyMuPDF、openpyxl、
+          # python-pptx、markitdown 等）在 documents extra 里；不装则 33+ 个文档
+          # 测试 ModuleNotFoundError 全红（full 镜像目标同样显式装这套栈，CI 须对齐）
+          pip install -c server/constraints.txt -e "./server[dev,documents]"
 
       # 必须从仓库根目录跑：server/tests 里部分用例用 `from server.coapis...`
       # 导入，靠命名空间包解析（server/ 无 __init__.py）
