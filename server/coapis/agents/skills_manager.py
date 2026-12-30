@@ -1970,7 +1970,24 @@ def ensure_skills_initialized(workspace_dir: Path) -> None:
     Reconciles workspace manifest with the filesystem.
     Pool-level defaults are resolved at runtime via resolve_effective_skills()
     which merges skill_pool/skill.json → user manifest → agent manifest.
+
+    Guard (2026-12-30): never resurrect a workspace that no longer exists.
+    Runtime paths call this per query; when the workspace directory was
+    deleted in the meantime (e.g. an ephemeral run space garbage-collected
+    after the run reached a terminal state, while a detached task still
+    resolves skills), reconciling would ``mkdir`` it back and rewrite
+    ``skill.json``/``.skill.json.lock`` — zombie residue behind the GC.
+    Persistent workspaces are always created by ``Workspace.__init__``
+    before any runtime use, so skipping a missing directory here never
+    blocks legitimate first-time initialization.
     """
+    if not workspace_dir.exists():
+        logger.warning(
+            "[Skills] workspace %s 不存在，跳过运行时清单初始化"
+            "（不复活已删除的工作区）",
+            workspace_dir,
+        )
+        return
     reconcile_workspace_manifest(workspace_dir)
 
 
