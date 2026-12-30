@@ -5,9 +5,9 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [v2.0.0] - 2026-12-30
 
-> In development; will ship in the next release after v1.3.13. Themes: **external CoApis API v1, progress-card contract, upload interaction contract locks**.
+> Shipped as v2.0.0 on 2026-12-30. Themes: **external CoApis API v1, progress-card contract, upload interaction contract locks, unified extension install center (dep_hub)**.
 
 ### Added
 
