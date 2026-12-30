@@ -124,6 +124,24 @@ async def get_audit_logs(
     _load_audit_entries()
 
     entries = _audit_entries
+    # P2-3 (2026-12-30 audit): non-admin callers only ever see their own
+    # entries — the user_id query param is ignored for them. Fail closed on
+    # unexpected state so the filter can never leak the full log.
+    try:
+        _viewer_role = getattr(request.state, "role", None)
+        _viewer_name = getattr(request.state, "username", None)
+        if not _viewer_name:
+            _ui = getattr(request.state, "user_info", None) or {}
+            _viewer_name = _ui.get("username")
+            _viewer_role = _viewer_role or _ui.get("role")
+        if str(_viewer_role or "") not in ("admin", "superadmin"):
+            entries = [
+                e
+                for e in entries
+                if str(e.get("user_id") or "") == str(_viewer_name or "")
+            ]
+    except Exception:
+        entries = []
     # Apply filters
     if level:
         entries = [e for e in entries if e.get("level") == level]

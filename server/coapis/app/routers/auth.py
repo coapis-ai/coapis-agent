@@ -291,6 +291,16 @@ async def update_profile(request: Request, payload: UpdateProfileRequest):
     ):
         raise HTTPException(status_code=400, detail="更新失败，请检查当前密码")
 
+    # P2-4 (2026-12-30 audit): credential change kills previously issued
+    # tokens — a stolen token must not survive a password change.
+    if payload.new_password:
+        try:
+            from ..auth import set_token_epoch
+
+            set_token_epoch(username)
+        except Exception:  # never fail the profile update over revocation
+            logger.warning("token epoch bump failed for %s", username, exc_info=True)
+
     return {"message": "资料已更新"}
 
 
@@ -330,6 +340,14 @@ async def delete_a_user(request: Request, username: str):
 
     if not delete_user(username):
         raise HTTPException(status_code=404, detail="用户不存在")
+
+    # P2-4 (2026-12-30 audit): deleted user's tokens die immediately.
+    try:
+        from ..auth import revoke_all_tokens_for_user
+
+        revoke_all_tokens_for_user(username)
+    except Exception:
+        logger.warning("token revocation failed for %s", username, exc_info=True)
 
     return {"message": f"用户 {username} 已删除"}
 

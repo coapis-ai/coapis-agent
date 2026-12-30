@@ -77,6 +77,8 @@ from coapis.agents.runtime_dependency import (
 from coapis.agents.utils.usage_tracker import record_tool_call
 from coapis.agents.utils.tool_call_guard import report_loop_verdict
 from coapis.agents import native_loop_detection as _nld
+from coapis.agents import native_security_gates as _nsg
+from coapis.agents import native_approval_pump as _nap
 # v1 模块级纯函数（无实例依赖，可直接复用；import react_agent 已实测无循环依赖）
 from coapis.plan.delivery import (
     _detect_soft_failure,
@@ -199,6 +201,41 @@ class CoApisActingMiddleware(MiddlewareBase):
         if guard_msg is not None:
             yield ToolResponse(content=[TextBlock(text=guard_msg)], state="success")
             return
+
+        # 4.7) Tool security gates (W2.4 phase-1, 2026-12-30 audit P0):
+        # ToolCallMonitor / InputGuardEngine / UnifiedToolGuardEngine —
+        # v1 ToolGuardMixin._acting parity. The native track previously
+        # ran with NONE of the three (COAPIS_AGENT_NATIVE=1 has been the
+        # runtime track since 2026-12-23, so the whole command-policy
+        # layer was inert in production traffic).
+        sec = _nsg.security_gate_check(agent, tool_call, tool_name)
+        if sec is not None:
+            sec_kind, sec_payload = sec
+            if sec_kind == "approval":
+                # W2.4 第二阶段：审批泵（v1 _acting_with_approval 对位）。
+                # None = 已批准 → 落回下方正常执行链；ToolResponse =
+                # 拒绝/超时 → 短路喂回模型。泵自身故障退回第一阶段
+                # 硬阻断文本（fail-closed，不因泵挂掉而放行高危命令）。
+                try:
+                    blocked_resp = await _nap.request_approval(
+                        agent, tool_call, tool_name, sec_payload,
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.warning(
+                        "acting: approval pump failed, fail-closed tool=%s",
+                        tool_name, exc_info=True,
+                    )
+                    blocked_resp = _error_response(
+                        f"[策略阻断] 工具 '{tool_name}' 命中高危规则，且审批"
+                        "服务暂不可用；请把命令与风险原样告知用户，由用户"
+                        "本人决定。",
+                    )
+                if blocked_resp is not None:
+                    yield blocked_resp
+                    return
+            else:
+                yield _error_response(sec_payload)
+                return
 
         # 5) 循环保护（连续同工具超阈值）
         loop_msg = self._loop_guard(agent, tool_name)

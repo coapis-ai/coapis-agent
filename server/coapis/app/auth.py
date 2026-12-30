@@ -84,11 +84,16 @@ def _ensure_auth_dir() -> None:
 
 def _load_auth_data() -> dict:
     _ensure_auth_dir()
-    data = safe_read_json(AUTH_FILE, default={"jwt_secret": "", "revoked_tokens": {}})
+    data = safe_read_json(
+        AUTH_FILE,
+        default={"jwt_secret": "", "revoked_tokens": {}, "token_epochs": {}},
+    )
     if "jwt_secret" not in data:
         data["jwt_secret"] = ""
     if "revoked_tokens" not in data:
         data["revoked_tokens"] = {}
+    if "token_epochs" not in data:
+        data["token_epochs"] = {}
     return data
 
 
@@ -203,6 +208,17 @@ def verify_token(token: str) -> Optional[str]:
         jti = payload.get("jti")
         if jti and _is_token_revoked(jti):
             return None
+        # P2-4 (2026-12-30 audit): per-user credential epoch — tokens
+        # issued before the user's last credential change are dead.
+        # Legacy tokens without iat keep working until natural expiry.
+        iat = payload.get("iat")
+        if iat:
+            try:
+                epoch = _get_token_epoch(str(payload.get("sub") or ""))
+            except Exception:
+                epoch = 0
+            if epoch and int(iat) < epoch:
+                return None
         return payload.get("sub")
     except (json.JSONDecodeError, KeyError, ValueError, TypeError):
         return None
@@ -216,6 +232,35 @@ def verify_token(token: str) -> Optional[str]:
 def _is_token_revoked(jti: str) -> bool:
     data = _load_auth_data()
     return jti in data.get("revoked_tokens", {})
+
+
+def _get_token_epoch(username: str) -> int:
+    """Per-user credential-epoch timestamp (0 = never rotated)."""
+    if not username:
+        return 0
+    data = _load_auth_data()
+    try:
+        return int((data.get("token_epochs") or {}).get(username) or 0)
+    except Exception:
+        return 0
+
+
+def set_token_epoch(username: str) -> int:
+    """Invalidate every token issued before now for ``username``.
+
+    Returns the new epoch.  Call after a password change / admin reset /
+    user deletion.  Tokens carry ``iat``; verify_token rejects iat < epoch.
+    Same-second issuance edge: a token created in the same second as the
+    bump stays valid (iat == epoch) — a <=1s window, accepted.
+    """
+    if not username:
+        return 0
+    epoch = int(time.time())
+    data = _load_auth_data()
+    epochs = data.setdefault("token_epochs", {})
+    epochs[str(username)] = epoch
+    _save_auth_data(data)
+    return epoch
 
 
 def revoke_token(token: str) -> bool:
@@ -241,14 +286,14 @@ def revoke_all_tokens_for_user(username: str) -> int:
 
     Returns number of tokens revoked.
     """
-    # This requires scanning all stored tokens - simplified approach:
-    # Change the JWT secret, which invalidates all tokens
-    data = _load_auth_data()
-    old_secret = data.get("jwt_secret", "")
-    # We don't change the secret (would invalidate ALL users)
-    # Instead, we add username to a blocklist
-    # For now, just return 0 - proper implementation needs token storage
-    return 0
+    # 2026-12-30: was a no-op stub ("proper implementation needs token
+    # storage").  Now bumps the per-user credential epoch: every token
+    # with iat < epoch fails verification.  Single-session logout still
+    # uses revoke_token (jti blacklist).
+    if not username:
+        return 0
+    set_token_epoch(username)
+    return 1
 
 
 # ---------------------------------------------------------------------------

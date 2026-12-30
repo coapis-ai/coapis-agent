@@ -452,6 +452,15 @@ async def update_user(
     # 1) JSON user_store（认证源头，最优先）
     if payload.password is not None:
         _sync_user_store_password(username, payload.password)
+        # P2-4 (2026-12-30 audit): admin reset kills the user's old tokens.
+        try:
+            from ...auth import set_token_epoch
+
+            set_token_epoch(username)
+        except Exception:
+            logger.warning(
+                "token epoch bump failed for %s", username, exc_info=True,
+            )
     if payload.role is not None:
         _sync_user_store_role(username, payload.role)
 

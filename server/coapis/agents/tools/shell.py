@@ -51,6 +51,35 @@ from ...config.context import (
 )
 
 
+def _check_cwd_scope(cwd) -> Optional[str]:
+    """Return a refusal message when ``cwd`` targets another user's workspace.
+
+    P1-1b (2026-12-30 security audit): defense-in-depth under the engine's
+    cross-workspace layer.  Only paths inside WORKSPACES_DIR are judged
+    here; anything outside the multi-user tree is left to the engine/path
+    layers.  Fail-open on resolver errors.
+    """
+    if cwd is None:
+        return None
+    try:
+        from ...constant import WORKSPACES_DIR
+
+        cwd_r = Path(cwd).expanduser().resolve()
+        ws_r = Path(WORKSPACES_DIR).expanduser().resolve()
+        if not (cwd_r == ws_r or ws_r in cwd_r.parents):
+            return None  # outside the user-workspace tree
+        cur = get_current_workspace_dir()
+        own_r = Path(cur).expanduser().resolve() if cur else None
+        if own_r is not None and (cwd_r == own_r or own_r in cwd_r.parents):
+            return None
+        return (
+            f"cwd was rejected: {cwd_r} is outside the current user's workspace. "
+            "Only run commands inside your own workspace directory."
+        )
+    except Exception:
+        return None  # fail-open
+
+
 def _set_child_resource_limits() -> None:
     """Set resource limits for child shell processes (preexec_fn).
 
@@ -402,6 +431,14 @@ async def execute_shell_command(
         working_dir = cwd
     else:
         working_dir = get_current_workspace_dir() or WORKING_DIR
+
+    # P1-1b defense-in-depth (2026-12-30 audit): an explicitly provided cwd
+    # must not point into another user's workspace. The engine's
+    # cross-workspace layer is the primary gate; this backstop also covers
+    # internal/direct invocations that bypass the tool-guard pipeline.
+    _cwd_refusal = _check_cwd_scope(cwd)
+    if _cwd_refusal:
+        return ToolResponse([TextBlock(type="text", text=_cwd_refusal)])
 
     # Ensure the venv Python is on PATH for subprocesses
     env = os.environ.copy()

@@ -6,8 +6,9 @@
  *     error/审批钉在卡外，heartbeat/未知跳过；
  *  2. **何时折**：至少一个步骤就折（2026-12-29 小蜜蜂新拍板：流式中也折，
  *     卡片一开始就显示、步骤在卡内依次追加）；纯文本回答走 fallback 原样渲染；
- *  3. **折叠卡交互**：摘要头显示「执行过程 · N 步」，默认展开，点击收起
- *     卸载步骤内容（懒挂载），再点展开；
+ *  3. **折叠卡交互**：摘要头显示「执行过程 · N 步」，流式中默认展开，点击
+ *     收起卸载步骤内容（懒挂载），再点展开；2026-12-30 小蜜蜂拍板：收尾
+ *     正文出现或运行终态 → 自动收缩；刷新挂载即收缩；手动开合后尊重用户；
  *  4. **深导入存在性**：Message/Tool/Reasoning/Error/Actions/Builder 都是
  *     SDK 内部组件，深导入路径变了即红（SDK 升级哨兵）。
  *
@@ -196,7 +197,7 @@ describe("renderCoApisResponse 入口", () => {
     expect(screen.getByTestId("message-msg-1")).toBeInTheDocument();
   });
 
-  it("过程正文展开才挂载、收尾正文常驻（正文不离卡）", () => {
+  it("已完成+有收尾正文 → 挂载即收缩（2026-12-30 拍板③刷新场景），展开才挂载过程正文", () => {
     const data = {
       id: "run-2",
       status: AgentScopeRuntimeRunStatus.Completed,
@@ -223,10 +224,17 @@ describe("renderCoApisResponse 入口", () => {
     render(
       <>{renderCoApisResponse({ data, fallback: () => <div>fallback</div> })}</>,
     );
-    // 默认展开：过程正文立即挂载、收尾正文常驻
+    // 默认收缩（有收尾正文 → autoCollapse）：过程正文未挂载（懒挂载）
+    expect(screen.queryByTestId("steps-fold-body")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("message-m-pre")).not.toBeInTheDocument();
+    // 收尾正文常驻卡外
+    expect(screen.getByTestId("message-m-post")).toBeInTheDocument();
+    // 点展开：过程正文挂载
+    fireEvent.click(screen.getByTestId("steps-fold-header"));
+    expect(screen.getByTestId("steps-fold-body")).toBeInTheDocument();
     expect(screen.getByTestId("message-m-pre")).toBeInTheDocument();
     expect(screen.getByTestId("message-m-post")).toBeInTheDocument();
-    // 点收起：过程正文卸载，收尾正文仍常驻
+    // 再点收起：过程正文卸载，收尾正文仍常驻
     fireEvent.click(screen.getByTestId("steps-fold-header"));
     expect(screen.queryByTestId("message-m-pre")).not.toBeInTheDocument();
     expect(screen.getByTestId("message-m-post")).toBeInTheDocument();
@@ -261,7 +269,7 @@ describe("renderCoApisResponse 入口", () => {
 });
 
 describe("StepsFoldCard 折叠交互", () => {
-  it("摘要头显示「执行过程 · N 步」，默认收起，点击展开挂载步骤，再点收起", async () => {
+  it("摘要头显示「执行过程 · N 步」，未传 autoCollapse 时默认展开，点击收起卸载步骤，再点展开", async () => {
     const { default: StepsFoldCard } = await import("../ResponseStepsFold");
     const steps = [
       msg("t1", AgentScopeRuntimeMessageType.PLUGIN_CALL),
@@ -299,6 +307,138 @@ describe("StepsFoldCard 折叠交互", () => {
     expect(screen.getByTestId("message-m1")).toBeInTheDocument();
     expect(screen.getByTestId("tool-t1")).toBeInTheDocument();
     expect(screen.getByText("1 步")).toBeInTheDocument();
+  });
+});
+
+describe("自动收缩（2026-12-30 小蜜蜂拍板②③）", () => {
+  const stepOnly = {
+    id: "run-3",
+    status: AgentScopeRuntimeRunStatus.InProgress,
+    output: [
+      {
+        id: "call-3",
+        type: AgentScopeRuntimeMessageType.PLUGIN_CALL,
+        content: [
+          { type: "data", data: { call_id: "call-3", name: "web_search", arguments: "" } },
+        ],
+      },
+    ],
+  };
+  const withClosing = {
+    ...stepOnly,
+    output: [
+      ...stepOnly.output,
+      {
+        id: "m-close",
+        type: AgentScopeRuntimeMessageType.MESSAGE,
+        content: [{ type: "text", text: "收尾正文" }],
+      },
+    ],
+  };
+  const renderData = (data: { id: string; status: AgentScopeRuntimeRunStatus; output: unknown[] }) =>
+    render(<>{renderCoApisResponse({ data, fallback: () => <div>fallback</div> })}</>);
+
+  it("流式中无收尾正文 → 默认展开，步骤在卡内挂载", () => {
+    renderData(stepOnly);
+    expect(screen.getByTestId("steps-fold-body")).toBeInTheDocument();
+    expect(screen.getByTestId("tool-call-3")).toBeInTheDocument();
+  });
+
+  it("收尾正文出现（流式 → texts 非空）→ 自动收缩，收尾正文常驻卡外", () => {
+    const { rerender } = render(
+      <>{renderCoApisResponse({ data: stepOnly, fallback: () => <div>fallback</div> })}</>,
+    );
+    expect(screen.getByTestId("steps-fold-body")).toBeInTheDocument();
+    rerender(
+      <>{renderCoApisResponse({ data: withClosing, fallback: () => <div>fallback</div> })}</>,
+    );
+    // 自动收缩：卡体卸载，摘要头保留，收尾正文常驻卡外
+    expect(screen.queryByTestId("steps-fold-body")).not.toBeInTheDocument();
+    expect(screen.getByTestId("steps-fold-header")).toBeInTheDocument();
+    expect(screen.getByTestId("message-m-close")).toBeInTheDocument();
+  });
+
+  it("用户手动开合过后 → 收尾正文到达不强制收缩（尊重用户选择）", () => {
+    const { rerender } = render(
+      <>{renderCoApisResponse({ data: stepOnly, fallback: () => <div>fallback</div> })}</>,
+    );
+    fireEvent.click(screen.getByTestId("steps-fold-header")); // 手动收起
+    fireEvent.click(screen.getByTestId("steps-fold-header")); // 手动展开 → userToggled
+    rerender(
+      <>{renderCoApisResponse({ data: withClosing, fallback: () => <div>fallback</div> })}</>,
+    );
+    // 尊重用户选择：保持展开，不被自动收缩强制收起
+    expect(screen.getByTestId("steps-fold-body")).toBeInTheDocument();
+  });
+
+  it("终态但无收尾正文（failed）→ 挂载即收缩", () => {
+    renderData({ ...stepOnly, status: AgentScopeRuntimeRunStatus.Failed });
+    expect(screen.queryByTestId("steps-fold-body")).not.toBeInTheDocument();
+    expect(screen.getByTestId("steps-fold-header")).toBeInTheDocument();
+  });
+
+  it("挂载即收缩场景下摘要头计数正确（刷新历史）", () => {
+    renderData(withClosing);
+    expect(screen.getByTestId("steps-fold-header")).toBeInTheDocument();
+    expect(screen.getByText("1 步")).toBeInTheDocument();
+    expect(screen.queryByTestId("steps-fold-body")).not.toBeInTheDocument();
+  });
+});
+
+describe("收缩缩宽 / 展开满宽（2026-12-30 小蜜蜂拍板④）", () => {
+  const streaming = {
+    id: "run-w1",
+    status: AgentScopeRuntimeRunStatus.InProgress,
+    output: [
+      {
+        id: "call-w1",
+        type: AgentScopeRuntimeMessageType.PLUGIN_CALL,
+        content: [
+          { type: "data", data: { call_id: "call-w1", name: "web_search", arguments: "" } },
+        ],
+      },
+    ],
+  };
+  type WData = {
+    id: string;
+    status: AgentScopeRuntimeRunStatus;
+    output: unknown[];
+  };
+  const renderW = (data: WData) =>
+    render(<>{renderCoApisResponse({ data, fallback: () => <div>fallback</div> })}</>);
+
+  it("展开态 data-open=true；手动收缩变 false；再展开恢复 true", () => {
+    renderW(streaming);
+    expect(screen.getByTestId("steps-fold-card")).toHaveAttribute("data-open", "true");
+    fireEvent.click(screen.getByTestId("steps-fold-header"));
+    expect(screen.getByTestId("steps-fold-card")).toHaveAttribute("data-open", "false");
+    fireEvent.click(screen.getByTestId("steps-fold-header"));
+    expect(screen.getByTestId("steps-fold-card")).toHaveAttribute("data-open", "true");
+  });
+
+  it("自动收缩（收尾正文出现）后 data-open=false，联动 CSS 缩为 chip 宽", () => {
+    const withClosing: WData = {
+      ...streaming,
+      output: [
+        ...streaming.output,
+        {
+          id: "m-w-close",
+          type: AgentScopeRuntimeMessageType.MESSAGE,
+          content: [{ type: "text", text: "收尾正文" }],
+        },
+      ],
+    };
+    const { rerender } = render(
+      <>{renderCoApisResponse({ data: streaming, fallback: () => <div>fallback</div> })}</>,
+    );
+    expect(screen.getByTestId("steps-fold-card")).toHaveAttribute("data-open", "true");
+    rerender(<>{renderCoApisResponse({ data: withClosing, fallback: () => <div>fallback</div> })}</>);
+    expect(screen.getByTestId("steps-fold-card")).toHaveAttribute("data-open", "false");
+  });
+
+  it("刷新历史（挂载即收缩）data-open=false", () => {
+    renderW({ ...streaming, status: AgentScopeRuntimeRunStatus.Completed });
+    expect(screen.getByTestId("steps-fold-card")).toHaveAttribute("data-open", "false");
   });
 });
 

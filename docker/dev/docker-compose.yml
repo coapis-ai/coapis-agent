@@ -18,6 +18,13 @@ services:
       dockerfile: server/deploy/Dockerfile
       target: full
     container_name: coapis-server-dev
+    # 2026-12-30 security audit batch-2: privilege-escalation guard +
+    # capability trim (root-in-container stays, but no setuid binaries
+    # and no NET_RAW/Admin/etc.; volumes keep root-owned writes working)
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     ports:
       - "127.0.0.1:4308:8000"  # 2026-12-29 P2: host-local only; edge is nginx
     volumes:

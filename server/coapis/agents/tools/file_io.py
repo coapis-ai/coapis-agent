@@ -41,7 +41,28 @@ from ...config.context import (
 from ...constant import WORKING_DIR, TRUNCATION_NOTICE_MARKER
 
 
+def _enforce_scope(resolved: str) -> str:
+    """Post-resolution boundary re-check (2026-12-30 security audit P0-1).
+
+    ``path_denied`` only judges absolute *inputs*; relative joins such as
+    ``../../other-user/MEMORY.md`` used to walk straight out of the
+    workspace.  Every resolver exit funnels through here: the resolved
+    target must stay inside the whitelist roots (own workspace tree,
+    user-level workspace root, folder ref, media dir).
+    """
+    from coapis.agents.tools._path_scope import denied_after_resolve
+
+    if denied_after_resolve(resolved):
+        raise ValueError(f"路径越界（超出白名单根）: {resolved}")
+    return resolved
+
+
 def _resolve_file_path(file_path: str) -> str:
+    """READ resolver: resolve, then re-check the resolved target (P0-1)."""
+    return _enforce_scope(_resolve_file_path_unchecked(file_path))
+
+
+def _resolve_file_path_unchecked(file_path: str) -> str:
     """Resolve file path for READ operations: use absolute path as-is,
     resolve relative path from current workspace/files/ or WORKING_DIR/files/.
 
@@ -108,6 +129,11 @@ def _resolve_file_path(file_path: str) -> str:
 
 
 async def _resolve_write_path(file_path: str) -> str:
+    """WRITE resolver: resolve, then re-check the resolved target (P0-1)."""
+    return _enforce_scope(await _resolve_write_path_unchecked(file_path))
+
+
+async def _resolve_write_path_unchecked(file_path: str) -> str:
     """Resolve file path for WRITE operations.
 
     Priority rules:

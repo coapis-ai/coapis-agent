@@ -17,7 +17,10 @@
  *
  * 折叠卡：
  *   - 摘要头「🔧 执行过程 · N 步」+ chevron，点击展开/收起；
- *   - 完成后默认收起；**懒挂载**——收起时不渲染步骤内容，展开才 mount
+ *   - 自动收缩（2026-12-30 小蜜蜂拍板）：收尾正文出现（texts 非空）或运行
+ *     终态（maybeDone）→ 自动收起；刷新加载历史时挂载即收起（无闪烁）；
+ *     流式中默认展开、步骤在卡内依次追加；用户手动开合过则尊重其选择。
+ *     **懒挂载**——收起时不渲染步骤内容，展开才 mount
  *     （顺带缓解 Tool.js 注释里"30 历史卡 = 60 编辑器锁 UI"的性能问题）；
  *   - 卡内逐项复用 SDK 同款 Tool / Reasoning 组件（中文动词标签、审批卡、
  *     DeepThinking 全部保留）。
@@ -29,7 +32,7 @@
  * （全部 export default），与 Chat/index.tsx:35 深导入 ChatAnywhereMessagesContext
  * 同款先例；契约测试锁"深导入组件存在且为函数"，SDK 升级即红。
  */
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Avatar, Flex } from "antd";
 import { ToolOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
@@ -41,6 +44,7 @@ import Actions from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentSc
 import AgentScopeRuntimeResponseBuilder from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/Response/Builder";
 import {
   AgentScopeRuntimeMessageType,
+  AgentScopeRuntimeRunStatus,
 } from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/types.js";
 import { useChatAnywhereOptions } from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/Context/ChatAnywhereOptionsContext";
 import type { IAgentScopeRuntimeMessage } from "@agentscope-ai/chat/lib/AgentScopeRuntimeWebUI/core/AgentScopeRuntime/types";
@@ -138,18 +142,35 @@ export function shouldFoldResponse(
 }
 
 /** 折叠卡：摘要头 + 懒挂载的步骤列表。 */
-const StepsFoldCard: React.FC<{ items: MergedMessage[]; stepCount: number }> = ({
+const StepsFoldCard: React.FC<{
+  items: MergedMessage[];
+  stepCount: number;
+  /** 收尾正文已出现或运行终态 → 自动收缩（2026-12-30 拍板）。 */
+  autoCollapse?: boolean;
+}> = ({
   items,
   stepCount,
+  autoCollapse = false,
 }) => {
-  const [open, setOpen] = useState(true);
+  // 2026-12-30 小蜜蜂拍板②③：完成后自动收缩 + 刷新默认收缩。
+  // autoCollapse 为真时挂载即收起（刷新历史无展开闪烁）；流式中由假转真
+  // 时经 effect 自动收起；用户手动点过开合（userToggledRef）则尊重其选择。
+  const [open, setOpen] = useState(!autoCollapse);
+  const userToggledRef = useRef(false);
+  useEffect(() => {
+    if (autoCollapse && !userToggledRef.current) setOpen(false);
+  }, [autoCollapse]);
+  const handleToggle = () => {
+    userToggledRef.current = true;
+    setOpen((v) => !v);
+  };
   const { t } = useTranslation();
   return (
-    <div className={styles.foldCard} data-testid="steps-fold-card" data-fold-card="">
+    <div className={styles.foldCard} data-testid="steps-fold-card" data-fold-card="" data-open={open ? "true" : "false"}>
       <button
         type="button"
         className={styles.foldHeader}
-        onClick={() => setOpen((v) => !v)}
+        onClick={handleToggle}
         aria-expanded={open}
         data-testid="steps-fold-header"
       >
@@ -200,6 +221,13 @@ const CoApisFoldedResponse: React.FC<{
   );
   const avatarUrl = typeof avatar === "string" ? avatar : "";
   const nickText = typeof nick === "string" ? nick : "";
+  // 2026-12-30 拍板②：收尾正文出现（最后一步之后已有 MESSAGE）或运行终态
+  // → 折叠卡自动收缩。texts 非空即"正文开始"，与用户描述的同时机一致。
+  const autoCollapse =
+    groups.texts.length > 0 ||
+    AgentScopeRuntimeResponseBuilder.maybeDone(
+      data as unknown as { status: AgentScopeRuntimeRunStatus },
+    );
   return (
     <>
       {avatarUrl ? (
@@ -208,7 +236,11 @@ const CoApisFoldedResponse: React.FC<{
           {nickText ? <span>{nickText}</span> : null}
         </Flex>
       ) : null}
-      <StepsFoldCard items={groups.foldItems} stepCount={groups.steps.length} />
+      <StepsFoldCard
+        items={groups.foldItems}
+        stepCount={groups.steps.length}
+        autoCollapse={autoCollapse}
+      />
       {groups.texts.map((m) => (
         <Message data={m as unknown as SdkMessageData} key={m.id} />
       ))}

@@ -31,6 +31,7 @@ __all__ = [
     "user_context_present",
     "within_roots",
     "path_denied",
+    "denied_after_resolve",
 ]
 
 
@@ -110,3 +111,58 @@ def path_denied(raw: str) -> bool:
     if not text or not os.path.isabs(text):
         return False
     return not within_roots(Path(text))
+
+
+def denied_after_resolve(raw: str) -> bool:
+    """True when the *resolved* target escapes the whitelist roots.
+
+    ``path_denied`` only judges absolute-path *inputs*; this is the
+    post-resolution chokepoint for callers that join user input onto a
+    base directory (relative paths with ``..`` segments, folder-ref
+    joins, session-dir layouts).  Resolution follows symlinks, so a link
+    inside the workspace pointing outside is caught here too.
+
+    Roots = :func:`allowed_roots` plus the caller's *user-level*
+    workspace root (``workspaces/{username}``), mirroring the engine's
+    cross-workspace layer so a sub-agent workspace does not break
+    legitimate same-user cross-agent access.  Legacy-lenient (False)
+    when no user context or no roots are configured, same as
+    ``path_denied``.
+    """
+    if not user_context_present():
+        return False
+    text = (raw or "").strip()
+    if not text:
+        return False
+    try:
+        rp = Path(text).expanduser().resolve()
+    except (OSError, ValueError):
+        return False  # unresolvable -> let the caller's own open() fail
+    roots: List[Path] = list(allowed_roots())
+    try:
+        username = None
+        try:
+            from ...config.session_context import get_current_username
+
+            username = get_current_username()
+        except Exception:
+            username = None
+        if not username:
+            from ...config.context import get_current_username as _gcu
+
+            username = _gcu()
+        if username:
+            from ...config.config import derive_workspace_dir
+
+            roots.append(Path(derive_workspace_dir(f"user:{username}")))
+    except Exception:
+        pass
+    if not roots:
+        return False
+    resolved_roots: List[Path] = []
+    for r in roots:
+        try:
+            resolved_roots.append(Path(r).resolve())
+        except OSError:
+            resolved_roots.append(Path(r))
+    return not any(rp == r or r in rp.parents for r in resolved_roots)

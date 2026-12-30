@@ -149,6 +149,8 @@ _SENSITIVE_FILE_NAMES: frozenset[str] = frozenset({
     "Dockerfile",
     # CoApis internal
     ".coapis.secret",
+    # JWT master key + token revocation list (2026-12-30 audit P0-2)
+    "auth.json",
     # Config files that may contain secrets
     "config.yaml", "config.yml", "config.json",
     "credentials.json", "service-account.json",

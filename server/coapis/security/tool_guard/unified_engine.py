@@ -825,7 +825,349 @@ class UnifiedToolGuardEngine:
     # Core: process_command
     # ------------------------------------------------------------------
 
-    def process_command(
+    def process_command(self, tool_name: str, params: dict[str, Any]) -> dict[str, Any]:
+        """Public entry: full pipeline + cross-workspace escalation (P1-1a).
+
+        2026-12-30 security audit: any call referencing an absolute path
+        inside another user's workspace (under WORKSPACES_DIR) is escalated
+        — non-admin owner -> block, admin -> confirm (approval flow decides).
+        The original three-layer pipeline is preserved verbatim in
+        ``_process_command_impl``; this wrapper only ever tightens.
+        """
+        result = self._process_command_impl(tool_name, params)
+        try:
+            violations = self._cross_workspace_violations(tool_name, params)
+        except Exception:  # defensive: never wedge a tool call on the wrapper
+            violations = []
+        if violations:
+            current = str(result.get("action", "allow"))
+            new_action = _max_action(current, self._cross_workspace_action())
+            if new_action != current:
+                result["action"] = new_action
+                if new_action == "block":
+                    result["level"] = "L4"
+                elif (
+                    new_action == "confirm"
+                    and str(result.get("level") or "") in ("", "L0", "L1", "L2")
+                ):
+                    result["level"] = "L3"
+                rules = result.setdefault("matched_rules", [])
+                if not any(
+                    isinstance(r, dict) and str(r.get("id")) == "XWORKSPACE_CROSS_USER"
+                    for r in rules
+                ):
+                    rules.append({
+                        "id": "XWORKSPACE_CROSS_USER",
+                        "severity": "HIGH",
+                        "description": "path references another user's workspace",
+                        "matched_text": "; ".join(violations[:3])[:200],
+                    })
+                reason = str(result.get("reason") or "")
+                xw_reason = "cross_workspace: " + ", ".join(violations[:3])[:160]
+                result["reason"] = f"{reason}; {xw_reason}" if reason else xw_reason
+                try:
+                    self._audit_log_safely(
+                        new_action,
+                        None,
+                        f"{tool_name} xw: {'; '.join(violations[:3])[:200]}",
+                        str(result.get("level") or "L3"),
+                        "cross_workspace",
+                        [],
+                        [],
+                    )
+                except Exception:
+                    pass
+        # 2026-12-30 audit P0-2 / P1: protected system paths (second net).
+        try:
+            sysviol = self._system_dir_violations(tool_name, params)
+        except Exception:  # defensive: never wedge a tool call on the wrapper
+            sysviol = []
+        if sysviol:
+            current = str(result.get("action", "allow"))
+            new_action = _max_action(current, self._cross_workspace_action())
+            if new_action != current:
+                result["action"] = new_action
+                if new_action == "block":
+                    result["level"] = "L4"
+                elif (
+                    new_action == "confirm"
+                    and str(result.get("level") or "") in ("", "L0", "L1", "L2")
+                ):
+                    result["level"] = "L3"
+            # Attribute the finding even when the pipeline already sits at
+            # or above the target action (e.g. the sensitive-path layer
+            # confirmed first) — provenance must not depend on who fires.
+            rules = result.setdefault("matched_rules", [])
+            if not any(
+                isinstance(r, dict) and str(r.get("id")) == "SYSDIR_PROTECTED"
+                for r in rules
+            ):
+                rules.append({
+                    "id": "SYSDIR_PROTECTED",
+                    "severity": "HIGH",
+                    "description": "path touches a protected system location",
+                    "matched_text": "; ".join(sysviol[:3])[:200],
+                })
+            reason = str(result.get("reason") or "")
+            sd_reason = "system_dir: " + ", ".join(sysviol[:3])[:160]
+            result["reason"] = f"{reason}; {sd_reason}" if reason else sd_reason
+            try:
+                self._audit_log_safely(
+                    new_action,
+                    None,
+                    f"{tool_name} sysdir: {'; '.join(sysviol[:3])[:200]}",
+                    str(result.get("level") or "L3"),
+                    "system_dir",
+                    [],
+                    [],
+                )
+            except Exception:
+                pass
+        return result
+
+    def _cross_workspace_violations(self, tool_name: str, params: dict[str, Any]) -> list[str]:
+        """Absolute paths under WORKSPACES_DIR belonging to another user.
+
+        Scans the shell command string (shlex path extraction) plus every
+        top-level string parameter starting with ``/``.  Nested structures
+        (e.g. MCP argument bags) are intentionally not scanned here — the
+        file-path guardian layer still covers its known tool schemas.
+        Fail-open: missing owner or any resolver error yields ``[]``.
+        """
+        owner = ""
+        try:
+            owner = str((getattr(self, "_context", None) or {}).get("owner") or "")
+        except Exception:
+            owner = ""
+        if not owner:
+            return []
+        try:
+            import os as _os
+
+            from coapis.constant import WORKSPACES_DIR
+            from coapis.config.config import derive_workspace_dir
+
+            ws_root = _os.path.realpath(str(WORKSPACES_DIR))
+            own_root = _os.path.realpath(str(derive_workspace_dir(f"user:{owner}")))
+
+            candidates: list[str] = []
+            cmd = params.get("command")
+            if isinstance(cmd, str) and cmd.strip():
+                try:
+                    # 2026-12-30 audit P1-2: expand $VAR/${VAR} *before*
+                    # shlex extraction — ``$HOME/../../workspaces/bob/x``
+                    # used to hide from the absolute-path collector.
+                    candidates.extend(
+                        _extract_paths_from_command(_os.path.expandvars(cmd)),
+                    )
+                except Exception:
+                    pass
+            # 2026-12-30 audit P1: scan executable code payloads for
+            # embedded absolute paths — code_exec's ``code`` argument never
+            # passes through path_denied (the tool only checks file_path).
+            # Free text in documents/content is deliberately NOT scanned.
+            if tool_name in ("code_exec", "code_runner"):
+                code_val = params.get("code")
+                if isinstance(code_val, str) and code_val:
+                    for _m in re.finditer(
+                        r"(?<![\w.~/-])(/[A-Za-z0-9_][A-Za-z0-9_./@+-]*)",
+                        code_val,
+                    ):
+                        candidates.append(_m.group(1))
+            for val in params.values():
+                if isinstance(val, str) and val.startswith("/"):
+                    candidates.append(val)
+
+            violations: list[str] = []
+            seen: set[str] = set()
+            for cand in candidates:
+                if not cand.startswith("/"):
+                    continue
+                try:
+                    rp = _os.path.realpath(_os.path.expanduser(cand))
+                except OSError:
+                    continue
+                under_root = rp == ws_root or rp.startswith(ws_root + _os.sep)
+                in_own = rp == own_root or rp.startswith(own_root + _os.sep)
+                if under_root and not in_own and rp not in seen:
+                    seen.add(rp)
+                    violations.append(cand)
+            return violations
+        except Exception as exc:
+            logger.debug("cross-workspace check skipped: %s", exc)
+            return []
+
+    # ── 2026-12-30 security audit P0-2 / P1: protected system paths ──────
+
+    # Tools whose named parameters denote a *write* destination.
+    _WRITE_PATH_PARAMS = {
+        "write_file": ("file_path",),
+        "edit_file": ("file_path",),
+        "append_file": ("file_path",),
+        "code_exec": ("file_path",),
+    }
+    # Roots where a *write* by a non-admin agent is a persistent backdoor
+    # (host repo mounts, interpreter, auth material).  Reads of most of
+    # these stay legal; the sensitive-name guardian covers credential
+    # files such as /etc/shadow.
+    _SYSTEM_WRITE_ROOTS = (
+        "/app", "/etc", "/usr", "/root", "/bin", "/sbin", "/lib", "/lib64",
+        "/opt", "/boot",
+    )
+
+    def _system_dir_violations(
+        self, tool_name: str, params: dict[str, Any],
+    ) -> list[str]:
+        """References to SYSTEM_DIR and writes to system roots.
+
+        Two families, fail-open when no owner is resolvable (mirrors the
+        cross-workspace layer):
+
+        * any reference to SYSTEM_DIR (JWT master key ``auth.json``, token
+          revocation list, server config) — a user's agent must not reach
+          the platform's crown jewels through a blind approval;
+        * *writes* whose destination is under a system root — ``>>
+          /app/coapis/...`` used to sit behind a single blind confirm,
+          and the mount is the host repo (persistent code backdoor).
+        """
+        owner = ""
+        try:
+            owner = str((getattr(self, "_context", None) or {}).get("owner") or "")
+        except Exception:
+            owner = ""
+        if not owner:
+            return []
+        try:
+            import os as _os
+
+            from coapis.constant import SYSTEM_DIR
+
+            sys_root = _os.path.realpath(str(SYSTEM_DIR))
+            violations: list[str] = []
+            seen: set[str] = set()
+
+            candidates: list[str] = []
+            cmd = params.get("command")
+            if isinstance(cmd, str) and cmd.strip():
+                try:
+                    candidates.extend(
+                        _extract_paths_from_command(_os.path.expandvars(cmd)),
+                    )
+                except Exception:
+                    pass
+            if tool_name in ("code_exec", "code_runner"):
+                code_val = params.get("code")
+                if isinstance(code_val, str) and code_val:
+                    for _m in re.finditer(
+                        r"(?<![\w.~/-])(/[A-Za-z0-9_][A-Za-z0-9_./@+-]*)",
+                        code_val,
+                    ):
+                        candidates.append(_m.group(1))
+            for val in params.values():
+                if isinstance(val, str) and val.startswith("/"):
+                    candidates.append(val)
+
+            def _under(rp: str, roots) -> bool:
+                return any(
+                    rp == root or rp.startswith(root + _os.sep) for root in roots
+                )
+
+            # Family 1: any reference under SYSTEM_DIR (read or write).
+            for cand in candidates:
+                if not cand.startswith("/"):
+                    continue
+                try:
+                    rp = _os.path.realpath(_os.path.expanduser(cand))
+                except OSError:
+                    continue
+                if _under(rp, (sys_root,)) and rp not in seen:
+                    seen.add(rp)
+                    violations.append(cand)
+
+            # Family 2: write destinations under protected system roots.
+            write_roots = tuple(
+                _os.path.realpath(r) for r in self._SYSTEM_WRITE_ROOTS
+            )
+            for wt in self._shell_write_targets(
+                cmd if isinstance(cmd, str) else "",
+            ):
+                try:
+                    rp = _os.path.realpath(_os.path.expanduser(wt))
+                except OSError:
+                    continue
+                if _under(rp, write_roots) and rp not in seen:
+                    seen.add(rp)
+                    violations.append(f"write:{wt}")
+            for pname in self._WRITE_PATH_PARAMS.get(tool_name, ()):
+                val = params.get(pname)
+                if isinstance(val, str) and val.startswith("/"):
+                    try:
+                        rp = _os.path.realpath(_os.path.expanduser(val))
+                    except OSError:
+                        continue
+                    if _under(rp, write_roots) and rp not in seen:
+                        seen.add(rp)
+                        violations.append(f"write:{val}")
+            return violations
+        except Exception as exc:
+            logger.debug("system-dir check skipped: %s", exc)
+            return []
+
+    def _shell_write_targets(self, cmd: str) -> list[str]:
+        """Destination paths of shell writes: redirections, cp/mv/tee/dd.
+
+        Heuristic by design — the engine layer is a safety net, not a
+        parser; the file-tool layer keeps its own per-schema checks.
+        Fail-open on anything unparseable.
+        """
+        if not cmd:
+            return []
+        try:
+            import os as _os
+
+            expanded = _os.path.expandvars(cmd)
+            targets: list[str] = []
+            # redirections: > >> (quoted or bare), skip fds like 2>&1
+            for m in re.finditer(r">{1,2}\s*(\"[^\"]*\"|'[^']*'|\S+)", expanded):
+                t = m.group(1).strip("\"'")
+                if t.startswith("/"):
+                    targets.append(t)
+            # cp/mv/install/rsync: last absolute token = destination
+            for m in re.finditer(r"\b(?:cp|mv|install|rsync)\b([^|;&]*)", expanded):
+                abs_toks = [
+                    t.strip("\"'") for t in m.group(1).split() if t.startswith("/")
+                ]
+                if abs_toks:
+                    targets.append(abs_toks[-1])
+            # tee: every absolute argument
+            for m in re.finditer(r"\btee\b([^|;&]*)", expanded):
+                for t in m.group(1).split():
+                    if t.startswith("/"):
+                        targets.append(t.strip("\"'"))
+            # dd of=
+            for m in re.finditer(r"\bof=(/[^\s]+)", expanded):
+                targets.append(m.group(1))
+            return targets
+        except Exception:
+            return []
+
+    def _cross_workspace_action(self) -> str:
+        """``confirm`` for admin/superadmin, ``block`` for everyone else."""
+        role = ""
+        try:
+            role = str((getattr(self, "_context", None) or {}).get("role") or "")
+        except Exception:
+            role = ""
+        if not role:
+            try:
+                from coapis.config.context import get_current_user_role
+
+                role = str(get_current_user_role() or "")
+            except Exception:
+                role = ""
+        return "confirm" if role in ("admin", "superadmin") else "block"
+
+    def _process_command_impl(
         self,
         tool_name: str,
         params: dict[str, Any],

@@ -1,3 +1,11 @@
+# 2026-12-30 audit: redacted access-log format — no query strings.
+# URLs carry ?token=... (EventSource SSE / preview links) and the default
+# combined format logs them in full.  $uri excludes the query string.
+log_format sec_strip '$remote_addr - $remote_user [$time_local] '
+                     '"$request_method $uri $server_protocol" '
+                     '$status $body_bytes_sent "$http_referer" '
+                     '"$http_user_agent" $request_time';
+
 server {
     listen 80;
     server_name localhost;
@@ -9,6 +17,21 @@ server {
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-XSS-Protection "1; mode=block" always;
+
+    # ── 2026-12-30 audit: conservative CSP ──
+    # Only the two highest-value vectors are locked down: script injection
+    # and clickjacking.  default-src/frame-src/connect-src are deliberately
+    # NOT set — the frontend legitimately uses blob:/data: iframes and
+    # previews (webPreview / backup), a strict resource policy would break
+    # them.  script-src 'self' kills inline & unauthorised-origin scripts.
+    add_header Content-Security-Policy "script-src 'self'; object-src 'self'; base-uri 'self'; frame-ancestors 'self';" always;
+
+    # Do not advertise the nginx version (Server header / error pages).
+    server_tokens off;
+
+    # Redacted access log (see log_format above).  Server-level access_log
+    # overrides the http-level default from the stock nginx.conf.
+    access_log /dev/stdout sec_strip;
 
     # ── Gzip ──
     gzip on;
@@ -62,6 +85,10 @@ server {
         add_header Cache-Control "no-cache, no-store, must-revalidate";
         add_header Pragma "no-cache";
         add_header Expires "0";
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-XSS-Protection "1; mode=block" always;
+        add_header Content-Security-Policy "script-src 'self'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
         try_files $uri =404;
     }
 
@@ -69,6 +96,11 @@ server {
     location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff2?)$ {
         expires 1y;
         add_header Cache-Control "public, immutable";
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-XSS-Protection "1; mode=block" always;
+        add_header Content-Security-Policy "script-src 'self'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
+
     }
 
     # ═══════════════════════════════════════════════════════
@@ -84,6 +116,10 @@ server {
         add_header Cache-Control "no-cache, no-store, must-revalidate";
         add_header Pragma "no-cache";
         add_header Expires "0";
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-XSS-Protection "1; mode=block" always;
+        add_header Content-Security-Policy "script-src 'self'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
     }
 
     # ═══════════════════════════════════════════════════════
@@ -119,6 +155,11 @@ server {
         gzip_vary on;
         gzip_types application/javascript text/javascript application/json;
         add_header Cache-Control "public, max-age=2592000, immutable";
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-XSS-Protection "1; mode=block" always;
+        add_header Content-Security-Policy "script-src 'self'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
+
     }
     location ^~ /crazyelem/ {
         proxy_pass http://172.16.6.241:8931/build/web-mobile/;
@@ -133,6 +174,11 @@ server {
         gzip_types application/javascript text/javascript application/json text/css;
         # 入口与无 hash 的游戏代码包不缓存，保证验证看到的是新构建
         add_header Cache-Control "no-store";
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-XSS-Protection "1; mode=block" always;
+        add_header Content-Security-Policy "script-src 'self'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
+
     }
 
     # ═══════════════════════════════════════════════════════
@@ -168,6 +214,11 @@ server {
         proxy_connect_timeout 10s;
         proxy_read_timeout 60s;
         add_header Cache-Control "no-store";
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-XSS-Protection "1; mode=block" always;
+        add_header Content-Security-Policy "script-src 'self'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
+
     }
 }
 

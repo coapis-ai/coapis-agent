@@ -7,6 +7,14 @@
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.04);
   overflow: hidden;
+  /* 2026-12-30 小蜜蜂拍板①：宽度钉死在消息列最大宽，不随内容忽大忽小。
+     SDK 的 bubble-content-wrapper 是 align-items:flex-start 的 flex column，
+     子项默认按内容收缩——执行中思考/工具内容变化时卡片宽度跟着抖
+     （同回复实测卡 577.5px vs 列宽 620px，历史卡最窄 201px）。
+     stretch 让卡片恒等于列宽；width:100% 兜底非 flex 父级场景。 */
+  align-self: stretch;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .foldHeader {
@@ -34,6 +42,15 @@
   align-items: center;
   gap: 6px;
   font-weight: 500;
+}
+
+/* 2026-12-30 小蜜蜂拍板④：收缩态缩至内容宽（小 chip 形态），展开态恢复满列宽。
+   拍板①的 stretch/100% 只约束展开态；属性选择器提特异性覆盖基础规则。
+   fit-content 在 flex 父级（SDK bubble-content-wrapper）与普通块级父级下都收缩。 */
+.foldCard[data-open="false"] {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
 }
 
 .foldCount {

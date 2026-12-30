@@ -126,6 +126,14 @@ async def change_password(
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
     
+    # P2-4 (2026-12-30 audit): password change kills previously issued tokens.
+    try:
+        from ...auth import set_token_epoch
+
+        set_token_epoch(username)
+    except Exception:
+        pass
+    
     # Record audit log
     db.insert_audit_log(
         user_id=user["id"],

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 from fastapi import FastAPI, Request, HTTPException
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
 from ..auth import is_auth_enabled
 
@@ -122,6 +122,12 @@ def install_user_isolation_middleware(app: FastAPI):
     async def user_isolation_middleware(request: Request, call_next) -> Response:
         path = request.url.path
         method = request.method
+        # P1-2 (2026-12-30 audit): real routes mount under /api/... while the
+        # prefix tables below list bare paths, so neither the admin-role nor
+        # the user-isolation gate ever fired in production. Normalize away
+        # the /api prefix for prefix matching (public-path matching above is
+        # exact-match on the raw path and stays untouched).
+        norm_path = path[len("/api"):] if path.startswith("/api/") else path
 
         # Skip OPTIONS requests (CORS preflight)
         if method == "OPTIONS":
@@ -153,24 +159,24 @@ def install_user_isolation_middleware(app: FastAPI):
             user_role = "user"
 
         # Admin paths: require admin role
-        if is_admin_path(path):
+        if is_admin_path(norm_path):
             if user_role not in ("admin", "superadmin"):
                 logger.warning(
                     f"Unauthorized admin access attempt: "
                     f"user={username} role={user_role} path={path}"
                 )
-                raise HTTPException(
+                return JSONResponse(
                     status_code=403,
-                    detail="需要管理员权限",
+                    content={"detail": "需要管理员权限"},
                 )
             return await call_next(request)
 
         # Workspace paths: require authentication + user isolation
-        if is_workspace_path(path):
+        if is_workspace_path(norm_path):
             if username == "anonymous":
-                raise HTTPException(
+                return JSONResponse(
                     status_code=401,
-                    detail="需要登录",
+                    content={"detail": "需要登录"},
                 )
 
             # Extract target username from query params if present
@@ -190,9 +196,9 @@ def install_user_isolation_middleware(app: FastAPI):
                     f"User isolation violation: "
                     f"user={username} tried to access {target_username}'s resource at {path}"
                 )
-                raise HTTPException(
+                return JSONResponse(
                     status_code=403,
-                    detail="无权访问其他用户的资源",
+                    content={"detail": "无权访问其他用户的资源"},
                 )
 
             return await call_next(request)
