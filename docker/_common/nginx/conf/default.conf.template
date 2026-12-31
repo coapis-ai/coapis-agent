@@ -88,7 +88,9 @@ server {
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header X-XSS-Protection "1; mode=block" always;
-        add_header Content-Security-Policy "script-src 'self'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
+        # Cocos 引擎内部有 eval/new Function，strict 'self' 会拦 → 初始化不完整（白屏）。
+        # 2026-12-30 实锤：/rabbit/cocos/ 在 strict 下报 EvalError。仅本 location 放开。
+        add_header Content-Security-Policy "script-src 'self' 'unsafe-eval'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
         try_files $uri =404;
     }
 
@@ -99,7 +101,9 @@ server {
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header X-XSS-Protection "1; mode=block" always;
-        add_header Content-Security-Policy "script-src 'self'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
+        # Cocos 引擎内部有 eval/new Function，strict 'self' 会拦 → 初始化不完整（白屏）。
+        # 2026-12-30 实锤：/rabbit/cocos/ 在 strict 下报 EvalError。仅本 location 放开。
+        add_header Content-Security-Policy "script-src 'self' 'unsafe-eval'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
 
     }
 
@@ -119,7 +123,9 @@ server {
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header X-XSS-Protection "1; mode=block" always;
-        add_header Content-Security-Policy "script-src 'self'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
+        # Cocos 引擎内部有 eval/new Function，strict 'self' 会拦 → 初始化不完整（白屏）。
+        # 2026-12-30 实锤：/rabbit/cocos/ 在 strict 下报 EvalError。仅本 location 放开。
+        add_header Content-Security-Policy "script-src 'self' 'unsafe-eval'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
     }
 
     # ═══════════════════════════════════════════════════════
@@ -158,7 +164,9 @@ server {
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header X-XSS-Protection "1; mode=block" always;
-        add_header Content-Security-Policy "script-src 'self'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
+        # Cocos 引擎内部有 eval/new Function，strict 'self' 会拦 → 初始化不完整（白屏）。
+        # 2026-12-30 实锤：/rabbit/cocos/ 在 strict 下报 EvalError。仅本 location 放开。
+        add_header Content-Security-Policy "script-src 'self' 'unsafe-eval'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
 
     }
     location ^~ /crazyelem/ {
@@ -177,7 +185,11 @@ server {
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header X-XSS-Protection "1; mode=block" always;
-        add_header Content-Security-Policy "script-src 'self'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
+        # 2026-12-30 云雀拍板修法B：Cocos 引导是内联 <script>System.import(...)</script>，
+        # 被 script-src 'self' 拦死 → 黑屏。仅此 location 放行内联脚本（游戏运行时可信、自托管），
+        # 其余 location 保持 'self' 不变。追加 'unsafe-eval'：Cocos 引擎内部有 eval/new Function，
+        # 被拦 → 初始化不完整（cc.director 缺失）。先例：本文件 /iwith/ location 亦用 'unsafe-eval'。
+        add_header Content-Security-Policy "script-src 'self' 'unsafe-inline' 'unsafe-eval'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
 
     }
 
@@ -204,7 +216,31 @@ server {
     }
 
     # ═══════════════════════════════════════════════════════
+    # 有只兔子 游戏服务端 API（二级路径前缀，2026-12-30 挂）
+    #  → 宿主机 8790（gamept/server/server.js：/health /gen /talk /identity /conf）
+    #  与 /rabbit/ 静态页同前缀同原点：客户端 conf.serverBase 用原点相对路径
+    #  "/rabbit/api"，不烘主机地址 —— 页面从哪个域名/端口打开，API 就走同一个。
+    #  （H5 的 fetch 会按文档基址解析相对路径；wx/tt 的 request 要绝对地址，属发布期配置）
+    #  /gen 流式（SSE）→ 关缓冲逐帧透出；在线生成上限 155s，读超时留余量
+    # ═══════════════════════════════════════════════════════
+    location ^~ /rabbit/api/ {
+        proxy_pass http://172.19.0.1:8790/;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # 流式：关缓冲，避免 SSE 被攒整块
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_connect_timeout 10s;
+        proxy_send_timeout    180s;
+        proxy_read_timeout    180s;
+    }
+
+    # ═══════════════════════════════════════════════════════
     # 有只兔子 H5 体验页（静态，2026-12-29 挂）→ 宿主机 8933 静态服务（gamept/build/rabbit-h5）
+    #  含两条入口：/rabbit/play.html（纯 JS 体验页）与 /rabbit/cocos/（Cocos 真构建，尾斜杠必带）
     #  经此代理外部访问：http://8.137.79.164:39887/rabbit/play.html
     #  页面内 serverBase 已烘成 http://8.137.79.164:39887/iwith（真服务端），打不通才回落内嵌库
     # ═══════════════════════════════════════════════════════
@@ -217,7 +253,9 @@ server {
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header X-XSS-Protection "1; mode=block" always;
-        add_header Content-Security-Policy "script-src 'self'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
+        # Cocos 引擎内部有 eval/new Function，strict 'self' 会拦 → 初始化不完整（白屏）。
+        # 2026-12-30 实锤：/rabbit/cocos/ 在 strict 下报 EvalError。仅本 location 放开。
+        add_header Content-Security-Policy "script-src 'self' 'unsafe-eval'; object-src 'self'; base-uri 'self'; frame-ancestors 'self'" always;
 
     }
 }
