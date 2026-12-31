@@ -15,6 +15,7 @@ interface ColumnHandlers {
   onExecuteNow: (job: CronJob) => void;
   onEdit: (job: CronJob) => void;
   onDelete: (jobId: string) => void;
+  onViewDetail: (job: CronJob) => void;
   t: TFunction;
   canUpdate?: boolean;
   canDelete?: boolean;
@@ -305,15 +306,20 @@ export const createColumns = (
       render: (_: unknown, record: CronJob) => {
         const menuItems: MenuProps["items"] = [
           {
+            key: "detail",
+            label: handlers.t("cronJobs.detail"),
+            onClick: () => handlers.onViewDetail(record),
+          },
+          {
             key: "edit",
             label: handlers.t("cronJobs.edit"),
-            disabled: record.enabled || !handlers.canUpdate,
+            disabled: !handlers.canUpdate,
             onClick: () => handlers.onEdit(record),
           },
           {
             key: "delete",
             label: handlers.t("cronJobs.delete"),
-            disabled: record.enabled || !handlers.canDelete,
+            disabled: !handlers.canDelete,
             danger: true,
             onClick: () => handlers.onDelete(record.id),
           },

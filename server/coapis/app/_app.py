@@ -513,6 +513,21 @@ async def lifespan(  # pylint: disable=too-many-statements,too-many-statements
             # Start all configured agents (truly parallel now)
             await multi_agent_manager.load_default_agents()
 
+            # ── Cron prewarm (2026-12-31): discovery above only creates
+            # lightweight Workspace objects; user CronManagers used to start
+            # lazily on the first API/chat touch, so a restart silently
+            # killed every scheduled job (missed fires are not backfilled).
+            # Start schedulers for all users that have enabled jobs now.
+            async def _cron_prewarm_task():
+                try:
+                    from .crons.prewarm import prewarm_user_cron_schedulers
+
+                    await prewarm_user_cron_schedulers(multi_agent_manager)
+                except Exception as exc:
+                    logger.warning("Cron prewarm failed: %s", exc)
+
+            asyncio.create_task(_cron_prewarm_task())
+
             provider_manager.start_local_model_resume(local_model_manager)
 
             # ---- File ledger: initial reconcile + daily sweep (M2) ----

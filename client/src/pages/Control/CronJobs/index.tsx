@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import api from "../../../api";
 import {
   createColumns,
+  JobDetailDrawer,
   JobDrawer,
   useCronJobs,
   DEFAULT_FORM_VALUES,
@@ -32,6 +33,8 @@ function CronJobsPage() {
   } = useCronJobs();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingJob, setEditingJob] = useState<CronJob | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailJobId, setDetailJobId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm<CronJob>();
   const userTimezoneRef = useRef("UTC");
@@ -130,6 +133,11 @@ function CronJobsPage() {
     });
   };
 
+  const handleViewDetail = (job: CronJob) => {
+    setDetailJobId(job.id ?? null);
+    setDetailOpen(true);
+  };
+
   const handleDrawerClose = () => {
     setDrawerOpen(false);
     setEditingJob(null);
@@ -211,6 +219,7 @@ function CronJobsPage() {
     onExecuteNow: handleExecuteNow,
     onEdit: handleEdit,
     onDelete: handleDelete,
+    onViewDetail: handleViewDetail,
     t,
     canUpdate: hasPermission("cron-jobs:update"),
     canDelete: hasPermission("cron-jobs:delete"),
@@ -250,6 +259,11 @@ function CronJobsPage() {
         saving={saving}
         onClose={handleDrawerClose}
         onSubmit={handleSubmit}
+      />
+      <JobDetailDrawer
+        open={detailOpen}
+        jobId={detailJobId}
+        onClose={() => setDetailOpen(false)}
       />
     </div>
   );

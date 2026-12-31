@@ -1,7 +1,9 @@
 import { request } from "../request";
 import type {
+  CronExecutionRecord,
   CronJobSpecInput,
   CronJobSpecOutput,
+  CronJobStateView,
   CronJobView,
 } from "../types";
 
@@ -49,5 +51,10 @@ export const cronJobApi = {
     }),
 
   getCronJobState: (jobId: string) =>
-    request<unknown>(`/cron/jobs/${encodeURIComponent(jobId)}/state`),
+    request<CronJobStateView>(`/cron/jobs/${encodeURIComponent(jobId)}/state`),
+
+  getCronJobHistory: (jobId: string, limit = 20) =>
+    request<CronExecutionRecord[]>(
+      `/cron/jobs/${encodeURIComponent(jobId)}/history?limit=${limit}`,
+    ),
 };

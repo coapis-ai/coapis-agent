@@ -34,6 +34,7 @@ export interface CronJobSpecInput {
   id: string;
   name: string;
   enabled?: boolean;
+  agent_id?: string | null;
   schedule: CronJobSchedule;
   task_type?: "text" | "agent";
   text?: string;
@@ -45,9 +46,33 @@ export interface CronJobSpecInput {
 
 export type CronJobSpecOutput = CronJobSpecInput;
 
+export interface CronJobStateView {
+  next_run_at?: string | null;
+  last_run_at?: string | null;
+  last_status?:
+    | "success"
+    | "error"
+    | "running"
+    | "skipped"
+    | "cancelled"
+    | null;
+  last_error?: string | null;
+}
+
+export interface CronExecutionRecord {
+  job_id: string;
+  run_at: string;
+  status: "success" | "error" | "cancelled";
+  duration_seconds: number;
+  error?: string | null;
+  trigger_type: "cron" | "manual" | "startup";
+  task_type: "text" | "agent";
+  dispatch_channel?: string | null;
+}
+
 export interface CronJobView extends CronJobSpecOutput {
   // Extended view with runtime state
-  state?: unknown;
+  state?: CronJobStateView;
   next_run_time?: number;
   last_run_time?: number;
 }
