@@ -7,7 +7,6 @@ import {
   PreviewModal,
   SkillScannerSection,
   FileGuardSection,
-  AllowNoAuthHostsTab,
   InputGuardTab,
   AdvancedRulesTab,
 } from "./components";
@@ -36,8 +35,6 @@ function SecurityPage() {
     setPreviewRule,
     fileGuardHandlers,
     onFileGuardHandlersReady,
-    allowNoAuthHostsHandlers,
-    onAllowNoAuthHostsHandlersReady,
     loading,
     error,
     fetchAll,
@@ -141,17 +138,6 @@ function SecurityPage() {
               ),
             },
             {
-              key: "allowNoAuthHosts",
-              label: (
-                <span className={styles.tabLabel}>
-                  {t("security.allowNoAuthHosts.title")}
-                </span>
-              ),
-              children: (
-                <AllowNoAuthHostsTab onSave={onAllowNoAuthHostsHandlersReady} />
-              ),
-            },
-            {
               key: "inputGuard",
               label: (
                 <span className={styles.tabLabel}>
@@ -182,25 +168,6 @@ function SecurityPage() {
               {t("common.save")}
             </Button>
           </PermissionGuard>
-        </div>
-      )}
-
-      {activeTab === "allowNoAuthHosts" && allowNoAuthHostsHandlers && (
-        <div className={styles.footerButtons}>
-          <Button
-            onClick={allowNoAuthHostsHandlers.reset}
-            disabled={allowNoAuthHostsHandlers.saving}
-            style={{ marginRight: 8 }}
-          >
-            {t("common.reset")}
-          </Button>
-          <Button
-            type="primary"
-            onClick={allowNoAuthHostsHandlers.save}
-            loading={allowNoAuthHostsHandlers.saving}
-          >
-            {t("common.save")}
-          </Button>
         </div>
       )}
 

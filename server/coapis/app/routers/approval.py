@@ -25,6 +25,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..approvals import get_approval_service
+from ..permissions.decorators import require_permission
 from ...security.tool_guard.approval import ApprovalDecision
 
 logger = logging.getLogger(__name__)
@@ -310,6 +311,7 @@ async def post_approval_deny(
     response_model=ApprovalListResponse,
     summary="List pending approval requests",
 )
+@require_permission("admin:admin")
 async def get_approval_list(
     request: Request,  # pylint: disable=unused-argument
     session_id: Optional[str] = None,

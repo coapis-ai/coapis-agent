@@ -187,3 +187,26 @@ def test_middleware_wiring_order():
     i_sec = src.index("security_gate_check(agent")
     i_loop = src.index("self._loop_guard(agent")
     assert i_dedup < i_sec < i_loop, "安全闸必须位于 dedup 之后、循环闸之前（v1 闸序对位）"
+
+
+def test_get_input_guard_uses_global_singleton(monkeypatch):
+    """无注入引擎 → 走全局单例（与控制台 /input-guard 同一实例，页面改动即生效）。"""
+    import coapis.security.input_guard.engine as ie
+    from coapis.agents import native_security_gates as nsg
+
+    sentinel = object()
+    monkeypatch.setattr(ie, "get_input_guard_engine", lambda: sentinel)
+    agent = _FakeAgent()
+    assert nsg._get_input_guard(agent) is sentinel
+    # 不回写 per-agent 缓存：每次调用都现取单例
+    assert getattr(agent, "_native_input_guard_engine", None) is None
+
+
+def test_get_input_guard_respects_injected_engine():
+    """agent 上预置的引擎优先（测试/覆盖钩子保留）。"""
+    from coapis.agents import native_security_gates as nsg
+
+    marker = SimpleNamespace(check=lambda *a, **k: None)
+    agent = _FakeAgent()
+    agent._native_input_guard_engine = marker
+    assert nsg._get_input_guard(agent) is marker

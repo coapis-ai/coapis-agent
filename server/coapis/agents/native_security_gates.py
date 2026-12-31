@@ -54,13 +54,21 @@ logger = logging.getLogger(__name__)
 
 
 def _get_input_guard(agent: Any):
-    """Per-agent InputGuardEngine（v1 mixin 的 ``self._input_guard_engine`` 对位）。"""
-    guard = getattr(agent, "_native_input_guard_engine", None)
-    if guard is None:
-        from coapis.security.input_guard.engine import InputGuardEngine
+    """解析单条用户消息检查用的 InputGuardEngine。
 
-        guard = agent._native_input_guard_engine = InputGuardEngine()
-    return guard
+    agent 上预置的 ``_native_input_guard_engine`` 优先（测试/覆盖钩子，
+    test_native_security_gates 的注入即走此路）。否则返回全局单例——
+    与控制台 /input-guard 路由 CRUD、reload 的是同一实例——页面改规则
+    立即生效。旧实现每 agent 新建 ``InputGuardEngine()`` 并缓存，构造时
+    读一次 YAML，页面改动在 agent 重建/重启前到不了运行中的闸。
+    """
+    guard = getattr(agent, "_native_input_guard_engine", None)
+    if guard is not None:
+        return guard
+
+    from coapis.security.input_guard.engine import get_input_guard_engine
+
+    return get_input_guard_engine()
 
 
 def security_gate_check(
@@ -102,6 +110,25 @@ def security_gate_check(
                 ))
         except Exception:  # noqa: BLE001 - 闸故障不挡执行
             logger.debug("native-security: monitor gate skipped", exc_info=True)
+
+        # 总开关对位（v1 ToolGuardMixin._decide_guard_action 入口同款语义）：
+        # access_control.enabled=False 时跳过闸 2（InputGuard）与闸 3（统一引擎）；
+        # 闸 1（ToolCallMonitor）在总开关之前、恒开（v1 同序）。
+        try:
+            from coapis.security.tool_guard.unified_engine import (
+                get_unified_engine,
+            )
+
+            if not get_unified_engine().enabled:
+                logger.debug(
+                    "native-security: master switch off, gates 2/3 skipped "
+                    "(monitor still active)",
+                )
+                return None
+        except Exception:  # noqa: BLE001 - 开关读取故障落到后续闸（各自 fail-open）
+            logger.debug(
+                "native-security: enabled check skipped", exc_info=True,
+            )
 
         # ── 2) InputGuardEngine：注入/外泄/路径穿越内容检测 ──
         try:

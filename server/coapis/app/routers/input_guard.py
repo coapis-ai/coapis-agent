@@ -6,11 +6,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from ...security.input_guard import get_input_guard_engine
 from ...security.input_guard.models import InputGuardSeverity, InputGuardThreatCategory
+from ..permissions.decorators import require_perm
 
 router = APIRouter(prefix="/input-guard", tags=["input-guard"])
 
@@ -31,14 +32,14 @@ class InputGuardTestBody(BaseModel):
 
 # ── Endpoints ──
 
-@router.get("/rules")
+@router.get("/rules", dependencies=[Depends(require_perm("security:read"))])
 async def list_rules() -> list[dict[str, Any]]:
     """List all input guard rules."""
     engine = get_input_guard_engine()
     return engine.list_rules()
 
 
-@router.get("/rules/{rule_id}")
+@router.get("/rules/{rule_id}", dependencies=[Depends(require_perm("security:read"))])
 async def get_rule(rule_id: str) -> dict[str, Any]:
     """Get a single rule by id."""
     engine = get_input_guard_engine()
@@ -48,7 +49,7 @@ async def get_rule(rule_id: str) -> dict[str, Any]:
     return rule
 
 
-@router.post("/rules")
+@router.post("/rules", dependencies=[Depends(require_perm("security:write"))])
 async def add_rule(body: InputGuardRuleBody) -> dict[str, Any]:
     """Add a new input guard rule."""
     engine = get_input_guard_engine()
@@ -71,7 +72,7 @@ async def add_rule(body: InputGuardRuleBody) -> dict[str, Any]:
     return rule
 
 
-@router.put("/rules/{rule_id}")
+@router.put("/rules/{rule_id}", dependencies=[Depends(require_perm("security:write"))])
 async def update_rule(rule_id: str, body: InputGuardRuleBody) -> dict[str, Any]:
     """Update an existing rule."""
     engine = get_input_guard_engine()
@@ -88,7 +89,7 @@ async def update_rule(rule_id: str, body: InputGuardRuleBody) -> dict[str, Any]:
     return rule
 
 
-@router.delete("/rules/{rule_id}")
+@router.delete("/rules/{rule_id}", dependencies=[Depends(require_perm("security:write"))])
 async def delete_rule(rule_id: str) -> dict[str, str]:
     """Delete a rule by id."""
     engine = get_input_guard_engine()
@@ -97,7 +98,7 @@ async def delete_rule(rule_id: str) -> dict[str, str]:
     return {"status": "deleted", "id": rule_id}
 
 
-@router.post("/test")
+@router.post("/test", dependencies=[Depends(require_perm("security:read"))])
 async def test_text(body: InputGuardTestBody) -> dict[str, Any]:
     """Test a text against current rules."""
     engine = get_input_guard_engine()
@@ -105,7 +106,7 @@ async def test_text(body: InputGuardTestBody) -> dict[str, Any]:
     return result.to_dict()
 
 
-@router.post("/reload")
+@router.post("/reload", dependencies=[Depends(require_perm("security:write"))])
 async def reload_rules() -> dict[str, Any]:
     """Hot-reload rules from disk."""
     engine = get_input_guard_engine()

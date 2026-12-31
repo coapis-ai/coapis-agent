@@ -222,13 +222,31 @@ def test_own_workspace_write_not_sysdir_blocked(eng, ws_root):
     assert r["action"] != "block"
 
 
-def test_sysdir_no_owner_fail_open(eng, ws_root, tmp_path, monkeypatch):
+def test_sysdir_no_owner_blocked(eng, ws_root, tmp_path, monkeypatch):
+    # 2026-12-31 user ruling: ownerless (global/scene agents, internal
+    # calls) must NOT fail open -- approval is unroutable without an
+    # owner, so system-dir access is hard-blocked.
     sysd = tmp_path / "system"
     sysd.mkdir()
     monkeypatch.setattr("coapis.constant.SYSTEM_DIR", sysd)
     eng._context.pop("owner", None)
-    r = eng.process_command("execute_shell_command", {"command": f"cat {sysd}/auth.json"})
-    assert "SYSDIR_PROTECTED" not in _rule_ids(r)
+    r = eng.process_command(
+        "execute_shell_command",
+        {"command": f"cat {sysd}/auth.json"},
+    )
+    assert r["action"] == "block"
+    assert "SYSDIR_PROTECTED" in _rule_ids(r)
+
+
+def test_sysdir_no_owner_write_blocked(eng, ws_root):
+    # ownerless write into a protected system root is blocked too.
+    eng._context.pop("owner", None)
+    r = eng.process_command(
+        "execute_shell_command",
+        {"command": "echo pwned >> /etc/hosts"},
+    )
+    assert r["action"] == "block"
+    assert "SYSDIR_PROTECTED" in _rule_ids(r)
 
 
 def test_plain_command_no_sysdir_rule(eng, ws_root):

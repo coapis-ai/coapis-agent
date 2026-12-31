@@ -96,6 +96,28 @@ _SEV_MIN_ACTION: dict[str, str] = {
 }
 
 
+# Severity -> risk level for path-layer findings on file tools.  Shell commands
+# get their level from PatternRule.level; file tools (read_file/write_file ...)
+# have no PatternRule, so the level was left None and the approval gate
+# (level in L3/L4 + non-empty rules) never fired -> sensitive-file reads via
+# file tools shadow-passed.  HIGH/CRITICAL -> L4 keeps parity with
+# `cat /etc/shadow` (TOOL_CMD_CREDENTIAL_FILES -> L4).  (2026-12-30 re-audit.)
+_SEV_TO_LEVEL: dict[str, str] = {
+    "CRITICAL": "L4",
+    "HIGH": "L4",
+    "MEDIUM": "L3",
+    "LOW": "L2",
+    "INFO": "L1",
+    "SAFE": "L0",
+}
+
+
+def _sev_to_level(severity: Any) -> str:
+    """Map a finding severity (enum or string) to its risk level."""
+    name = getattr(severity, "value", severity)
+    return _SEV_TO_LEVEL.get(str(name).upper(), "L3")
+
+
 def _sev_min_action(severity: Any) -> str:
     """Map a severity (enum or string) to its minimum implied action."""
     name = getattr(severity, "value", severity)
@@ -1020,8 +1042,8 @@ class UnifiedToolGuardEngine:
     ) -> list[str]:
         """References to SYSTEM_DIR and writes to system roots.
 
-        Two families, fail-open when no owner is resolvable (mirrors the
-        cross-workspace layer):
+        Two families. Ownerless context is NOT exempt (2026-12-31 user
+        ruling) -- a violation here is hard-blocked, not confirmed:
 
         * any reference to SYSTEM_DIR (JWT master key ``auth.json``, token
           revocation list, server config) — a user's agent must not reach
@@ -1030,13 +1052,6 @@ class UnifiedToolGuardEngine:
           /app/coapis/...`` used to sit behind a single blind confirm,
           and the mount is the host repo (persistent code backdoor).
         """
-        owner = ""
-        try:
-            owner = str((getattr(self, "_context", None) or {}).get("owner") or "")
-        except Exception:
-            owner = ""
-        if not owner:
-            return []
         try:
             import os as _os
 
@@ -1152,7 +1167,21 @@ class UnifiedToolGuardEngine:
             return []
 
     def _cross_workspace_action(self) -> str:
-        """``confirm`` for admin/superadmin, ``block`` for everyone else."""
+        """``confirm`` for admin/superadmin, ``block`` for everyone else.
+
+        Ownerless context (global/scene agents, internal calls) ->
+        block: the approval pump routes an approval to an owner, and
+        with no owner there is nobody to approve, so confirm is a dead
+        end. Fail closed. (2026-12-31 user ruling: ownerless must not pass.)
+        """
+        _own = ""
+        try:
+            _own = str((getattr(self, "_context", None) or {}).get("owner") or "")
+        except Exception:
+            _own = ""
+        if not _own:
+            return "block"
+
         role = ""
         try:
             role = str((getattr(self, "_context", None) or {}).get("role") or "")
@@ -1209,12 +1238,19 @@ class UnifiedToolGuardEngine:
                 matched = [
                     self._finding_to_dict(f, path_action) for f in path_findings
                 ]
+                # Derive risk level from the strictest finding severity so the
+                # approval gate (level in L3/L4 + rules) fires.  Previously
+                # level stayed None -> sensitive-file reads via file tools
+                # (read_file /etc/shadow, .env, ssh keys) shadow-passed while
+                # the shell path enforced L4.  (2026-12-30 re-audit, hole 1.)
+                level = _sev_to_level(_max_severity(path_findings))
                 self._audit_log_safely(
                     path_action, None, f"{tool_name} {params.get('file_path', '')}",
-                    "L0", "path_layer", matched, [],
+                    level, "path_layer", matched, [],
                 )
                 return _make_result(
                     action=path_action,
+                    level=level,
                     matched_rules=matched,
                     reason="path_layer: sensitive file target",
                     duration_ms=(time.monotonic() - t0) * 1000,

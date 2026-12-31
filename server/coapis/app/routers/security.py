@@ -16,8 +16,10 @@
 
 """Security configuration routes (CoApis console compatible).
 
-Handles Tool Guard, File Guard, Skill Scanner, and Allow-No-Auth-Hosts
-security settings. All persisted in DATA_DIR/config/security/*.json.
+Skill Scanner settings are persisted in the APP CONFIG (``coapis.config``)
+— the same source the runtime scanner reads via
+``load_config().security.skill_scanner`` — so console edits take effect
+immediately. Allow-No-Auth-Hosts stays in DATA_DIR/config/security/*.json.
 """
 
 import hashlib
@@ -28,9 +30,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from ...constant import DATA_DIR
+from ...config import load_config, save_config
+from ...config.config import SkillScannerConfig, SkillScannerWhitelistEntry
 
 from ..permissions.decorators import require_permission
 from ...security.skill_scanner import (
@@ -45,7 +49,6 @@ router = APIRouter(tags=["security"])
 
 # ── Storage paths ───────────────────────────────────────────────────
 SECURITY_DIR = DATA_DIR / "config" / "security"
-SKILL_SCANNER_FILE = SECURITY_DIR / "skill_scanner.json"
 ALLOW_NO_AUTH_FILE = SECURITY_DIR / "allow_no_auth_hosts.json"
 BLOCKED_HISTORY_FILE = SECURITY_DIR / "blocked_history.json"
 # ── Default configs ─────────────────────────────────────────────────
@@ -78,13 +81,22 @@ def _save_json(path: Path, data: Dict[str, Any]) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
 
 
+def _current_scanner() -> Optional[SkillScannerConfig]:
+    """Current SkillScannerConfig from the app config (runtime source)."""
+    cfg = load_config()
+    return getattr(getattr(cfg, "security", None), "skill_scanner", None)
+
+
 # ── Skill Scanner ───────────────────────────────────────────────────
 
 @router.get("/config/security/skill-scanner")
 @require_permission("admin:admin")
 async def get_skill_scanner(request: Request) -> Dict[str, Any]:
-    """Get Skill Scanner configuration."""
-    return _load_json(SKILL_SCANNER_FILE, DEFAULT_SKILL_SCANNER)
+    """Get Skill Scanner configuration (app config — what the scanner reads)."""
+    scanner = _current_scanner()
+    if scanner is None:
+        return DEFAULT_SKILL_SCANNER.copy()
+    return scanner.model_dump()
 
 
 @router.put("/config/security/skill-scanner")
@@ -93,13 +105,29 @@ async def update_skill_scanner(
     request: Request,
     body: Dict[str, Any] = Body(...),
 ) -> Dict[str, Any]:
-    """Update Skill Scanner configuration."""
-    cfg = _load_json(SKILL_SCANNER_FILE, DEFAULT_SKILL_SCANNER)
+    """Update Skill Scanner configuration in the app config.
+
+    Merges the body over the current settings and validates through
+    ``SkillScannerConfig``, then persists with ``save_config`` so the
+    runtime scanner (which reads ``load_config().security.skill_scanner``)
+    sees the change immediately.
+    """
+    cfg = load_config()
+    current = getattr(getattr(cfg, "security", None), "skill_scanner", None)
+    merged = current.model_dump() if current is not None else DEFAULT_SKILL_SCANNER.copy()
     for key in ("mode", "timeout", "whitelist"):
         if key in body:
-            cfg[key] = body[key]
-    _save_json(SKILL_SCANNER_FILE, cfg)
-    return cfg
+            merged[key] = body[key]
+    try:
+        new_scanner = SkillScannerConfig(**merged)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid skill-scanner config: {exc}",
+        ) from exc
+    cfg.security.skill_scanner = new_scanner
+    save_config(cfg)
+    return new_scanner.model_dump()
 
 
 @router.get("/config/security/skill-scanner/blocked-history")
@@ -137,24 +165,25 @@ async def add_to_whitelist(
     request: Request,
     body: Dict[str, Any] = Body(...),
 ) -> Dict[str, Any]:
-    """Add a skill to the whitelist."""
-    cfg = _load_json(SKILL_SCANNER_FILE, DEFAULT_SKILL_SCANNER)
+    """Add a skill to the whitelist (app config — read at install time)."""
+    cfg = load_config()
+    scanner = cfg.security.skill_scanner
     skill_name = body.get("skill_name", "").strip()
     content_hash = body.get("content_hash", "").strip()
     if not skill_name:
         raise HTTPException(status_code=400, detail="skill_name is required")
 
     # Check if already whitelisted
-    for entry in cfg.get("whitelist", []):
-        if entry.get("skill_name") == skill_name:
+    for entry in scanner.whitelist:
+        if entry.skill_name == skill_name:
             return {"whitelisted": False, "skill_name": skill_name}
 
-    cfg.setdefault("whitelist", []).append({
-        "skill_name": skill_name,
-        "content_hash": content_hash or hashlib.sha256(skill_name.encode()).hexdigest(),
-        "added_at": datetime.utcnow().isoformat(),
-    })
-    _save_json(SKILL_SCANNER_FILE, cfg)
+    scanner.whitelist.append(SkillScannerWhitelistEntry(
+        skill_name=skill_name,
+        content_hash=content_hash or hashlib.sha256(skill_name.encode()).hexdigest(),
+        added_at=datetime.utcnow().isoformat(),
+    ))
+    save_config(cfg)
     return {"whitelisted": True, "skill_name": skill_name}
 
 
@@ -164,13 +193,15 @@ async def remove_from_whitelist(
     request: Request,
     skill_name: str,
 ) -> Dict[str, Any]:
-    """Remove a skill from the whitelist."""
-    cfg = _load_json(SKILL_SCANNER_FILE, DEFAULT_SKILL_SCANNER)
-    whitelist = cfg.get("whitelist", [])
-    original_len = len(whitelist)
-    cfg["whitelist"] = [e for e in whitelist if e.get("skill_name") != skill_name]
-    if len(cfg["whitelist"]) < original_len:
-        _save_json(SKILL_SCANNER_FILE, cfg)
+    """Remove a skill from the whitelist (app config)."""
+    cfg = load_config()
+    scanner = cfg.security.skill_scanner
+    original_len = len(scanner.whitelist)
+    scanner.whitelist = [
+        e for e in scanner.whitelist if e.skill_name != skill_name
+    ]
+    if len(scanner.whitelist) < original_len:
+        save_config(cfg)
         return {"removed": True, "skill_name": skill_name}
     return {"removed": False, "skill_name": skill_name}
 
