@@ -23,7 +23,6 @@ const ERROR_MAX_MS = 30000;
 const AUTO_DISMISS_MS = 8000;
 const MAX_SEEN_IDS = 500;
 const MAX_VISIBLE_BUBBLES = 4;
-const MAX_NEW_PER_POLL = 2;
 const TITLE_BLINK_PREFIX = "\u2022 ";
 
 interface BubbleItem extends PushMessage {
@@ -118,7 +117,10 @@ export default function ConsolePollService() {
               newItems.push({ ...m, dismissAt: now + AUTO_DISMISS_MS });
             }
             if (newItems.length) {
-              const toAdd = newItems.slice(-MAX_NEW_PER_POLL);
+              // 后端已按 COAPIS_CONSOLE_PUSH_DELIVER_LIMIT 限速投递，且
+              // take() 是破坏性读取——这里丢弃即永久丢失，故全量入列
+              // （同屏上限仍由 MAX_VISIBLE_BUBBLES 控制）。
+              const toAdd = newItems;
               added = toAdd.length;
               setItems((prev) => {
                 const merged = [...prev, ...toAdd];

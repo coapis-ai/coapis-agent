@@ -47,6 +47,35 @@ _MAX_MESSAGES = 500
 _RETENTION_SECONDS = 7 * 24 * 3600
 
 
+# Per-poll delivery cap for take(): a flooded outbox drains gradually
+# instead of being dumped in one destructive take (2026-12-31 review P1-1).
+DELIVER_LIMIT_ENV = "COAPIS_CONSOLE_PUSH_DELIVER_LIMIT"
+DELIVER_LIMIT_DEFAULT = 4  # matches the frontend MAX_VISIBLE_BUBBLES display cap
+
+
+def deliver_limit() -> int:
+    """How many messages one ``take()`` may deliver (oldest first).
+
+    Invalid or non-positive values fall back to the default.
+    """
+    raw = os.getenv(DELIVER_LIMIT_ENV, "").strip()
+    if not raw:
+        return DELIVER_LIMIT_DEFAULT
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning(
+            "Invalid %s=%r; using default %d",
+            DELIVER_LIMIT_ENV,
+            raw,
+            DELIVER_LIMIT_DEFAULT,
+        )
+        return DELIVER_LIMIT_DEFAULT
+    if value <= 0:
+        return DELIVER_LIMIT_DEFAULT
+    return value
+
+
 def _store_path() -> Path:
     env = os.getenv("COAPIS_CONSOLE_PUSH_STORE", "").strip()
     if env:
@@ -133,17 +162,28 @@ async def append(session_id: str, text: str, *, sticky: bool = False) -> None:
         _save_locked()
 
 
-async def take(session_id: str) -> List[Dict[str, Any]]:
-    """Return and remove all pending messages for the session."""
+async def take(
+    session_id: str, limit: Optional[int] = None
+) -> List[Dict[str, Any]]:
+    """Return and remove pending messages for the session.
+
+    ``limit`` caps how many messages are delivered per call (oldest
+    first); the remainder stays queued for subsequent polls. ``None``
+    (default) delivers everything; kept for maintenance callers.
+    """
     if not session_id:
         return []
     async with _lock:
         _load_locked()
         out: List[Dict[str, Any]] = []
         remaining: List[Dict[str, Any]] = []
+        taken = 0
         for msg in _list:
-            if msg.get("session_id") == session_id:
+            if msg.get("session_id") == session_id and (
+                limit is None or taken < limit
+            ):
                 out.append(msg)
+                taken += 1
             else:
                 remaining.append(msg)
         if out:

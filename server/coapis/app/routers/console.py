@@ -61,6 +61,44 @@ def _is_default_chat_name(name: Optional[str]) -> bool:
     return False
 
 
+async def _push_session_owned_by(
+    request: Request,
+    username: str,
+    session_id: str,
+    is_admin: bool,
+) -> bool:
+    """Whether ``session_id`` may be polled by ``username``.
+
+    2026-12-31 security review P1-2: the client-supplied session_id is
+    untrusted input. It is honored only when it resolves to the caller's
+    own console handle, a chat inside the caller's own chat managers, or
+    the caller is an admin. Foreign, unknown, or failed lookups fail
+    closed (False), so neither approvals nor session-scoped messages of
+    another user's session can be read through this endpoint.
+    """
+    if not session_id or not username:
+        return False
+    if is_admin:
+        return True
+    if session_id == f"console:{username}":
+        return True
+    try:
+        from .chats import _find_chat_across_managers
+
+        spec, _cm = await _find_chat_across_managers(request, session_id, username)
+        # chats.py documents a routing quirk where a manager lookup can
+        # return a different spec; only an exact id match proves ownership.
+        return spec is not None and getattr(spec, "id", None) == session_id
+    except Exception:
+        logger.warning(
+            "[PUSH MESSAGES] ownership lookup failed for session=%s user=%s",
+            session_id,
+            username,
+            exc_info=True,
+        )
+        return False
+
+
 @router.get("/console/push-messages", dependencies=[Depends(require_perm("chat:read"))])
 async def get_push_messages(
     request: Request,
@@ -71,11 +109,36 @@ async def get_push_messages(
     Returns real pending approvals from the global ApprovalService
     so that the frontend can render interactive ApprovalCard widgets.
 
-    Security: Strict session-level isolation. Only returns approvals
-    belonging to the specified session_id. No cross-session leakage.
+    Security: the client-supplied session_id is untrusted input; it is
+    honored only after an ownership check (own console handle, a chat in
+    the caller's own chat managers, or an admin caller). Foreign or
+    unknown sessions fail closed with empty results.
     """
     from ..approvals import get_approval_service
     from ...security.tool_guard.approval import format_findings_summary
+
+    # Ownership gate (2026-12-31 review P1-2): resolve the caller and prove
+    # the requested session belongs to them before trusting it. A rejected
+    # session degrades to the "no session" shape (empty approvals) while the
+    # caller's own console-handle message fallback below stays available.
+    try:
+        from .chats import _get_current_user
+
+        caller_username, caller_is_admin = _get_current_user(request)
+    except HTTPException:
+        caller_username, caller_is_admin = "", False
+    owned_session_id: Optional[str] = None
+    if session_id:
+        if await _push_session_owned_by(
+            request, caller_username, session_id, caller_is_admin
+        ):
+            owned_session_id = session_id
+        else:
+            logger.warning(
+                "[PUSH MESSAGES] session_id=%s rejected for user=%s: not owned",
+                session_id,
+                caller_username or "<anonymous>",
+            )
 
     pending_approvals: list[Dict[str, Any]] = []
     try:
@@ -100,24 +163,24 @@ async def get_push_messages(
                 ],
             )
         
-        # Strict session-level isolation: must have session_id
-        if not session_id:
-            # No session_id = no approvals (security by default)
+        # Strict session-level isolation: must have an OWNED session_id
+        if not owned_session_id:
+            # No owned session = no approvals (fail closed by default)
             pendings = []
-            logger.debug("[PUSH MESSAGES] No session_id provided, returning empty")
+            logger.debug("[PUSH MESSAGES] No owned session_id, returning empty")
         else:
             # Query by both session_id and root_session_id to handle
             # format differences: chat UUID vs "console:{username}".
             # list_pending_by_session filters by p.session_id (exact match),
             # get_pending_by_root_session filters by p.root_session_id.
-            pendings = await svc.list_pending_by_session(session_id)
+            pendings = await svc.list_pending_by_session(owned_session_id)
             logger.debug(
                 "[PUSH MESSAGES] list_pending_by_session(%s) returned %d results",
                 session_id,
                 len(pendings),
             )
             if not pendings:
-                pendings = await svc.get_pending_by_root_session(session_id)
+                pendings = await svc.get_pending_by_root_session(owned_session_id)
                 logger.debug(
                     "[PUSH MESSAGES] get_pending_by_root_session(%s) returned %d results",
                     session_id,
@@ -172,14 +235,21 @@ async def get_push_messages(
     # the user (rather than a specific chat session) still arrive.
     messages: List[Dict[str, Any]] = []
     try:
+        from ..console_push_store import deliver_limit as push_deliver_limit
         from ..console_push_store import take as push_store_take
 
-        if session_id:
-            messages = await push_store_take(session_id)
-            if not messages:
-                username = getattr(request.state, "username", None)
-                if username:
-                    messages = await push_store_take(f"console:{username}")
+        # Paced delivery (2026-12-31 review P1-1): cap what one poll takes
+        # so a flooded outbox drains gradually instead of being dumped in a
+        # single destructive take the frontend would have to drop.
+        cap = push_deliver_limit()
+        if owned_session_id:
+            messages = await push_store_take(owned_session_id, limit=cap)
+        if not messages:
+            username = getattr(request.state, "username", None)
+            if username:
+                messages = await push_store_take(
+                    f"console:{username}", limit=cap
+                )
     except Exception:
         logger.warning("Failed to fetch push messages", exc_info=True)
         messages = []
