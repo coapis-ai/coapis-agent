@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [v2.0.2] - 2026-12-31
+
+> Patch release on top of v2.0.1. Themes: **cron resilience, console push hardening, channel-plugin contract layer (Phase A), docs refresh**.
+
+### Fixed
+
+- **Cron schedulers survive restarts** — per-workspace cron schedulers are prewarmed at boot for workspaces with enabled jobs (they used to start lazily on the first API/chat touch, so a restart silently killed every schedule; missed fires are not backfilled). Escape hatch: `COAPIS_CRON_PREWARM=0`.
+- **Durable console push outbox** — the 60s in-memory push window is replaced by a durable outbox file; messages stay pending until consumed (GC'd after 7 days) and survive restarts.
+- **Paced push delivery + session ownership gate** — poll delivery drains with a cap (default 4 per poll, `COAPIS_CONSOLE_PUSH_DELIVER_LIMIT`) instead of silently dropping messages beyond the frontend display cap; the client-supplied `session_id` is validated against the caller (own console handle / own chat / admin) and fails closed with logging.
+
+### Added
+
+- **Channel-plugin contract layer (Phase A)** — closed-object `channel.json` descriptor validation, driver-SDK delivery semantics (three-state `DeliveryState`, definitive-vs-unknown `ChannelDeliveryError`, versioned `ReplyTarget`, `ChannelPluginAdapter` over `BaseChannel`), catalog discovery covering all 16 built-in channels plus custom channels, and a descriptor-driven identity-conflict pre-check wired into workspace startup (advisory). Pilot descriptors: wecom / dingtalk / feishu / console; 66 new tests.
+- **Cron job detail drawer** — read-only drawer wiring the existing detail/state and history endpoints; edit/delete unblocked for enabled jobs; typed `CronJobStateView` + `getCronJobHistory` API; zh/en/ja/ru keys; 14 regression tests.
+
+### Docs
+
+- README: clickable language toggle, dynamic version badge; API release reference corrected to v2.0.0.
+- Help docs: corrected repository and container names, neutralized backup section.
+
 ## [v2.0.1] - 2026-12-31
 
 > Patch release on top of v2.0.0. Themes: **2026-12-30 security-audit remediation (P0-P2), native approval flow, game-location CSP follow-up**.
@@ -35,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **CoApis API v1 (W1–W3)** — OpenAI-compatible `POST /api/open/v1/chat/completions` (streaming SSE / non-streaming), task interruption via `chat/stop`, usage query, file upload; `X-API-Key` auth plus dual-identity modes (mode A: bring-your-own key / mode B: external user binding); allowlists, quotas, rate limits, cached-token metering; admin key-management page (`/api/admin/open-keys`). Deep review fixed five confirmed defects.
+- **CoApis API v1 (W1–W3)** — OpenAI-compatible `POST /api/coapisapi/v1/chat/completions` (streaming SSE / non-streaming), task interruption via `chat/stop`, usage query, file upload; `X-API-Key` auth plus dual-identity modes (mode A: bring-your-own key / mode B: external user binding); allowlists, quotas, rate limits, cached-token metering; admin key-management page (`/api/admin/open-keys`). Deep review fixed five confirmed defects.
 - Manual scene ordering (`sort_order`) plus scene ID renaming with reference cascades (batch 2).
 - Files delivered via body citations are automatically recorded in the resource ledger (`finalize_file_citations`).
 - Experience governance batches 1+2, intent-anchor batch 1, trigger debuggability.

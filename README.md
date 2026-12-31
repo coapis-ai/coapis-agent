@@ -90,7 +90,7 @@ CoApis exposes an **OpenAI-compatible API** so your own systems can plug into th
 - File upload, usage query, and scene info endpoints
 - `X-API-Key` authentication with allowlists, quotas, and rate limits
 
-> Shipped with the v2.0.1 source release. Full manual: [docs/coapis-api-v1.md](./docs/coapis-api-v1.md)
+> Shipped with the v2.0.0 source release. Full manual: [docs/coapis-api-v1.md](./docs/coapis-api-v1.md)
 
 ## Screenshots
 
