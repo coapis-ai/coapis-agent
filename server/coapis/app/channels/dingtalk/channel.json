@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "channel_key": "dingtalk",
+  "label": "DingTalk",
+  "description": "DingTalk bot channel over Stream mode with AI card replies.",
+  "version": "1.0.0",
+  "tier": "official",
+  "process_mode": "in_process",
+  "capabilities": ["cards", "media", "markdown", "proactive_send", "commands"],
+  "entrypoint": { "module": ".dingtalk", "qualname": "DingTalkChannel" },
+  "config_schema": {
+    "enabled": { "type": "bool", "required": false, "default": false },
+    "client_id": { "type": "string", "required": true, "description": "AppKey / ClientID of the DingTalk app." },
+    "client_secret": { "type": "string", "required": true, "secret": true, "description": "AppSecret / ClientSecret (credential)." },
+    "robot_code": { "type": "string", "required": false, "description": "Robot code; defaults to client_id." },
+    "bot_prefix": { "type": "string", "required": false },
+    "message_type": { "type": "string", "required": false, "default": "markdown" },
+    "cron_message_type": { "type": "string", "required": false },
+    "card_template_id": { "type": "string", "required": false, "description": "AI card template ID." },
+    "card_template_key": { "type": "string", "required": false, "default": "content" },
+    "media_dir": { "type": "string", "required": false },
+    "dm_policy": { "type": "string", "required": false, "default": "open" },
+    "group_policy": { "type": "string", "required": false, "default": "open" },
+    "allow_from": { "type": "list", "required": false },
+    "deny_message": { "type": "string", "required": false }
+  },
+  "exclusive_resources": [
+    { "namespace": "dingtalk-app", "fields": ["client_id"] }
+  ],
+  "requires": []
+}

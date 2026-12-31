@@ -1485,6 +1485,26 @@ class Workspace:
                     except ImportError:
                         pass  # wecom module not available, skip check
 
+            # Phase A (2026-12-31): generic descriptor-driven channel
+            # conflict pre-check.  Pilot channels (wecom/dingtalk/feishu)
+            # declare exclusive_resources in their channel.json; the
+            # pre-check is advisory only - it logs and registers claims,
+            # never blocks creation.  The wecom-specific _WECOM_BOT_OWNER
+            # check above and each channel's from_config conflict handling
+            # stay exactly as they were.
+            try:
+                from ..app.channels.plugin import preflight_channel_conflicts
+                for _report in preflight_channel_conflicts(
+                    agent_channels, self.agent_id,
+                ):
+                    logger.warning(
+                        "Channel conflict pre-check: %s", _report.message(),
+                    )
+            except Exception as _preflight_exc:
+                logger.debug(
+                    "Channel conflict pre-check skipped: %s", _preflight_exc,
+                )
+
             for channel_key, channel_cfg in agent_channels.items():
                 if channel_key == "console" or not isinstance(channel_cfg, dict):
                     continue

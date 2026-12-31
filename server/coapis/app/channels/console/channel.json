@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "channel_key": "console",
+  "label": "Console",
+  "description": "Built-in web console channel (SSE streaming, always available).",
+  "version": "1.0.0",
+  "tier": "official",
+  "process_mode": "in_process",
+  "capabilities": ["proactive_send", "commands"],
+  "entrypoint": { "module": ".console", "qualname": "ConsoleChannel" },
+  "config_schema": {
+    "show_tool_details": { "type": "bool", "required": false, "default": true },
+    "filter_tool_messages": { "type": "bool", "required": false, "default": false },
+    "filter_thinking": { "type": "bool", "required": false, "default": false }
+  },
+  "exclusive_resources": [],
+  "requires": []
+}

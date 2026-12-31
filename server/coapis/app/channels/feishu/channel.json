@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "channel_key": "feishu",
+  "label": "Feishu",
+  "description": "Feishu (Lark) bot channel with event callback and mention gating.",
+  "version": "1.0.0",
+  "tier": "official",
+  "process_mode": "in_process",
+  "capabilities": ["media", "mention", "proactive_send", "commands"],
+  "entrypoint": { "module": ".feishu", "qualname": "FeishuChannel" },
+  "config_schema": {
+    "enabled": { "type": "bool", "required": false, "default": false },
+    "app_id": { "type": "string", "required": true, "description": "App ID of the Feishu app." },
+    "app_secret": { "type": "string", "required": true, "secret": true, "description": "App Secret (credential)." },
+    "encrypt_key": { "type": "string", "required": false, "secret": true, "description": "Event subscription encrypt key." },
+    "verification_token": { "type": "string", "required": false, "secret": true, "description": "Event subscription verification token." },
+    "bot_prefix": { "type": "string", "required": false },
+    "media_dir": { "type": "string", "required": false },
+    "dm_policy": { "type": "string", "required": false, "default": "open" },
+    "group_policy": { "type": "string", "required": false, "default": "open" },
+    "allow_from": { "type": "list", "required": false },
+    "deny_message": { "type": "string", "required": false },
+    "require_mention": { "type": "bool", "required": false, "description": "Only respond when @-mentioned in groups." },
+    "domain": { "type": "string", "required": false, "default": "feishu", "description": "feishu | lark" }
+  },
+  "exclusive_resources": [
+    { "namespace": "feishu-app", "fields": ["app_id"] }
+  ],
+  "requires": []
+}

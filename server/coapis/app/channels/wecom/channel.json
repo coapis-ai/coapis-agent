@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "channel_key": "wecom",
+  "label": "WeCom",
+  "description": "WeCom (Enterprise WeChat) AI bot channel over the WebSocket callback protocol.",
+  "version": "1.0.0",
+  "tier": "official",
+  "process_mode": "in_process",
+  "capabilities": ["streaming", "media", "proactive_send", "commands"],
+  "entrypoint": { "module": ".wecom", "qualname": "WecomChannel" },
+  "config_schema": {
+    "enabled": { "type": "bool", "required": false, "default": false },
+    "bot_id": { "type": "string", "required": true, "description": "Bot ID issued by the WeCom AI bot platform." },
+    "secret": { "type": "string", "required": true, "secret": true, "description": "Bot secret (credential)." },
+    "bot_prefix": { "type": "string", "required": false, "description": "Optional prefix before bot replies." },
+    "media_dir": { "type": "string", "required": false, "description": "Directory for inbound/outbound media files." },
+    "welcome_text": { "type": "string", "required": false, "description": "Text sent when a new user starts a DM." },
+    "thinking_preview_len": { "type": "int", "required": false, "default": 120 },
+    "dm_policy": { "type": "string", "required": false, "default": "open", "description": "open | closed" },
+    "group_policy": { "type": "string", "required": false, "default": "open", "description": "open | closed" },
+    "allow_from": { "type": "list", "required": false, "description": "Allowlist of sender IDs." },
+    "deny_message": { "type": "string", "required": false },
+    "max_reconnect_attempts": { "type": "int", "required": false }
+  },
+  "exclusive_resources": [
+    { "namespace": "wecom-bot", "fields": ["bot_id"] }
+  ],
+  "requires": []
+}
