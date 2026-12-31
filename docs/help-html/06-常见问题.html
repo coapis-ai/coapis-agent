@@ -38,7 +38,7 @@
             </div>
             <div class="nav-section">
                 <div class="nav-section-title">资源</div>
-                <a href="https://github.com/coapis/coapis" class="nav-link" target="_blank">📂 GitHub</a>
+                <a href="https://github.com/coapis-ai/coapis-agent" class="nav-link" target="_blank">📂 GitHub</a>
                 <a href="https://gitee.com/ouerlai/coapis-agent" class="nav-link" target="_blank">📂 Gitee</a>
             </div>
         </nav>
@@ -85,8 +85,7 @@ firewall-cmd --reload</code></pre>
         <div class="faq-item">
             <div class="faq-q">如何升级 CoApis</div>
             <div class="faq-a">
-<pre><code># 1. 备份
-docker compose exec server python backup.py --full
+<pre><code># 1. 备份（内置备份功能开发中；升级前请自行备份重要数据）
 
 # 2. 拉取最新代码
 git pull origin main
@@ -276,7 +275,7 @@ curl http://localhost:8000/api/health</code></pre>
             <ul>
                 <li>查看 <a href="05-命令参考.html">命令参考</a> 了解更多 CLI 工具</li>
                 <li>查看日志：<code>docker logs coapis-server</code></li>
-                <li>提交 Issue：<a href="https://github.com/coapis/coapis/issues" target="_blank">GitHub Issues</a></li>
+                <li>提交 Issue：<a href="https://github.com/coapis-ai/coapis-agent/issues" target="_blank">GitHub Issues</a></li>
             </ul>
         </div>
     </main>

@@ -31,7 +31,7 @@
             </div>
             <div class="nav-section">
                 <div class="nav-section-title">资源</div>
-                <a href="https://github.com/coapis/coapis" class="nav-link" target="_blank">📂 GitHub</a>
+                <a href="https://github.com/coapis-ai/coapis-agent" class="nav-link" target="_blank">📂 GitHub</a>
                 <a href="https://gitee.com/ouerlai/coapis-agent" class="nav-link" target="_blank">📂 Gitee</a>
             </div>
         </nav>
@@ -200,12 +200,7 @@
         <p>统计维度：按用户、按 Agent、按模型、按时间趋势。</p>
 
         <h3>备份恢复</h3>
-        <p><strong>路径：</strong>设置 → 备份</p>
-<pre><code># 手动备份
-docker compose exec server python backup.py --full
-
-# 自动备份（Cron）
-0 2 * * * docker compose exec server python backup.py --full</code></pre>
+        <p>⚠️ 内置备份功能正在开发中，当前版本暂不可用；升级或迁移前请自行备份重要数据。</p>
 
         <h3>进化系统</h3>
         <p><strong>路径：</strong>设置 → 进化</p>

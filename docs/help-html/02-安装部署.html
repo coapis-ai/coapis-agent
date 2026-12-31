@@ -31,7 +31,7 @@
             </div>
             <div class="nav-section">
                 <div class="nav-section-title">资源</div>
-                <a href="https://github.com/coapis/coapis" class="nav-link" target="_blank">📂 GitHub</a>
+                <a href="https://github.com/coapis-ai/coapis-agent" class="nav-link" target="_blank">📂 GitHub</a>
                 <a href="https://gitee.com/ouerlai/coapis-agent" class="nav-link" target="_blank">📂 Gitee</a>
             </div>
         </nav>
@@ -54,7 +54,7 @@
         </table>
 
         <h2>方式一：一键安装（推荐）</h2>
-        <pre><code>curl -fsSL https://raw.githubusercontent.com/coapis/coapis/main/install.sh | bash</code></pre>
+        <pre><code>curl -fsSL https://raw.githubusercontent.com/coapis-ai/coapis-agent/main/install.sh | bash</code></pre>
         <p>安装脚本会自动：</p>
         <ul>
             <li>检查 Docker 环境</li>
@@ -69,7 +69,7 @@
         <div class="steps">
             <div class="step">
                 <div class="step-title">克隆项目</div>
-<pre><code>git clone https://github.com/coapis/coapis.git
+<pre><code>git clone https://github.com/coapis-ai/coapis-agent.git
 cd coapis-agent</code></pre>
             </div>
             <div class="step">
@@ -95,7 +95,7 @@ docker compose up -d</code></pre>
 
         <h2>方式三：源码安装</h2>
 <pre><code># 克隆
-git clone https://github.com/coapis/coapis.git
+git clone https://github.com/coapis-ai/coapis-agent.git
 cd coapis
 
 # 构建前端
@@ -149,8 +149,7 @@ curl http://localhost:8000/api/health
 # {"status": "healthy", "version": "0.1.0"}</code></pre>
 
         <h2>升级 CoApis</h2>
-<pre><code># 1. 备份
-docker compose exec server python backup.py --full
+<pre><code># 1. 备份（内置备份功能开发中；升级前请自行备份重要数据）
 
 # 2. 拉取最新代码
 git pull origin main
