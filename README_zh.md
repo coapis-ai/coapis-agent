@@ -5,7 +5,7 @@
 **企业级 AI 智能体编排、治理与进化平台**
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-v1.5.0-green.svg)](https://github.com/coapis-ai/coapis-agent/releases)
+[![Version](https://img.shields.io/github/v/tag/coapis-ai/coapis-agent?label=Version&sort=semver&color=green)](https://github.com/coapis-ai/coapis-agent/releases)
 [![Python](https://img.shields.io/badge/Python-3.11%20--%203.13-blue.svg?logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg?logo=docker&logoColor=white)](https://github.com/coapis-ai/coapis-agent/pkgs/container/server)
 [![GitHub Stars](https://img.shields.io/github/stars/coapis-ai/coapis-agent?style=social)](https://github.com/coapis-ai/coapis-agent)
@@ -90,7 +90,7 @@ CoApis 提供 **OpenAI 兼容 API**，让你自己的系统接入同一批智能
 - 文件上传、用量查询、场景信息端点
 - `X-API-Key` 认证，带白名单、配额、限流
 
-> 随 v1.5.0 源码发布。完整手册：[docs/coapis-api-v1.md](./docs/coapis-api-v1.md)
+> 随 v2.0.1 源码发布。完整手册：[docs/coapis-api-v1.md](./docs/coapis-api-v1.md)
 
 ## 界面截图
 

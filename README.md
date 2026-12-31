@@ -5,12 +5,12 @@
 **Enterprise-grade platform for orchestrating, governing, and evolving AI agents**
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-v1.5.0-green.svg)](https://github.com/coapis-ai/coapis-agent/releases)
+[![Version](https://img.shields.io/github/v/tag/coapis-ai/coapis-agent?label=Version&sort=semver&color=green)](https://github.com/coapis-ai/coapis-agent/releases)
 [![Python](https://img.shields.io/badge/Python-3.11%20--%203.13-blue.svg?logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg?logo=docker&logoColor=white)](https://github.com/coapis-ai/coapis-agent/pkgs/container/server)
 [![GitHub Stars](https://img.shields.io/github/stars/coapis-ai/coapis-agent?style=social)](https://github.com/coapis-ai/coapis-agent)
 
-中文 | **English**
+[中文](./README_zh.md) | **English**
 
 <img src="brand/logo/logo-icon-v5-512.png" alt="CoApis" width="110">
 
@@ -90,7 +90,7 @@ CoApis exposes an **OpenAI-compatible API** so your own systems can plug into th
 - File upload, usage query, and scene info endpoints
 - `X-API-Key` authentication with allowlists, quotas, and rate limits
 
-> Shipped with the v1.5.0 source release. Full manual: [docs/coapis-api-v1.md](./docs/coapis-api-v1.md)
+> Shipped with the v2.0.1 source release. Full manual: [docs/coapis-api-v1.md](./docs/coapis-api-v1.md)
 
 ## Screenshots
 
