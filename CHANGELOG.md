@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [v2.0.1] - 2026-12-31
+
+> Patch release on top of v2.0.0. Themes: **2026-12-30 security-audit remediation (P0-P2), native approval flow, game-location CSP follow-up**.
+
+### Security
+
+- **Audit remediation (P0-P2)** — file/shell tools re-check scope after path resolution (closes symlink and relative-path bypasses); cross-workspace escalation guard plus cwd scope defense-in-depth; `$VAR`/`${VAR}` expanded before shell extraction and executable payloads scanned for embedded absolute paths; the `/api` prefix normalized so user-isolation and admin-role gates fire on real routes; per-user credential epoch — a password change now invalidates previously issued tokens.
+- **Guard hardening** — content-security input gates require `security:read` / `security:write` permission bits on all seven routes; `/approval/list` restricted to admin; the native three-gate honors the `access_control.enabled` master toggle; skill-scanner settings read/write the config the runtime actually loads; reads on sensitive paths (`.env`, ssh keys, `/etc/shadow`) now require approval, and ownerless system-dir writes / cross-workspace actions fail closed instead of open.
+- **Native approval flow (W2.4)** — high-risk commands (confirm L3/L4) route to the approval dialog (WeCom card / console ApprovalCard / `/approve` / `/deny`) instead of a hard block; timeout and `/stop` auto-deny and persist to the ledger; pump failure falls back closed.
+- **nginx / compose hardening** — query strings redacted from access logs (SSE/preview URLs carried `?token=`), a conservative CSP added, `no-new-privileges` + `cap_drop ALL` with capability trim; new `docs/SECURITY.md`.
+
+### Fixed
+
+- **Skills** — `ensure_skills_initialized` no longer resurrects a deleted workspace (zombie `skill.json` / lock residue behind GC of ephemeral run spaces).
+- **Game-location CSP** — relaxed `Content-Security-Policy` for the Cocos (`/rabbit/cocos/`) and CrazyElem (`/crazyelem/`) locations so their engines initialize; the strict `script-src 'self'` shipped in v2.0.0 caused white/black screens.
+
+### Changed
+
+- **UI** — ResponseStepsFold auto-collapses when the closing text lands or the run reaches a terminal state; history loads collapsed without flicker; manual toggles are respected.
+
+### CI
+
+- Backend CI installs the `documents` extra so the doc-reader / converter test suite runs (matches the full-image stack).
+
 ## [v2.0.0] - 2026-12-30
 
 > Shipped as v2.0.0 on 2026-12-30. Themes: **external CoApis API v1, progress-card contract, upload interaction contract locks, unified extension install center (dep_hub)**.
