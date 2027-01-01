@@ -27,7 +27,7 @@ import { useTheme } from "../../contexts/ThemeContext";
 import useIsMobile from "../../hooks/useIsMobile";
 import { useUser } from "../../contexts/UserContext";
 import { useAgentStore } from "../../stores/agentStore";
-import { getChatGlobals } from "../../lib/chatGlobals";
+import { getChatGlobals, setChatGlobals } from "../../lib/chatGlobals";
 import { useChatAnywhereInput, useChatAnywhereSessionsState } from "@agentscope-ai/chat";
 // 深路径导入：SDK 的 index 没导出 messages 上下文（只导出了 input/sessions），
 // 而补用户气泡媒体块必须用它。包内无 "exports" 字段，深路径可用（已核实）。
@@ -756,6 +756,44 @@ export default function ChatPage() {
       setSceneName(g.sceneName || '');
       setSceneWelcomeMessage(g.welcomeMessage || '');
     }
+  }, [isEmbeddedMode]);
+
+  // 输入框预填（一次性消费）：嵌入方（如企业版「节点对话」入口）设置 inputDraft 后，
+  // 等 sender 挂载即写入输入框并立即清除全局，防重开残留。写入走 setTextareaValue
+  // （原生 setter + input 事件同步 React 状态，与本文件历史消息插入同一先例）；
+  // 输入框已有内容时不覆盖（用户已输入优先），但仍消费掉 draft。
+  useEffect(() => {
+    if (!isEmbeddedMode) return;
+    let cancelled = false;
+    let tries = 0;
+    const applyDraft = () => {
+      if (cancelled) return;
+      const draft = getChatGlobals().inputDraft;
+      if (!draft) return;
+      // 浮窗可能残留隐藏的旧 sender 实例（keep-alive），querySelector 的
+      // 首个命中不一定是用户眼前的那个——只挑可见实例（有渲染盒的）。
+      const candidates = document.querySelectorAll<HTMLTextAreaElement>(
+        '[class*="sender"] textarea',
+      );
+      let textarea: HTMLTextAreaElement | null = null;
+      for (const t of Array.from(candidates)) {
+        if (t.getClientRects().length > 0) {
+          textarea = t;
+          break;
+        }
+      }
+      if (!textarea) {
+        // sender 随会话初始化异步挂载，短轮询等待（30 × 200ms 上限）
+        if (tries++ < 30) window.setTimeout(applyDraft, 200);
+        return;
+      }
+      if (!textarea.value) setTextareaValue(textarea, draft);
+      setChatGlobals({ inputDraft: undefined });
+    };
+    applyDraft();
+    return () => {
+      cancelled = true;
+    };
   }, [isEmbeddedMode]);
 
   // 加载场景 id→名称映射（模块级缓存，仅首次请求 /scenes）

@@ -14,6 +14,9 @@ export interface ChatGlobals {
   sceneId?: string;
   sceneName?: string;
   welcomeMessage?: string;
+  /** 输入框预填（一次性）：嵌入方设置后，Chat 页写入输入框并立即清除，
+   * 供「节点对话」等入口把上下文卡带给用户过目（用户按发送才外发）。 */
+  inputDraft?: string;
   compact?: boolean;
   onClose?: () => void;
   onExpand?: () => void;
