@@ -2962,12 +2962,26 @@ class AgentRunner(CoApisRunner):
                     "cannot be saved to chat history.",
                 )
             else:
-                logger.error(
-                    "ChatManager is None! Cannot auto-register chat for "
-                    f"session_id={session_id} (agent_id={self.agent_id}); "
-                    "history loading and message persistence are "
-                    "disabled for this turn.",
-                )
+                # D6（2027-01-01 体检批）：调用方可声明本轮不登记聊天会话
+                # （如工作流步骤轮跑在无聊天管理器的运行空间）。声明了就
+                # 降级为 info——这是预期行为，不是初始化 bug，不该每轮刷 ERROR。
+                _no_chat = (request.get("no_chat_register")
+                            if isinstance(request, dict)
+                            else getattr(request, "no_chat_register", False))
+                if _no_chat:
+                    logger.info(
+                        "Chat persistence not required for this turn "
+                        "(caller declared); skipping chat registration "
+                        "(agent_id=%s session_id=%s)",
+                        self.agent_id, session_id,
+                    )
+                else:
+                    logger.error(
+                        "ChatManager is None! Cannot auto-register chat for "
+                        f"session_id={session_id} (agent_id={self.agent_id}); "
+                        "history loading and message persistence are "
+                        "disabled for this turn.",
+                    )
 
             # Skill info (/<name> without input) is display-only
             if mission_info is None:

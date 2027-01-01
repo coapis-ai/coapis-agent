@@ -80,6 +80,10 @@ class ExperienceEntry:
     status: str = "pending"                # pending/reviewed/promoted/archived/rejected
     keywords: list[str] = field(default_factory=list)  # AI 提取的关键字
     review_result: Optional[str] = None    # AI 评审结果
+    # D4（2027-01-01 体检批）：基础设施级评审失败累计计数，随桶文件持久化。
+    # 旧守卫只有周期内连续计数（内存），模型持续不可用时同一批条目跨周期
+    # 反复烧 token；累计到 3 次熔断跳过该条目。
+    infra_failures: int = 0
     is_generalizable: Optional[bool] = None  # 是否可泛化（适用于所有用户）
     needs_admin_confirm: bool = False      # 是否需要管理员确认
     admin_confirmed: bool = False          # 管理员是否已确认
@@ -108,6 +112,7 @@ class ExperienceEntry:
             "status": self.status,
             "keywords": self.keywords,
             "review_result": self.review_result,
+            "infra_failures": self.infra_failures,
             "is_generalizable": self.is_generalizable,
             "needs_admin_confirm": self.needs_admin_confirm,
             "admin_confirmed": self.admin_confirmed,
@@ -491,13 +496,19 @@ class CrossAgentEvolution:
                     model=self.model._current_model or "default",
                     messages=[{"role": "user", "content": prompt}],
                     temperature=0.1,
-                    max_tokens=100,
+                    # 故意不传 max_tokens：小预算会被推理 token 吃光，关键词 JSON 会静默截断
                 )
                 
                 text = response.choices[0].message.content.strip()
-                # 兼容 reasoning 字段（Qwen3 reasoning-parser）
-                if not text and hasattr(response.choices[0].message, "reasoning"):
-                    text = response.choices[0].message.reasoning or ""
+                # 兼容推理字段：OpenAI 兼容服务（Qwen/DeepSeek 等）实际放的是
+                # reasoning_content；旧写法只探 reasoning 恒为假，推理吃光预算时完全看不见
+                if not text:
+                    _rm = response.choices[0].message
+                    for _attr in ("reasoning_content", "reasoning"):
+                        _v = getattr(_rm, _attr, None)
+                        if _v:
+                            text = _v
+                            break
                 
                 # 提取 JSON 数组
                 start = text.find("[")
@@ -719,7 +730,11 @@ class CrossAgentEvolution:
                 model=self.model._current_model or "default",
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.1,
-                max_tokens=1000,
+                # D4（2027-01-01 体检批）：显式给足评审预算。旧实现「故意不传」
+                # 依赖 provider 默认值，推理模型下默认预算被 reasoning token
+                # 吃光（实测 finish_reason=length、正文空），评审 JSON 静默截断
+                # 被当解析失败反复重试。8192 给推理与正文都留余量。
+                max_tokens=8192,
             )
             
             _msg = response.choices[0].message
@@ -739,10 +754,11 @@ class CrossAgentEvolution:
             
             logger.warning(
                 "CrossAgentEvolution: review response not JSON - finish_reason=%s "
-                "content_empty=%s has_reasoning=%s head=%r",
+                "content_empty=%s has_reasoning=%s reasoning_chars=%d head=%r",
                 getattr(response.choices[0], "finish_reason", "?"),
                 not text,
-                hasattr(_msg, "reasoning"),
+                bool(getattr(_msg, "reasoning_content", None) or getattr(_msg, "reasoning", None)),
+                len(getattr(_msg, "reasoning_content", None) or getattr(_msg, "reasoning", None) or ""),
                 text[:80],
             )
             return {
@@ -796,7 +812,7 @@ class CrossAgentEvolution:
                 model=self.model._current_model or "default",
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.1,
-                max_tokens=200,
+                # 故意不传 max_tokens：小预算会被推理 token 吃光，审核 JSON 会静默截断
             )
             text = response.choices[0].message.content.strip()
             start = text.find("{")
@@ -827,13 +843,27 @@ class CrossAgentEvolution:
         if not self.config.enabled:
             return []
         
+        # D4（2027-01-01 体检批）：评审熔断按条目持久化计数——模型持续
+        # 不可用时同一批条目跨周期反复烧 token（实测 dev 空转数轮）。
+        # 累计 infra_failures>=3 的条目本周期直接跳过，等模型恢复后人工
+        # 重置（把计数归零即可重新排队）。
         pending = [e for e in self._bucket_b if e.status == "pending"]
+        _skipped_burned = [e for e in pending if e.infra_failures >= 3]
+        pending = [e for e in pending if e.infra_failures < 3]
+        if _skipped_burned:
+            logger.warning(
+                "CrossAgentEvolution: %d pending entries skipped (review "
+                "infra failures >= 3, persisted counter)", len(_skipped_burned))
         results = []
         
         logger.info(
             "CrossAgentEvolution: review cycle started (%d pending)",
             len(pending),
         )
+        # D3（2027-01-01 体检批）：评审链路显式声明会话前缀，记账入口据此
+        # 归到 evolution/background 来源，不再混进 chat。
+        from coapis.config.session_context import set_current_session_id
+        set_current_session_id(f"evolution:{uuid.uuid4().hex[:8]}")
         # 非破坏性守卫（2026-12-24）：LLM 不可用时整个周期必须跳过。
         # 旧实现把 LLM 调用异常当作评审结论（should_promote=False），
         # else 分支会逐条归档 B 桶条目并污染 review_result 字段
@@ -876,10 +906,12 @@ class CrossAgentEvolution:
             # 故障不得当作评审结论消费条目——保持 pending；连续 3 次熔断整周期。
             if review_result.get("_infra_error"):
                 infra_failures += 1
+                entry.infra_failures += 1  # D4：持久化计数，跨周期熔断
                 logger.warning(
                     "CrossAgentEvolution: review infra error for entry %s - kept pending "
-                    "(reason=%s, consecutive=%d)",
-                    entry.id[:8], review_result.get("reason", ""), infra_failures,
+                    "(reason=%s, consecutive=%d, entry_total=%d)",
+                    entry.id[:8], review_result.get("reason", ""),
+                    infra_failures, entry.infra_failures,
                 )
                 if infra_failures >= 3:
                     logger.error(

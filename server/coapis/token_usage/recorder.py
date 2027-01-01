@@ -88,6 +88,10 @@ SOURCE_TITLE = "title"
 SOURCE_TRANSCRIPTION = "transcription"
 SOURCE_COMPRESSION = "compression"
 SOURCE_MANAGEMENT = "management"
+# D3（2027-01-01 体检批）：后台链路显式来源。工作流步骤轮与无归属后台
+# 调用此前缺省混进 chat，台账对不上链路。
+SOURCE_WORKFLOW = "workflow"
+SOURCE_BACKGROUND = "background"
 
 VALID_SOURCES = frozenset({
     SOURCE_CHAT,
@@ -97,6 +101,8 @@ VALID_SOURCES = frozenset({
     SOURCE_TRANSCRIPTION,
     SOURCE_COMPRESSION,
     SOURCE_MANAGEMENT,
+    SOURCE_WORKFLOW,
+    SOURCE_BACKGROUND,
 })
 
 
@@ -200,6 +206,20 @@ def extract_token_counts(response: Any) -> tuple[int, int]:
 # 统一记账入口
 # ---------------------------------------------------------------------------
 
+def _default_source(meta: dict) -> str:
+    """调用点没声明 source 时的推断（D3，2027-01-01 体检批）。
+
+    会话编号前缀是工作区现成的链路标记：workflow: 前缀归 workflow；
+    既无用户归属又无会话的纯后台调用归 background；其余才落 chat。
+    """
+    sid = meta.get("session_id") or ""
+    if sid.startswith("workflow:"):
+        return SOURCE_WORKFLOW
+    if not meta.get("user_id") and not meta.get("username") and not sid:
+        return SOURCE_BACKGROUND
+    return SOURCE_CHAT
+
+
 def record_llm_usage(
     *,
     model: str,
@@ -240,6 +260,11 @@ def record_llm_usage(
             else compute_cost_cents(model, provider, tin, tout)
         )
         from .db_writer import save_token_usage
+        # D3（2027-01-01 体检批）：username 列同样 NOT NULL。后台链路
+        # （评审/判官/离线批）上下文没设用户名时传 None，整行撞
+        # IntegrityError 被吞——与 user_id 同款死法。无归属落 anonymous，
+        # 与 model_wrapper 口径一致，台账可见而不是静默丢行。
+        username = username or "anonymous"
         save_token_usage(
             # user_id 列是 NOT NULL：没有会话归属的链路（探测、转写、判官后台
             # 补判、离线批）传 None 会撞 IntegrityError，整行被丢——代码在跑、
@@ -324,7 +349,7 @@ class _MeteredStream:
             meta = self._meta() or {}
             record_llm_usage(
                 model=meta.get("model") or self._model,
-                source=meta.get("source", SOURCE_CHAT),
+                source=meta.get("source") or _default_source(meta),
                 input_tokens=self._tin,
                 output_tokens=self._tout,
                 user_id=meta.get("user_id"),
@@ -368,7 +393,7 @@ class _MeteredCompletions:
             meta = self._meta() or {}
             record_llm_usage(
                 model=meta.get("model") or model,
-                source=meta.get("source", SOURCE_CHAT),
+                source=meta.get("source") or _default_source(meta),
                 input_tokens=tin,
                 output_tokens=tout,
                 user_id=meta.get("user_id"),
