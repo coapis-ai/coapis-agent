@@ -246,6 +246,13 @@ server {
     # ═══════════════════════════════════════════════════════
     location ^~ /rabbit/ {
         proxy_pass http://172.16.6.241:8933/;
+        # 2026-12-31：cocos 构建把引擎并成一个 ~23.6 MB 的 _virtual_cc 块；
+        # nginx 对 proxy 响应默认 gzip_proxied off ⇒ 原样过线，外网慢链路下首屏白屏数分钟。
+        # 此处显式开代理压缩（模板与容器内活配置同改，热重载生效，不重启容器）。
+        gzip on;
+        gzip_proxied any;
+        gzip_comp_level 5;
+        gzip_types application/javascript text/javascript application/json text/css;
         proxy_set_header Host $host;
         proxy_connect_timeout 10s;
         proxy_read_timeout 60s;
