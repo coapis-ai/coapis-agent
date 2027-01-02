@@ -31,7 +31,7 @@ from __future__ import annotations
 import logging
 import re as _re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 from .memory_entry import MemoryEntry
 from .memory_quota import MemoryQuota
@@ -54,6 +54,145 @@ _INTENT_KEYWORDS: dict[str, list[str]] = {
 }
 
 logger = logging.getLogger(__name__)
+
+
+# ── Scene shared-memory layer: budget-aware packing ──
+#
+# The scene layer used to be all-or-nothing: when user-level memory plus the
+# whole scene body exceeded the "core" injection quota, the entire scene layer
+# was dropped.  The storage ceiling (SCENE_MEMORY_MAX_TOKENS = 4000 in
+# evolution/dual_layer_evolution.py) is twice the core quota (2000 in
+# foundation/memory_quota.py), so a scene body that grew past the quota could
+# never be trimmed back into injectable range.  The shared layer died
+# permanently while the evolution engine kept churning it: one scene was
+# observed with 10 capacity trims over 3 days and zero injections.
+#
+# Packing by budget removes that dead zone by construction.  The scene layer
+# always contributes its newest entries that fit, and it keeps working as
+# user-level memory grows.  User memory still wins: the scene layer only ever
+# sees what is left of the core quota.
+
+SCENE_MEMORY_HEADER = "## 场景共享经验"
+
+_SCENE_ROUND_MARKER = "### "
+
+
+def split_scene_rounds(body: str) -> list[list[str]]:
+    """Split a scene MEMORY.md body into evolution rounds.
+
+    A round is one "### <timestamp>" group together with the entry blocks
+    underneath it.  Lines before the first marker are discarded: they are the
+    residue of splitting on "## 进化记录" and were empty in every scene file
+    observed (0 non-empty preambles across 189 files).  A body without any
+    marker — such as a scene file already trimmed by the pre-2027-01-02
+    capacity trimmer — yields a single round, so packing still works on
+    trimmed files.
+
+    Rounds holding no "- " entry are dropped; they carry nothing to inject.
+    """
+    rounds: list[list[str]] = []
+    current: list[str] | None = None
+    for line in body.splitlines():
+        if line.startswith(_SCENE_ROUND_MARKER):
+            current = [line]
+            rounds.append(current)
+        elif current is not None:
+            current.append(line)
+    if not rounds:
+        # No round headers at all.  Scene files trimmed by the pre-2027-01-02
+        # capacity trimmer are already on disk as flat entry lists; treat them
+        # as one round so packing still works instead of dropping the layer.
+        rounds = [body.splitlines()]
+    return [r for r in rounds if any(ln.startswith("- ") for ln in r)]
+
+
+def _split_round_blocks(
+    round_lines: list[str],
+) -> tuple[list[str], list[list[str]]]:
+    """Split one round into (round header lines, entry blocks).
+
+    Each block owns its "- " bullet plus the indented lines under it (the
+    "来源" / "置信度" metadata).  Any other line appearing after the first
+    block is dropped, mirroring what the capacity trimmer already does to such
+    files, so packing and trimming agree on what a block is.
+    """
+    head: list[str] = []
+    blocks: list[list[str]] = []
+    for line in round_lines:
+        if line.startswith("- "):
+            blocks.append([line])
+        elif blocks and line.startswith("  "):
+            blocks[-1].append(line)
+        elif not blocks:
+            head.append(line)
+    return head, blocks
+
+
+def pack_scene_within_budget(
+    body: str,
+    budget: int,
+    count_tokens: Callable[[str], int],
+    header: str = SCENE_MEMORY_HEADER,
+) -> tuple[str, int, int, str]:
+    """Select the newest scene content that fits within ``budget`` tokens.
+
+    Rounds are visited newest-first.  A round that fits whole is taken as-is,
+    keeping its "### <timestamp>" header.  A round that does not fit is broken
+    into entry blocks and filled from its newest entry down, so a nearly-full
+    budget still yields the most recent experience instead of nothing.  The
+    selection is returned in original (oldest-first) order so the injected text
+    stays chronologically readable.
+
+    ``count_tokens`` must be the same estimator that measures the rest of the
+    core memory, otherwise the budget check drifts from the quota it enforces.
+
+    Returns ``(block_text, selected_entries, total_entries, full_block_text)``.
+    ``block_text`` is the header-wrapped selection, or "" when even the newest
+    entry does not fit; ``full_block_text`` is the header-wrapped whole body,
+    used for reporting what the scene layer would have cost.
+    """
+    rounds = split_scene_rounds(body)
+    if budget <= 0 or not rounds:
+        return "", 0, 0, ""
+
+    # Flatten to atoms: (round index, round header lines, one entry block).
+    atoms: list[tuple[int, list[str], list[str]]] = []
+    for round_index, round_lines in enumerate(rounds):
+        head, blocks = _split_round_blocks(round_lines)
+        for block in blocks:
+            atoms.append((round_index, head, block))
+    total = len(atoms)
+    if total == 0:
+        return "", 0, 0, ""
+
+    wrapper = header
+
+    def render(chosen: list[int]) -> str:
+        grouped: dict[int, tuple[list[str], list[list[str]]]] = {}
+        for atom_index in chosen:
+            round_index, head, block = atoms[atom_index]
+            existing = grouped.setdefault(round_index, (head, []))
+            existing[1].append(block)
+        parts = [wrapper]
+        for round_index in sorted(grouped):
+            head, blocks = grouped[round_index]
+            parts.append("\n".join(head + sum(blocks, [])))
+        return wrapper + "\n" + "\n\n".join(parts[1:]) + "\n"
+
+    full_block_text = render(list(range(total)))
+
+    chosen: list[int] = []
+    # Newest first.  Token counts grow monotonically with the selection, so
+    # the first atom that does not fit also rules out everything older.
+    for atom_index in range(total - 1, -1, -1):
+        trial = [atom_index] + chosen
+        if count_tokens(render(trial)) > budget:
+            break
+        chosen = trial
+
+    if not chosen:
+        return "", 0, total, full_block_text
+    return render(sorted(chosen)), len(chosen), total, full_block_text
 
 
 @dataclass

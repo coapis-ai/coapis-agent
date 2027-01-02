@@ -851,7 +851,7 @@ class CoApisBusinessMixin:
         # User-level (workspaces/{username}/): base preferences, habits
         # Agent-level (workspace_dir): agent-specific knowledge, skills
         try:
-            from ..foundation.memory_injector import MemoryInjector
+            from ..foundation.memory_injector import MemoryInjector, pack_scene_within_budget
             from ..foundation.memory_quota import MemoryQuota
 
             injector = MemoryInjector(MemoryQuota())
@@ -915,25 +915,35 @@ class CoApisBusinessMixin:
                 core_memory += f"## 智能体记忆\n{agent_memory}\n\n"
 
             # Scene layer is the FIRST to be dropped when the core quota is
-            # exhausted: user-level memory must survive.
+            # exhausted: user-level memory must survive.  Within whatever is
+            # left, the newest scene entries are packed in until the budget
+            # runs out, so a scene body larger than the quota still
+            # contributes instead of being dropped whole.
             if scene_memory:
                 _core_limit = injector.quota.get_injection_limit("core")
                 _base_tokens = injector._count_tokens(core_memory)
-                _scene_block = f"## 场景共享经验\n{scene_memory}"
-                _scene_tokens = injector._count_tokens(_scene_block)
-                if _base_tokens + _scene_tokens <= _core_limit:
+                _remaining = max(0, _core_limit - _base_tokens)
+                _scene_block, _sel_entries, _all_entries, _full_block = (
+                    pack_scene_within_budget(
+                        scene_memory, _remaining, injector._count_tokens,
+                    )
+                )
+                if _scene_block:
+                    _scene_tokens = injector._count_tokens(_scene_block)
                     core_memory += _scene_block
                     logger.info(
                         "[MemoryInjector] scene layer injected: scene_id=%s, "
-                        "%d tokens (core %d/%d)",
-                        scene_id, _scene_tokens,
+                        "%d/%d entries, %d tokens (core %d/%d)",
+                        scene_id, _sel_entries, _all_entries, _scene_tokens,
                         _base_tokens + _scene_tokens, _core_limit,
                     )
                 else:
                     logger.info(
                         "[MemoryInjector] scene layer skipped (core quota): "
-                        "scene_id=%s, scene=%d tokens, core=%d/%d used",
-                        scene_id, _scene_tokens, _base_tokens, _core_limit,
+                        "scene_id=%s, scene=%d tokens, core=%d/%d used, "
+                        "budget_left=%d",
+                        scene_id, injector._count_tokens(_full_block),
+                        _base_tokens, _core_limit, _remaining,
                     )
 
             core_memory = core_memory.strip()
