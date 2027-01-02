@@ -54,8 +54,9 @@ import { openExternalUrl } from "@/utils/externalNav";
 import CoApisDeepThinking from "./components/CoApisDeepThinking";
 import { renderCoApisResponse } from "./components/ResponseStepsFold";
 import { useVendorLabels } from "./components/vendorLabels";
-// 2026-11-13 拍板：知识库引用独立卡下线注册（组件文件 components/CoApisKbCitations
-// 保留未删）。引用统一并入「本轮资源」，与产出资源共用同一预览窗。
+// 2026-11-13 拍板：知识库引用独立卡下线注册。引用统一并入「本轮资源」，
+// 与产出资源共用同一预览窗。2027-01-02 全面清查：零引用组件文件
+// CoApisKbCitations.tsx / .module.less 已删除（git 历史可恢复）。
 import CoApisChatResourceBar from "./components/CoApisChatResourceBar";
 // 执行计划卡：计划主线进本轮回答气泡内（2026-11-20 v2.1，底部常驻看板已撤）。
 import ChatPlanCard from "./components/ChatPlanCard";
