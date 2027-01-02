@@ -517,17 +517,29 @@ def _case_turn_face_filters_by_turn(ws: Path) -> None:
     )
     check("轮号写入台账", turn_of("bob", "files/t1.md") == "turn-1")
     attach("bob", "files/t1.md", "chat-f5", turn_id="turn-9")
+    # 轮号语义以 server/tests/test_resource_card_visibility.py 为准：
+    # 2026-12-25 拍板「轮号取最近触及」——后轮改写同一文件，chat 引用的
+    # turn_id 必须更新到最近触及轮，否则「本轮资源卡片」对修改旧文件恒空
+    # （dev 会话 82e06431 第 4 轮实证）。本文件此前断言的是被取代的
+    # 「首次触及轮为准」旧口径，与那份契约测试直接矛盾，故按新现实改写。
     check(
-        "重复引用不覆盖轮号（首次触及轮为准）",
-        turn_of("bob", "files/t1.md") == "turn-1",
+        "后轮改写把轮号更新到最近触及轮（2026-12-25 拍板）",
+        turn_of("bob", "files/t1.md") == "turn-9",
         f"turn={turn_of('bob', 'files/t1.md')}",
     )
     check(
-        "本轮计数按轮筛",
+        "本轮计数按轮筛（轮号已移到 turn-9）",
+        _L.count_resources_for_chat(
+            owner_scope="user", owner_id="bob", chat_id="chat-f5", turn_id="turn-9"
+        )
+        == 1,
+    )
+    check(
+        "旧轮不再计入（t1 已随改写移到 turn-9）",
         _L.count_resources_for_chat(
             owner_scope="user", owner_id="bob", chat_id="chat-f5", turn_id="turn-1"
         )
-        == 1,
+        == 0,
     )
     check(
         "轮号查不到时退化为会话口径（不猜轮号）",
